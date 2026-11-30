@@ -6,26 +6,42 @@
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
 
-  // Ник персонажа вводится при первом посещении мира и сохраняется в браузере.
+  // Имя входа ученика НЕ используется как игровой ник. Персонаж создаётся отдельно.
   let worldAccess = null;
   try { worldAccess = JSON.parse(sessionStorage.getItem('bal-world-access') || 'null'); } catch (_) {}
-  let playerNickname = String(localStorage.getItem('bal-character-nickname') || '').trim().slice(0, 30);
+  const savedCharacter = (() => { try { return JSON.parse(localStorage.getItem('bal-rpg-character') || 'null'); } catch (_) { return null; } })();
+  let playerNickname = String(savedCharacter?.nickname || '').trim().slice(0, 30);
+  let playerRace = String(savedCharacter?.race || 'human');
+  let playerClass = String(savedCharacter?.class || 'mage');
   const nicknameOverlay = document.getElementById('nicknameOverlay');
   const nicknameInput = document.getElementById('characterNickname');
   const nicknameStart = document.getElementById('nicknameStart');
   const nicknameError = document.getElementById('nicknameError');
-  if (!playerNickname && nicknameInput && worldAccess?.name) nicknameInput.value = String(worldAccess.name).slice(0, 30);
+  const raceSelect = document.getElementById('characterRace');
+  const classSelect = document.getElementById('characterClass');
+  const classIcons = { warrior: '🛡️', mage: '🧙', ranger: '🏹', cleric: '✨', rogue: '🗡️' };
+  const raceNames = { human: 'Человек', elf: 'Эльф', dwarf: 'Дворф', orc: 'Орк', halfling: 'Полурослик' };
+  const classNames = { warrior: 'Воин', mage: 'Волшебник', ranger: 'Лучник', cleric: 'Жрец', rogue: 'Разбойник' };
+  if (nicknameInput && playerNickname) nicknameInput.value = playerNickname;
+  if (raceSelect && savedCharacter?.race) raceSelect.value = playerRace;
+  if (classSelect && savedCharacter?.class) classSelect.value = playerClass;
   if (!playerNickname && nicknameOverlay) nicknameOverlay.classList.add('open');
-  function acceptCharacterNickname() {
+  function acceptCharacterCreation() {
     const value = String(nicknameInput?.value || '').trim().slice(0, 30);
-    if (!value) { if (nicknameError) nicknameError.textContent = 'Введи имя персонажа.'; nicknameInput?.focus(); return; }
+    if (!value) { if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.'; nicknameInput?.focus(); return; }
     playerNickname = value;
-    try { localStorage.setItem('bal-character-nickname', value); } catch (_) {}
+    playerRace = raceSelect?.value || 'human';
+    playerClass = classSelect?.value || 'mage';
+    player.emoji = classIcons[playerClass] || '🧙';
+    const characterData = { nickname: playerNickname, race: playerRace, class: playerClass };
+    try { localStorage.setItem('bal-rpg-character', JSON.stringify(characterData)); } catch (_) {}
+    // Совместимость со старой версией сохранения, но теперь туда сохраняется только игровой ник.
+    try { localStorage.setItem('bal-character-nickname', playerNickname); } catch (_) {}
     if (nicknameOverlay) nicknameOverlay.classList.remove('open');
     draw();
   }
-  nicknameStart?.addEventListener('click', acceptCharacterNickname);
-  nicknameInput?.addEventListener('keydown', e => { if (e.key === 'Enter') acceptCharacterNickname(); });
+  nicknameStart?.addEventListener('click', acceptCharacterCreation);
+  nicknameInput?.addEventListener('keydown', e => { if (e.key === 'Enter') acceptCharacterCreation(); });
 
   const TILE = 48;
   const WORLD_COLS = 100;
@@ -34,7 +50,7 @@
   const WORLD_H = WORLD_ROWS * TILE;
   const PLAYER_SPEED = 185; // пикселей в секунду
 
-  const player = { x: WORLD_W / 2, y: WORLD_H / 2, radius: 13, emoji: '🧙', path: [], target: null };
+  const player = { x: WORLD_W / 2, y: WORLD_H / 2, radius: 13, emoji: ({ warrior: '🛡️', mage: '🧙', ranger: '🏹', cleric: '✨', rogue: '🗡️' }[playerClass] || '🧙'), path: [], target: null };
   let camera = { x: 0, y: 0 };
   let viewW = 0, viewH = 0, dpr = 1;
   let lastTime = 0;
@@ -209,6 +225,7 @@
     }
     ctx.fillStyle = '#fff2cf';
     ctx.fillText(playerNickname, x, nickY);
+    ctx.font = '11px Arial'; ctx.fillStyle = '#f5e7c8'; ctx.fillText(`${raceNames[playerRace] || 'Человек'} · ${classNames[playerClass] || 'Волшебник'}`, x, nickY + 14);
     ctx.restore();
 
     ctx.font = '32px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -337,9 +354,46 @@
         tries++;
       } while ((inLake(x, y) || blockedGrid[Math.floor(y / TILE) * WORLD_COLS + Math.floor(x / TILE)] || Math.hypot(x-player.x,y-player.y)<260) && tries < 100);
       const kind = mobKinds[Math.floor(mobRand() * mobKinds.length)];
-      mobs.push({ x, y, ...kind, maxHp: kind.hp, alive: true, respawnAt: 0, radius: 24 });
+      mobs.push({ x, y, ...kind, maxHp: kind.hp, alive: true, respawnAt: 0, radius: 24, wanderTarget: null, wanderTimer: 0, speed: 24 + mobRand() * 20 });
     }
   }
+  function updateMobs(dt) {
+    // Небольшое случайное перемещение: моб выбирает новую точку каждые несколько секунд.
+    if (battle) return; // во время схватки мир заморожен
+    for (const m of mobs) {
+      if (!m.alive) continue;
+      m.wanderTimer -= dt;
+      if (!m.wanderTarget || m.wanderTimer <= 0) {
+        m.wanderTarget = null;
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const angle = Math.random() * Math.PI * 2;
+          const distance = 55 + Math.random() * 125;
+          const tx = Math.max(40, Math.min(WORLD_W - 40, m.x + Math.cos(angle) * distance));
+          const ty = Math.max(40, Math.min(WORLD_H - 40, m.y + Math.sin(angle) * distance));
+          const col = Math.floor(tx / TILE), row = Math.floor(ty / TILE);
+          if (!blockedCell(col, row) && !inLake(tx, ty) && Math.hypot(tx-player.x, ty-player.y) > 100) {
+            m.wanderTarget = { x: tx, y: ty };
+            m.wanderTimer = 1.8 + Math.random() * 3.2;
+            break;
+          }
+        }
+      }
+      if (!m.wanderTarget) continue;
+      const dx = m.wanderTarget.x - m.x, dy = m.wanderTarget.y - m.y;
+      const distance = Math.hypot(dx, dy);
+      const step = m.speed * dt;
+      if (distance <= step || distance < 2) {
+        m.x = m.wanderTarget.x; m.y = m.wanderTarget.y; m.wanderTarget = null;
+      } else {
+        const nx = m.x + dx / distance * step;
+        const ny = m.y + dy / distance * step;
+        const col = Math.floor(nx / TILE), row = Math.floor(ny / TILE);
+        if (!blockedCell(col, row) && !inLake(nx, ny)) { m.x = nx; m.y = ny; }
+        else m.wanderTarget = null;
+      }
+    }
+  }
+
   function drawMobs() {
     for (const m of mobs) {
       if (!m.alive || !visible(m.x,m.y,40)) continue;
@@ -480,8 +534,8 @@
     if (!lastTime) lastTime = timestamp;
     const dt = Math.min((timestamp - lastTime) / 1000, .05);
     lastTime = timestamp;
-    for (const m of mobs) if (!m.alive && m.respawnAt && Date.now() >= m.respawnAt) { m.alive = true; m.hp = m.maxHp; m.respawnAt = 0; }
-    update(dt); draw();
+    for (const m of mobs) if (!m.alive && m.respawnAt && Date.now() >= m.respawnAt) { m.alive = true; m.hp = m.maxHp; m.respawnAt = 0; m.wanderTarget = null; m.wanderTimer = 0; }
+    updateMobs(dt); update(dt); draw();
     requestAnimationFrame(loop);
   }
 

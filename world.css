@@ -83,3 +83,7 @@ body { padding: 16px; }
 .battle-answer-row button { background:#6f934a !important; color:#fff !important; border-color:#8ba85d !important; }
 .battle-answer-row button:hover { background:#547b35 !important; }
 .battle-close { background:#557b3a !important; }
+/* Character creation: nickname is separate from student login, plus race/class */
+.nickname-card { max-height: min(92vh, 720px); overflow-y: auto; }
+.character-choice-label { display:block; text-align:left; font-weight:bold; margin:7px 0 3px; color:#375c35; }
+.nickname-card select { width:100%; padding:12px; border:1px solid #8da66c; border-radius:8px; font-size:16px; margin:4px 0 9px; background:#f8fff2; color:#28432d; }

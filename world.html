@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=3">
+  <link rel="stylesheet" href="world.css?v=4">
   <script>
     (() => {
       let access = null;
@@ -64,13 +64,29 @@
   </main>
   <section class="nickname-overlay" id="nicknameOverlay" aria-modal="true" role="dialog" aria-labelledby="nicknameTitle">
     <div class="nickname-card">
-      <h2 id="nicknameTitle">Добро пожаловать в мир!</h2>
-      <p>Придумай имя персонажа. Оно будет отображаться над твоим героем.</p>
-      <input id="characterNickname" maxlength="30" autocomplete="nickname" placeholder="Имя персонажа">
-      <button id="nicknameStart">Войти в мир</button>
+      <h2 id="nicknameTitle">Создание персонажа</h2>
+      <p>Имя ученика не будет видно другим игрокам. Придумай игровой никнейм.</p>
+      <input id="characterNickname" maxlength="30" autocomplete="off" placeholder="Игровой никнейм">
+      <label class="character-choice-label" for="characterRace">Раса</label>
+      <select id="characterRace">
+        <option value="human">🧑 Человек</option>
+        <option value="elf">🧝 Эльф</option>
+        <option value="dwarf">🧔 Дворф</option>
+        <option value="orc">👹 Орк</option>
+        <option value="halfling">🧒 Полурослик</option>
+      </select>
+      <label class="character-choice-label" for="characterClass">Класс</label>
+      <select id="characterClass">
+        <option value="warrior">🛡️ Воин</option>
+        <option value="mage" selected>🧙 Волшебник</option>
+        <option value="ranger">🏹 Лучник</option>
+        <option value="cleric">✨ Жрец</option>
+        <option value="rogue">🗡️ Разбойник</option>
+      </select>
+      <button id="nicknameStart">Создать персонажа и войти</button>
       <p id="nicknameError" class="nickname-error"></p>
     </div>
   </section>
-  <script src="world.js?v=3"></script>
+  <script src="world.js?v=4"></script>
 </body>
 </html>
