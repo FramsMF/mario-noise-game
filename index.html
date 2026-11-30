@@ -719,7 +719,7 @@ input:focus {
     <button id="watch" class="action" type="button" disabled>
       Показать очки игроков
     </button>
-    <a class="action world-entry" href="world.html">🌲 Открытый мир</a>
+    <a id="worldEntry" class="action world-entry" href="world.html" hidden>🌲 Войти в мир</a>
   </div>
 
   <p id="roomTitle" class="room-title" hidden></p>
@@ -736,11 +736,11 @@ input:focus {
 
     <div class="fields">
       <label id="nameField">
-        Имя игрока
+        Никнейм игрока (будет над персонажем)
         <input
           id="name"
           maxlength="30"
-          placeholder="Маша"
+          placeholder="Введите свой никнейм"
           autocomplete="off"
         >
       </label>
@@ -1169,6 +1169,10 @@ input:focus {
 
     $("join").hidden = logged;
     $("join").disabled = !ready || busy;
+
+    // Вход в открытый мир доступен только после присоединения к комнате.
+    const worldEntry = $("worldEntry");
+    if (worldEntry) worldEntry.hidden = !logged;
 
     $("start").hidden = !logged;
     $("stop").hidden = !logged;
@@ -1743,6 +1747,13 @@ input:focus {
       activeRoom = room;
       watching = false;
 
+      // Разрешаем вход в открытый мир в этой вкладке после успешного join.
+      try {
+        sessionStorage.setItem("bal-world-access", JSON.stringify({ name, room }));
+      } catch (e) {
+        console.warn("Не удалось сохранить доступ к открытому миру", e);
+      }
+
       walletVersion++;
 
       applyWallet(wallet);
@@ -1782,6 +1793,7 @@ input:focus {
 
       identity = null;
       activeRoom = "";
+      try { sessionStorage.removeItem("bal-world-access"); } catch (e) {}
       owned = new Set();
 
       $("stickerLayer").replaceChildren();
@@ -2107,6 +2119,7 @@ input:focus {
 
       identity = null;
       activeRoom = "";
+      try { sessionStorage.removeItem("bal-world-access"); } catch (e) {}
       owned = new Set();
 
       soundPoints = 0;

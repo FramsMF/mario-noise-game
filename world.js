@@ -6,6 +6,11 @@
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
 
+  // Никнейм берём из успешного входа на главной странице.
+  let worldAccess = null;
+  try { worldAccess = JSON.parse(sessionStorage.getItem('bal-world-access') || 'null'); } catch (_) {}
+  const playerNickname = String(worldAccess?.name || 'Игрок').trim().slice(0, 30) || 'Игрок';
+
   const TILE = 48;
   const WORLD_COLS = 100;
   const WORLD_ROWS = 80;
@@ -170,6 +175,26 @@
   function drawPlayer() {
     const x = player.x - camera.x, y = player.y - camera.y;
     ctx.fillStyle = '#1c301e66'; ctx.beginPath(); ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // Никнейм отображается над временным символом персонажа.
+    ctx.save();
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const nickWidth = Math.min(190, ctx.measureText(playerNickname).width + 18);
+    const nickY = y - 31;
+    const nickX = x - nickWidth / 2;
+    ctx.fillStyle = 'rgba(24, 39, 28, 0.82)';
+    ctx.strokeStyle = 'rgba(235, 218, 160, 0.9)';
+    ctx.lineWidth = 1;
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath(); ctx.roundRect(nickX, nickY - 10, nickWidth, 21, 7); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillRect(nickX, nickY - 10, nickWidth, 21); ctx.strokeRect(nickX, nickY - 10, nickWidth, 21);
+    }
+    ctx.fillStyle = '#fff2cf';
+    ctx.fillText(playerNickname, x, nickY);
+    ctx.restore();
+
     ctx.font = '32px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(player.emoji, x, y);
     if (player.target) {
@@ -280,6 +305,7 @@
   const battleEnemyName = document.getElementById('battleEnemyName');
   const battleEnemyEmoji = document.getElementById('battleEnemyEmoji');
   const battleTaskImage = document.getElementById('battleTaskImage');
+  const battleTaskImageFallback = document.getElementById('battleTaskImageFallback');
   const battleAnswer = document.getElementById('battleAnswer');
   const battleFeedback = document.getElementById('battleFeedback');
 
@@ -337,7 +363,22 @@
     if(battleOverlay) battleOverlay.classList.add('open');
     if(battleEnemyName) battleEnemyName.textContent=mob.name;
     if(battleEnemyEmoji) battleEnemyEmoji.textContent=mob.emoji;
-    if(battleTaskImage) { battleTaskImage.src=`${TASK_IMAGE_BASE}/${file}`; battleTaskImage.alt=`Задание ОГЭ ${file}`; battleTaskImage.onerror=()=>{battleTaskImage.alt='Не удалось загрузить картинку. Проверь TASK_IMAGE_BASE и наличие файла.';}; }
+    if (battleTaskImage && battleTaskImageFallback) {
+      battleTaskImageFallback.style.display = 'none';
+      battleTaskImageFallback.textContent = '';
+      battleTaskImage.style.display = 'block';
+      battleTaskImage.alt = `Задание ОГЭ ${file}`;
+      battleTaskImage.onload = () => {
+        battleTaskImage.style.display = 'block';
+        battleTaskImageFallback.style.display = 'none';
+      };
+      battleTaskImage.onerror = () => {
+        battleTaskImage.style.display = 'none';
+        battleTaskImageFallback.textContent = `Не удалось загрузить ${file}. В world.js необходимо указать TASK_IMAGE_BASE — ссылку на папку с изображениями в GitHub. Сейчас указан тестовый адрес-заглушка.`;
+        battleTaskImageFallback.style.display = 'block';
+      };
+      battleTaskImage.src = `${TASK_IMAGE_BASE}/${file}`;
+    }
     if(battleAnswer) { battleAnswer.value=''; battleAnswer.focus(); }
     if(battleFeedback) battleFeedback.textContent='Реши задание и введи ответ. Правильный ответ наносит удар мобу.';
     updateBattleUI();

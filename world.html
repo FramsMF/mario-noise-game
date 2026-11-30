@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
   <link rel="stylesheet" href="world.css">
+  <script>
+    (() => {
+      let access = null;
+      try { access = JSON.parse(sessionStorage.getItem("bal-world-access") || "null"); } catch (_) {}
+      if (!access || !access.name || !access.room) {
+        alert("Сначала введи имя и нажми «Присоединиться» на главной странице.");
+        location.replace("index.html");
+      }
+    })();
+  </script>
 </head>
 <body>
   <main class="world-shell">
@@ -44,7 +54,7 @@
           <div class="battle-vs">VS</div>
           <div class="battle-side battle-enemy"><div class="battle-unit" id="battleEnemyEmoji">🐺</div><strong id="battleEnemyName">Противник</strong><div class="hp-track"><div id="battleEnemyHp" class="hp-fill enemy-hp"></div></div><small id="battleEnemyHpText">0/0</small></div>
         </div>
-        <div class="battle-task"><h3>Задание ОГЭ</h3><img id="battleTaskImage" alt="Случайное задание ОГЭ" /><p class="battle-instruction">Введи ответ, чтобы атаковать противника. За правильный ответ снимается 30 HP.</p><div class="battle-answer-row"><input id="battleAnswer" autocomplete="off" placeholder="Твой ответ"><button id="battleSubmit">Ответить</button></div><div id="battleFeedback" class="battle-feedback" aria-live="polite">Реши задание и введи ответ.</div></div>
+        <div class="battle-task"><h3>Задание ОГЭ</h3><img id="battleTaskImage" alt="Случайное задание ОГЭ" /><div id="battleTaskImageFallback"></div><p class="battle-instruction">Введи ответ, чтобы атаковать противника. За правильный ответ снимается 30 HP.</p><div class="battle-answer-row"><input id="battleAnswer" autocomplete="off" placeholder="Твой ответ"><button id="battleSubmit">Ответить</button></div><div id="battleFeedback" class="battle-feedback" aria-live="polite">Реши задание и введи ответ.</div></div>
       </div>
     </section>
     <footer class="world-footer">
