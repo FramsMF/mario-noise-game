@@ -55,6 +55,10 @@
   let viewW = 0, viewH = 0, dpr = 1;
   let lastTime = 0;
   let trees = [], rocks = [], flowers = [], lakes = [];
+  // Спрайт дерева загружается из tree1.png в корне GitHub-репозитория.
+  const treeSprite = new Image();
+  treeSprite.src = 'tree1.png';
+  treeSprite.onload = () => draw();
   let blockedGrid = new Uint8Array(WORLD_COLS * WORLD_ROWS);
 
   // Seeded pseudo-random: декорации не меняются при перерисовке.
@@ -79,7 +83,7 @@
       // Оставляем центральную поляну свободной.
       const dx = x - player.x, dy = y - player.y;
       if (Math.hypot(dx, dy) < 180) continue;
-      trees.push({ x, y, size: 0.72 + rand() * 0.6, variant: Math.floor(rand() * 3) });
+      trees.push({ x, y, size: 0.72 + rand() * 0.6, variant: Math.floor(rand() * 3), flip: rand() < 0.5 });
     }
     for (let i = 0; i < 240; i++) {
       const x = rand() * WORLD_W, y = rand() * WORLD_H;
@@ -194,15 +198,31 @@
   }
   function visible(x, y, margin = 40) { return x >= camera.x - margin && x <= camera.x + viewW + margin && y >= camera.y - margin && y <= camera.y + viewH + margin; }
   function drawTree(t) {
-    if (!visible(t.x, t.y, 55)) return;
+    if (!visible(t.x, t.y, 120)) return;
     const x = t.x - camera.x, y = t.y - camera.y, s = t.size;
-    ctx.fillStyle = '#334a2c'; ctx.beginPath(); ctx.ellipse(x + 8 * s, y + 16 * s, 27 * s, 14 * s, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#725335'; ctx.fillRect(x - 5 * s, y - 2 * s, 10 * s, 22 * s);
-    const colors = [['#345f35', '#477a3d', '#6a934c'], ['#2d5535', '#3d6d3c', '#578346'], ['#3a6233', '#4e7c3d', '#70934b']][t.variant];
-    ctx.fillStyle = colors[0]; ctx.beginPath(); ctx.arc(x, y - 12 * s, 29 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = colors[1]; ctx.beginPath(); ctx.arc(x - 13 * s, y - 20 * s, 20 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = colors[2]; ctx.beginPath(); ctx.arc(x + 12 * s, y - 19 * s, 18 * s, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#8bb26a66'; ctx.beginPath(); ctx.arc(x - 7 * s, y - 29 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+    // Тень дерева остаётся на земле; изображение дерева рисуется вместо процедурной кроны.
+    ctx.fillStyle = '#334a2c55';
+    ctx.beginPath();
+    ctx.ellipse(x + 5 * s, y + 7 * s, 32 * s, 13 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (treeSprite.complete && treeSprite.naturalWidth > 0) {
+      const drawW = 116 * s;
+      const drawH = 146 * s;
+      ctx.save();
+      if (t.flip) {
+        ctx.translate(x, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(treeSprite, -drawW / 2, y - drawH + 10 * s, drawW, drawH);
+      } else {
+        ctx.drawImage(treeSprite, x - drawW / 2, y - drawH + 10 * s, drawW, drawH);
+      }
+      ctx.restore();
+    } else {
+      // Пока PNG не загрузился, оставляем простую заглушку, чтобы поле не было пустым.
+      ctx.fillStyle = '#725335'; ctx.fillRect(x - 5 * s, y - 2 * s, 10 * s, 22 * s);
+      ctx.fillStyle = '#477a3d'; ctx.beginPath(); ctx.arc(x, y - 12 * s, 29 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6a934c'; ctx.beginPath(); ctx.arc(x + 12 * s, y - 19 * s, 18 * s, 0, Math.PI * 2); ctx.fill();
+    }
   }
   function drawPlayer() {
     const x = player.x - camera.x, y = player.y - camera.y;
