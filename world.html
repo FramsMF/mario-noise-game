@@ -21,9 +21,31 @@
       <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
       <div class="world-hud">
         <div class="hud-pill"><span class="status-dot"></span> Мир открыт</div>
-        <div class="hud-pill" id="coords">X: 0 · Y: 0</div>
+        <div class="hud-pill hud-right-stack">
+          <div id="coords">X: 0 · Y: 0</div>
+          <div class="oge-currency">🪙 ОГЭшки: <b id="ogeCoins">0</b></div>
+          <div class="minimap-wrap">
+            <canvas id="miniMapCanvas" width="220" height="160"></canvas>
+            <div class="minimap-controls">
+              <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
+              <span id="miniZoomLabel">×1.0</span>
+              <button data-mini-zoom="out" aria-label="Уменьшить мини-карту">−</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="world-message" id="worldMessage">Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.</div>
+    </section>
+    <section class="battle-overlay" id="battleOverlay" aria-modal="true" role="dialog">
+      <div class="battle-window">
+        <div class="battle-topline"><h2>Схватка!</h2><button id="battleClose" class="battle-close" aria-label="Закрыть">×</button></div>
+        <div class="battle-scene">
+          <div class="battle-side battle-hero"><div class="battle-unit">🧙</div><strong>Игрок</strong><div class="hp-track"><div id="battlePlayerHp" class="hp-fill player-hp"></div></div><small id="battlePlayerHpText">100/100</small></div>
+          <div class="battle-vs">VS</div>
+          <div class="battle-side battle-enemy"><div class="battle-unit" id="battleEnemyEmoji">🐺</div><strong id="battleEnemyName">Противник</strong><div class="hp-track"><div id="battleEnemyHp" class="hp-fill enemy-hp"></div></div><small id="battleEnemyHpText">0/0</small></div>
+        </div>
+        <div class="battle-task"><h3>Задание ОГЭ</h3><img id="battleTaskImage" alt="Случайное задание ОГЭ" /><p class="battle-instruction">Введи ответ, чтобы атаковать противника. За правильный ответ снимается 30 HP.</p><div class="battle-answer-row"><input id="battleAnswer" autocomplete="off" placeholder="Твой ответ"><button id="battleSubmit">Ответить</button></div><div id="battleFeedback" class="battle-feedback" aria-live="polite">Реши задание и введи ответ.</div></div>
+      </div>
     </section>
     <footer class="world-footer">
       <span>Движение: мышь · Персонаж пока временный символ 🧙</span>
