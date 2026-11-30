@@ -1046,7 +1046,7 @@
   const MOB_RESPAWN_MS = 18000;
 
   const TASK_IMAGE_BASE =
-    'https://raw.githubusercontent.com/USERNAME/REPOSITORY/main/tasks';
+    'https://github.com/FramsMF/mario-noise-game/main';
 
   const taskFiles = [
     '100.1.png', '100.2.png', '100.3.png', '100.4.png', '100.7.png', '100.9.png',
