@@ -198,32 +198,41 @@
   }
   function visible(x, y, margin = 40) { return x >= camera.x - margin && x <= camera.x + viewW + margin && y >= camera.y - margin && y <= camera.y + viewH + margin; }
   function drawTree(t) {
-    if (!visible(t.x, t.y, 120)) return;
+    if (!visible(t.x, t.y, 180)) return;
     const x = t.x - camera.x, y = t.y - camera.y, s = t.size;
-    // Тень дерева остаётся на земле; изображение дерева рисуется вместо процедурной кроны.
-    ctx.fillStyle = '#334a2c55';
+    // Ground shadow. Always restore alpha and drawing state afterwards.
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(35, 50, 30, 0.30)';
     ctx.beginPath();
-    ctx.ellipse(x + 5 * s, y + 7 * s, 32 * s, 13 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 5 * s, y + 7 * s, 43 * s, 15 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     if (treeSprite.complete && treeSprite.naturalWidth > 0) {
-      const drawW = 116 * s;
-      const drawH = 146 * s;
+      // Preserve the PNG's original aspect ratio; scale height only.
+      const drawH = 178 * s;
+      const aspect = treeSprite.naturalWidth / treeSprite.naturalHeight;
+      const drawW = drawH * aspect;
+      ctx.globalAlpha = 1;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.save();
       if (t.flip) {
         ctx.translate(x, 0);
         ctx.scale(-1, 1);
-        ctx.drawImage(treeSprite, -drawW / 2, y - drawH + 10 * s, drawW, drawH);
+        ctx.drawImage(treeSprite, -drawW / 2, y - drawH + 4 * s, drawW, drawH);
       } else {
-        ctx.drawImage(treeSprite, x - drawW / 2, y - drawH + 10 * s, drawW, drawH);
+        ctx.drawImage(treeSprite, x - drawW / 2, y - drawH + 4 * s, drawW, drawH);
       }
       ctx.restore();
     } else {
-      // Пока PNG не загрузился, оставляем простую заглушку, чтобы поле не было пустым.
+      ctx.globalAlpha = 1;
       ctx.fillStyle = '#725335'; ctx.fillRect(x - 5 * s, y - 2 * s, 10 * s, 22 * s);
       ctx.fillStyle = '#477a3d'; ctx.beginPath(); ctx.arc(x, y - 12 * s, 29 * s, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#6a934c'; ctx.beginPath(); ctx.arc(x + 12 * s, y - 19 * s, 18 * s, 0, Math.PI * 2); ctx.fill();
     }
+    ctx.restore();
   }
+
   function drawPlayer() {
     const x = player.x - camera.x, y = player.y - camera.y;
     ctx.fillStyle = '#1c301e66'; ctx.beginPath(); ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
@@ -248,8 +257,16 @@
     ctx.font = '11px Arial'; ctx.fillStyle = '#f5e7c8'; ctx.fillText(`${raceNames[playerRace] || 'Человек'} · ${classNames[playerClass] || 'Волшебник'}`, x, nickY + 14);
     ctx.restore();
 
+    // Draw avatar emoji with fully opaque canvas state (avoid inherited transparency).
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
     ctx.font = '32px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
     ctx.fillText(player.emoji, x, y);
+    ctx.restore();
     if (player.target) {
       const tx = player.target.x - camera.x, ty = player.target.y - camera.y;
       ctx.strokeStyle = '#f4df92'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx, ty, 11, 0, Math.PI * 2); ctx.stroke();
