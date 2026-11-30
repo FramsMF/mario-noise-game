@@ -63,3 +63,23 @@ body { padding: 16px; }
 .battle-feedback { min-height:42px; margin-top:10px; color:#35472b; font:14px/1.4 Arial,sans-serif; }
 #battleTaskImageFallback { display:none; max-width:100%; padding:14px; border:1px dashed #8b5b42; border-radius:8px; background:#fff7e9; color:#7b3424; font:14px/1.5 Arial,sans-serif; }
 @media(max-width:650px) { .hud-right-stack { min-width:0; } #miniMapCanvas { width:145px; height:106px; } .battle-scene { gap:8px; padding:12px 5px; } .battle-side strong { font-size:14px; } }
+
+/* First-time character name entry */
+.nickname-overlay { display:none; position:fixed; inset:0; z-index:1500; background:rgba(15,28,23,.72); align-items:center; justify-content:center; padding:18px; backdrop-filter:blur(4px); }
+.nickname-overlay.open { display:flex; }
+.nickname-card { width:min(420px,100%); padding:24px; border-radius:16px; border:2px solid #b69a5e; color:#27422c; background:linear-gradient(#eaf7ff,#f5f9e9 60%,#d7e9bd); box-shadow:0 16px 50px #0008; text-align:center; }
+.nickname-card h2 { margin:0 0 10px; color:#375c35; }
+.nickname-card p { line-height:1.45; }
+.nickname-card input { width:100%; padding:12px; border:1px solid #8da66c; border-radius:8px; font-size:16px; margin:8px 0; }
+.nickname-card button { width:100%; padding:12px; border:1px solid #9c824d; border-radius:8px; background:#6f934a; color:#fff; font-weight:bold; font-size:16px; cursor:pointer; }
+.nickname-error { min-height:18px; color:#a43325; font-size:13px; margin-bottom:0; }
+/* Battle scene override: classic fantasy field, bright sky and grass */
+.battle-window { background:linear-gradient(180deg,#dff3ff 0%,#b8e2f7 28%,#d6efbd 54%,#85bb5b 100%) !important; color:#304b2c !important; border-color:#9e874d !important; }
+.battle-topline h2 { color:#4a6c36 !important; text-shadow:0 1px #fff8; }
+.battle-scene { background:linear-gradient(to bottom,#72c5f4 0%,#c5e9fa 46%,#a6d16f 47%,#82b84f 60%,#57913d 100%) !important; border-color:#6f9c50 !important; }
+.battle-task { background:linear-gradient(180deg,#f7fff0ee,#e8f4dcee) !important; border-color:#86a95d !important; color:#2d4929 !important; }
+.battle-task h3, .battle-instruction, .battle-feedback { color:#2d4929 !important; }
+.battle-task h3 { text-shadow:0 1px #fff; }
+.battle-answer-row button { background:#6f934a !important; color:#fff !important; border-color:#8ba85d !important; }
+.battle-answer-row button:hover { background:#547b35 !important; }
+.battle-close { background:#557b3a !important; }

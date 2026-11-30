@@ -6,10 +6,26 @@
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
 
-  // Никнейм берём из успешного входа на главной странице.
+  // Ник персонажа вводится при первом посещении мира и сохраняется в браузере.
   let worldAccess = null;
   try { worldAccess = JSON.parse(sessionStorage.getItem('bal-world-access') || 'null'); } catch (_) {}
-  const playerNickname = String(worldAccess?.name || 'Игрок').trim().slice(0, 30) || 'Игрок';
+  let playerNickname = String(localStorage.getItem('bal-character-nickname') || '').trim().slice(0, 30);
+  const nicknameOverlay = document.getElementById('nicknameOverlay');
+  const nicknameInput = document.getElementById('characterNickname');
+  const nicknameStart = document.getElementById('nicknameStart');
+  const nicknameError = document.getElementById('nicknameError');
+  if (!playerNickname && nicknameInput && worldAccess?.name) nicknameInput.value = String(worldAccess.name).slice(0, 30);
+  if (!playerNickname && nicknameOverlay) nicknameOverlay.classList.add('open');
+  function acceptCharacterNickname() {
+    const value = String(nicknameInput?.value || '').trim().slice(0, 30);
+    if (!value) { if (nicknameError) nicknameError.textContent = 'Введи имя персонажа.'; nicknameInput?.focus(); return; }
+    playerNickname = value;
+    try { localStorage.setItem('bal-character-nickname', value); } catch (_) {}
+    if (nicknameOverlay) nicknameOverlay.classList.remove('open');
+    draw();
+  }
+  nicknameStart?.addEventListener('click', acceptCharacterNickname);
+  nicknameInput?.addEventListener('keydown', e => { if (e.key === 'Enter') acceptCharacterNickname(); });
 
   const TILE = 48;
   const WORLD_COLS = 100;
@@ -276,7 +292,7 @@
 
   // ВСТАВЬ СЮДА адрес папки GitHub, в которой лежат картинки ОГЭ.
   // Например: https://raw.githubusercontent.com/USERNAME/REPOSITORY/main/tasks
-  const TASK_IMAGE_BASE = 'https://raw.githubusercontent.com/USERNAME/REPOSITORY/main/tasks';
+  const TASK_IMAGE_BASE = 'https://raw.githubusercontent.com/USERNAME/REPOSITORY/main/tasks'; // ОБЯЗАТЕЛЬНО заменить на адрес своего GitHub репозитория
   const taskFiles = [
     '100.1.png','100.2.png','100.3.png','100.4.png','100.7.png','100.9.png',
     '150.1.png','150.2.png','150.3.png','150.4.png','150.7.png','150.9.png',
@@ -362,6 +378,8 @@
     battle={mob,playerHp:100,enemyHp:mob.maxHp,taskFile:file,answer:taskAnswers[file]??'',correctHits:0};
     if(battleOverlay) battleOverlay.classList.add('open');
     if(battleEnemyName) battleEnemyName.textContent=mob.name;
+    const battleHeroName = document.getElementById('battleHeroName');
+    if (battleHeroName) battleHeroName.textContent = playerNickname || 'Игрок';
     if(battleEnemyEmoji) battleEnemyEmoji.textContent=mob.emoji;
     if (battleTaskImage && battleTaskImageFallback) {
       battleTaskImageFallback.style.display = 'none';
