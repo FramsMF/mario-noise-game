@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Открытый мир — Балломания</title>
+  <link rel="stylesheet" href="world.css">
+</head>
+<body>
+  <main class="world-shell">
+    <header class="world-header">
+      <a class="back-button" href="index.html">← Назад на сайт</a>
+      <div class="world-title-wrap">
+        <h1>Открытый мир</h1>
+        <p>Фэнтезийные земли · исследование</p>
+      </div>
+      <div class="world-help">ЛКМ по земле — идти к точке</div>
+    </header>
+
+    <section class="world-frame" aria-label="Игровое поле">
+      <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
+      <div class="world-hud">
+        <div class="hud-pill"><span class="status-dot"></span> Мир открыт</div>
+        <div class="hud-pill" id="coords">X: 0 · Y: 0</div>
+      </div>
+      <div class="world-message" id="worldMessage">Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.</div>
+    </section>
+    <footer class="world-footer">
+      <span>Движение: мышь · Персонаж пока временный символ 🧙</span>
+      <span>Прототип карты — территория будет расширяться</span>
+    </footer>
+  </main>
+  <script src="world.js"></script>
+</body>
+</html>
