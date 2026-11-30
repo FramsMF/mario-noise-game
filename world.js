@@ -778,7 +778,7 @@ let battle = null;
 let ogeCoins = 0;
 const MOB_RESPAWN_MS = 18000;
 const TASK_IMAGE_BASE =
-'https://raw.githubusercontent.com/USERNAME/REPOSITORY/main/tasks';
+'https://github.com/FramsMF/mario-noise-game/blob/main/';
 const taskFiles = [
 '100.1.png', '100.2.png', '100.3.png', '100.4.png', '100.7.png', '100.9.png',
 '150.1.png', '150.2.png', '150.3.png', '150.4.png', '150.7.png', '150.9.png',
