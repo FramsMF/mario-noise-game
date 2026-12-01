@@ -13,14 +13,16 @@
   const SUPABASE_PUBLIC_KEY = 'sb_publishable_l75mr1kAzXwX6aPUEvruEA_GfmLKIE-';
   const GLOBAL_CHANNEL_NAME = 'bal-open-world-global-v1';
 
-  // Уникальный ID персонажа сохраняется между обновлениями страницы.
   let myCharacterId = '';
+
   try {
     myCharacterId = localStorage.getItem('bal-rpg-character-id') || '';
+
     if (!myCharacterId) {
       myCharacterId = (typeof crypto !== 'undefined' && crypto.randomUUID)
         ? crypto.randomUUID()
         : `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
       localStorage.setItem('bal-rpg-character-id', myCharacterId);
     }
   } catch (_) {
@@ -65,15 +67,34 @@
         .on('presence', { event: 'join' }, syncOtherPlayers)
         .on('presence', { event: 'leave' }, syncOtherPlayers)
         .on('broadcast', { event: 'player-move' }, ({ payload }) => {
-          if (!payload || !payload.characterId || payload.characterId === myCharacterId) return;
+          if (!payload || !payload.characterId || payload.characterId === myCharacterId) {
+            return;
+          }
+
           const id = payload.characterId;
-          let remote = otherPlayers.get(id);
           const px = Number(payload.x) || 0;
           const py = Number(payload.y) || 0;
+
+          let remote = otherPlayers.get(id);
+
           if (!remote) {
-            remote = { key: id, characterId: id, nickname: payload.nickname || 'Игрок', race: payload.race || 'human', class: payload.class || 'mage', emoji: payload.emoji || '🧙', x: px, y: py, targetX: px, targetY: py, lastUpdate: Date.now() };
+            remote = {
+              key: id,
+              characterId: id,
+              nickname: payload.nickname || 'Игрок',
+              race: payload.race || 'human',
+              class: payload.class || 'mage',
+              emoji: payload.emoji || '🧙',
+              x: px,
+              y: py,
+              targetX: px,
+              targetY: py,
+              lastUpdate: Date.now()
+            };
+
             otherPlayers.set(id, remote);
           }
+
           remote.nickname = payload.nickname || remote.nickname || 'Игрок';
           remote.race = payload.race || remote.race || 'human';
           remote.class = payload.class || remote.class || 'mage';
@@ -98,7 +119,6 @@
               'Не удалось подключиться к глобальному онлайну. Проверь интернет и обнови страницу.';
           }
         });
-
     } catch (err) {
       console.error('Global world connection error:', err);
       message.textContent = 'Ошибка подключения к глобальному онлайну.';
@@ -120,51 +140,99 @@
 
   function sendPresence(force = false) {
     if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+
     const now = Date.now();
+
     if (!force && now - presenceLastSent < 1500) return;
+
     presenceLastSent = now;
-    globalChannel.track(multiplayerPayload()).catch(err => console.warn('Presence track failed:', err));
+
+    globalChannel
+      .track(multiplayerPayload())
+      .catch(err => console.warn('Presence track failed:', err));
   }
 
   function sendMovement(force = false) {
     if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+
     const now = Date.now();
+
     if (!force && now - movementLastSent < 100) return;
+
     movementLastSent = now;
-    globalChannel.send({ type: 'broadcast', event: 'player-move', payload: multiplayerPayload() })
+
+    globalChannel
+      .send({
+        type: 'broadcast',
+        event: 'player-move',
+        payload: multiplayerPayload()
+      })
       .catch(err => console.warn('Movement broadcast failed:', err));
   }
 
   function syncOtherPlayers() {
     if (!globalChannel) return;
+
     const state = globalChannel.presenceState();
     const seen = new Set();
+
     for (const entries of Object.values(state)) {
       if (!Array.isArray(entries)) continue;
+
       for (const info of entries) {
-        if (!info || !info.characterId || info.characterId === myCharacterId || !info.nickname) continue;
+        if (
+          !info ||
+          !info.characterId ||
+          info.characterId === myCharacterId ||
+          !info.nickname
+        ) {
+          continue;
+        }
+
         const id = info.characterId;
-        seen.add(id);
         const px = Number(info.x) || 0;
         const py = Number(info.y) || 0;
+
+        seen.add(id);
+
         let remote = otherPlayers.get(id);
+
         if (!remote) {
-          remote = { key: id, characterId: id, nickname: info.nickname, race: info.race || 'human', class: info.class || 'mage', emoji: info.emoji || '🧙', x: px, y: py, targetX: px, targetY: py, lastUpdate: Date.now() };
+          remote = {
+            key: id,
+            characterId: id,
+            nickname: info.nickname,
+            race: info.race || 'human',
+            class: info.class || 'mage',
+            emoji: info.emoji || '🧙',
+            x: px,
+            y: py,
+            targetX: px,
+            targetY: py,
+            lastUpdate: Date.now()
+          };
+
           otherPlayers.set(id, remote);
         }
+
         remote.nickname = info.nickname || remote.nickname || 'Игрок';
         remote.race = info.race || remote.race || 'human';
         remote.class = info.class || remote.class || 'mage';
         remote.emoji = info.emoji || remote.emoji || '🧙';
+
         if (Date.now() - (remote.lastUpdate || 0) > 2500) {
           remote.targetX = px;
           remote.targetY = py;
         }
+
         remote.lastUpdate = Date.now();
       }
     }
+
     for (const [id, remote] of otherPlayers) {
-      if (!seen.has(id) && Date.now() - (remote.lastUpdate || 0) > 12000) otherPlayers.delete(id);
+      if (!seen.has(id) && Date.now() - (remote.lastUpdate || 0) > 12000) {
+        otherPlayers.delete(id);
+      }
     }
   }
 
@@ -199,7 +267,6 @@
 
       const race = raceNames[remote.race] || 'Человек';
       const cls = classNames[remote.class] || 'Волшебник';
-
       const label = remote.nickname;
 
       ctx.font = 'bold 14px Arial';
@@ -254,8 +321,6 @@
   // КОНЕЦ ГЛОБАЛЬНОГО ОНЛАЙНА
   // =========================================================
 
-  // Имя входа ученика НЕ используется как игровой ник.
-  // Персонаж создаётся отдельно.
   let worldAccess = null;
 
   try {
@@ -356,8 +421,6 @@
       );
     } catch (_) {}
 
-    // Совместимость со старой версией сохранения.
-    // Теперь здесь сохраняется только игровой ник.
     try {
       localStorage.setItem('bal-character-nickname', playerNickname);
     } catch (_) {}
@@ -395,17 +458,20 @@
       cleric: '✨',
       rogue: '🗡️'
     }[playerClass] || '🧙'),
-    path: [],
     target: null
   };
 
   let camera = { x: 0, y: 0 };
-  let viewW = 0, viewH = 0, dpr = 1;
+  let viewW = 0;
+  let viewH = 0;
+  let dpr = 1;
   let lastTime = 0;
 
-  let trees = [], rocks = [], flowers = [], lakes = [];
+  let trees = [];
+  let rocks = [];
+  let flowers = [];
+  let lakes = [];
 
-  // Спрайт дерева загружается из tree1.png в корне репозитория.
   const treeSprite = new Image();
   treeSprite.src = 'tree1.png';
   treeSprite.onload = () => draw();
@@ -428,10 +494,6 @@
       x: WORLD_W * .72,
       y: WORLD_H * .25,
       rx: 310,
-`` 
-## `world.js` — часть 2
-
-```javascript
       ry: 220
     }];
 
@@ -522,6 +584,17 @@
       ((x - l.x) / l.rx) ** 2 +
       ((y - l.y) / l.ry) ** 2 < 1
     );
+  }
+
+  function isBlocked(x, y) {
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+
+    if (col < 0 || row < 0 || col >= WORLD_COLS || row >= WORLD_ROWS) {
+      return true;
+    }
+
+    return blockedGrid[row * WORLD_COLS + col] === 1;
   }
 
   function resize() {
@@ -797,6 +870,190 @@
     ctx.restore();
   }
 
+  // =========================================================
+  // МОБЫ И ОКНО БОЯ С ЗАДАНИЯМИ ОГЭ
+  // =========================================================
+
+  const mobs = [];
+
+  const MOB_EMOJI = ['👹', '👺', '🧟', '🦇', '🕷️'];
+
+  function spawnMobs() {
+    mobs.length = 0;
+
+    for (let i = 0; i < 12; i++) {
+      let x = 0;
+      let y = 0;
+      let attempts = 0;
+
+      do {
+        x = 80 + rand() * (WORLD_W - 160);
+        y = 80 + rand() * (WORLD_H - 160);
+        attempts++;
+      } while (
+        (inLake(x, y) || Math.hypot(x - player.x, y - player.y) < 220) &&
+        attempts < 100
+      );
+
+      mobs.push({
+        x,
+        y,
+        emoji: MOB_EMOJI[Math.floor(rand() * MOB_EMOJI.length)],
+        taskId: '100.1',
+        defeated: false
+      });
+    }
+  }
+
+  function drawMobs() {
+    for (const mob of mobs) {
+      if (mob.defeated || !visible(mob.x, mob.y, 60)) continue;
+
+      const x = mob.x - camera.x;
+      const y = mob.y - camera.y;
+
+      ctx.save();
+
+      ctx.fillStyle = 'rgba(30, 20, 20, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 14, 16, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '34px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mob.emoji, x, y);
+
+      ctx.font = 'bold 12px Arial';
+      ctx.fillStyle = '#ffd7d7';
+      ctx.fillText('ОГЭ-моб', x, y - 30);
+
+      ctx.restore();
+    }
+  }
+
+  function getMobAt(worldX, worldY) {
+    for (const mob of mobs) {
+      if (mob.defeated) continue;
+
+      if (Math.hypot(worldX - mob.x, worldY - mob.y) <= 30) {
+        return mob;
+      }
+    }
+
+    return null;
+  }
+
+  const battleOverlay = document.createElement('div');
+
+  battleOverlay.className = 'battle-overlay';
+
+  battleOverlay.innerHTML = `
+    <div class="battle-card">
+      <div class="battle-title">Бой с ОГЭ-мобом</div>
+
+      <img
+        id="battleTaskImage"
+        class="battle-image"
+        src="100.1.png"
+        alt="Задание ОГЭ"
+      >
+
+      <input
+        id="battleAnswer"
+        class="battle-input"
+        placeholder="Введи ответ"
+        autocomplete="off"
+      >
+
+      <div class="battle-buttons">
+        <button id="battleCheck" type="button">Ответить</button>
+        <button id="battleClose" type="button">Закрыть</button>
+      </div>
+
+      <div id="battleResult" class="battle-result"></div>
+    </div>
+  `;
+
+  document.body.appendChild(battleOverlay);
+
+  const battleImage = battleOverlay.querySelector('#battleTaskImage');
+  const battleAnswer = battleOverlay.querySelector('#battleAnswer');
+  const battleCheck = battleOverlay.querySelector('#battleCheck');
+  const battleClose = battleOverlay.querySelector('#battleClose');
+  const battleResult = battleOverlay.querySelector('#battleResult');
+
+  let activeBattleMob = null;
+
+  function openBattle(mob) {
+    activeBattleMob = mob;
+
+    battleImage.src = `${mob.taskId}.png`;
+    battleAnswer.value = '';
+    battleResult.textContent = '';
+    battleResult.className = 'battle-result';
+
+    battleOverlay.classList.add('open');
+    battleAnswer.focus();
+  }
+
+  function closeBattle() {
+    battleOverlay.classList.remove('open');
+    activeBattleMob = null;
+  }
+
+  function normalizeAnswer(value) {
+    return String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  function checkBattleAnswer() {
+    if (!activeBattleMob) return;
+
+    const task = window.BALLOMANIA_CONTENT?.[activeBattleMob.taskId];
+    const userAnswer = normalizeAnswer(battleAnswer.value);
+
+    if (!task || !Array.isArray(task.answers)) {
+      battleResult.textContent = 'Задание не найдено.';
+      battleResult.className = 'battle-result error';
+      return;
+    }
+
+    const isCorrect = task.answers.some(
+      answer => normalizeAnswer(answer) === userAnswer
+    );
+
+    if (isCorrect) {
+      activeBattleMob.defeated = true;
+
+      battleResult.textContent = 'Верно! Моб побеждён.';
+      battleResult.className = 'battle-result success';
+
+      setTimeout(closeBattle, 900);
+      draw();
+    } else {
+      battleResult.textContent = 'Неправильно. Попробуй ещё раз.';
+      battleResult.className = 'battle-result error';
+    }
+  }
+
+  battleCheck.addEventListener('click', checkBattleAnswer);
+
+  battleAnswer.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      checkBattleAnswer();
+    }
+  });
+
+  battleClose.addEventListener('click', closeBattle);
+
+  battleOverlay.addEventListener('click', event => {
+    if (event.target === battleOverlay) closeBattle();
+  });
+
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
@@ -812,7 +1069,11 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const nickWidth = Math.min(190, ctx.measureText(playerNickname).width + 18);
+    const nickWidth = Math.min(
+      190,
+      ctx.measureText(playerNickname).width + 18
+    );
+
     const nickY = y - 31;
     const nickX = x - nickWidth / 2;
 
@@ -845,13 +1106,111 @@
     ctx.restore();
 
     ctx.save();
-
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
 
     ctx.font = '32px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillText(player.emoji, x, y);
+
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    drawGround();
+    drawDecorations();
+    drawMobs();
+    drawPlayer();
+    drawOtherPlayers();
+
+    if (player.target) {
+      const x = player.target.x - camera.x;
+      const y = player.target.y - camera.y;
+
+      ctx.save();
+      ctx.strokeStyle = '#fff2cf';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function updatePlayer(dt) {
+    if (!player.target) return;
+
+    const dx = player.target.x - player.x;
+    const dy = player.target.y - player.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance < 3) {
+      player.target = null;
+      return;
+    }
+
+    const step = PLAYER_SPEED * dt;
+    const moveX = (dx / distance) * step;
+    const moveY = (dy / distance) * step;
+
+    const nextX = player.x + moveX;
+    const nextY = player.y + moveY;
+
+    if (!isBlocked(nextX, player.y)) {
+      player.x = nextX;
+    }
+
+    if (!isBlocked(player.x, nextY)) {
+      player.y = nextY;
+    }
+
+    player.x = Math.max(20, Math.min(WORLD_W - 20, player.x));
+    player.y = Math.max(20, Math.min(WORLD_H - 20, player.y));
+
+    sendMovement();
+  }
+
+  function loop(time) {
+    const dt = Math.min((time - lastTime) / 1000, 0.05);
+    lastTime = time;
+
+    updatePlayer(dt);
+    updateOtherPlayers(dt);
+
+    updateCamera();
+    draw();
+
+    requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener('click', event => {
+    const rect = canvas.getBoundingClientRect();
+
+    const screenX = (event.clientX - rect.left) / dpr;
+    const screenY = (event.clientY - rect.top) / dpr;
+
+    const worldX = screenX + camera.x;
+    const worldY = screenY + camera.y;
+
+    const mob = getMobAt(worldX, worldY);
+
+    if (mob) {
+      openBattle(mob);
+      return;
+    }
+
+    player.target = {
+      x: Math.max(20, Math.min(WORLD_W - 20, worldX)),
+      y: Math.max(20, Math.min(WORLD_H - 20, worldY))
+    };
+  });
+
   // =========================================================
   // ЗАПУСК
   // =========================================================
