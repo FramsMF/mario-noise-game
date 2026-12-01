@@ -35,6 +35,17 @@
   const battleSubmit = document.getElementById('battleSubmit');
   const battleFeedback = document.getElementById('battleFeedback');
 
+  // Эмодзи в HTML-окне боя также не должны наследовать прозрачность.
+  const battleEmojiStyle = document.createElement('style');
+  battleEmojiStyle.textContent = `
+    .battle-unit, #battleEnemyEmoji {
+      opacity: 1 !important;
+      filter: none !important;
+      mix-blend-mode: normal !important;
+    }
+  `;
+  document.head.appendChild(battleEmojiStyle);
+
   // =========================================================
   // ОТВЕТЫ НА ЗАДАНИЯ
   // =========================================================
@@ -145,24 +156,30 @@
   }
 
   // =========================================================
-  // РАЗМЕРЫ ИГРОВОГО МИРА И КАМЕРЫ
+  // РАЗМЕРЫ ИГРОВОГО МИРА
   // =========================================================
   const TILE = 24;
 
-  const WORLD_W = 2400;
+  // Природная область справа остаётся прежнего размера.
+  const NATURAL_W = 2400;
   const WORLD_H = 1476;
 
+  // Столица слева: исходный арт 1536 x 1024.
+  const CITY_SOURCE_W = 1536;
+  const CITY_SOURCE_H = 1024;
+  const CITY_SCALE = WORLD_H / CITY_SOURCE_H;
+  const CITY_W = Math.round(CITY_SOURCE_W * CITY_SCALE);
+
+  const WORLD_W = CITY_W + NATURAL_W;
   const WORLD_COLS = Math.ceil(WORLD_W / TILE);
   const WORLD_ROWS = Math.ceil(WORLD_H / TILE);
 
   const PLAYER_SPEED = 185;
-
-  // Камера немного отдалена.
-  // 0.88 означает, что на экране видно больше территории.
   const CAMERA_ZOOM = 0.88;
 
   const player = {
-    x: WORLD_W / 2,
+    // Начинаем в прежней природной области.
+    x: CITY_W + NATURAL_W / 2,
     y: WORLD_H / 2,
     radius: 13,
     emoji: classIcons[playerClass] || '🧙',
@@ -190,7 +207,6 @@
     playerNickname = value;
     playerRace = raceSelect?.value || 'human';
     playerClass = classSelect?.value || 'mage';
-
     player.emoji = classIcons[playerClass] || '🧙';
 
     const data = {
@@ -555,13 +571,54 @@
   );
 
   // =========================================================
-  // ФОНОВАЯ КАРТА ИЗ ВОСЬМИ PNG
-  // 4 фрагмента по горизонтали и 2 по вертикали.
-  // Исходный размер одного PNG: 400 x 492 px.
-  // В игре каждый фрагмент: 600 x 738 px.
-  // Вся карта: 2400 x 1476 px.
+  // КАРТА СТОЛИЦЫ: 6 СТОЛБЦОВ x 4 РЯДА = 24 PNG
+  // Файлы capital_r1_c1.png ... capital_r4_c6.png.
   // =========================================================
-  const MAP_TILE_WIDTH = WORLD_W / 4;
+  const CITY_TILE_WIDTH = CITY_W / 6;
+  const CITY_TILE_HEIGHT = WORLD_H / 4;
+
+  const cityMapTiles = [];
+
+  for (let row = 1; row <= 4; row++) {
+    for (let col = 1; col <= 6; col++) {
+      const file = `capital_r${row}_c${col}.png`;
+      const image = new Image();
+
+      const item = {
+        file,
+        x: (col - 1) * CITY_TILE_WIDTH,
+        y: (row - 1) * CITY_TILE_HEIGHT,
+        image,
+        loaded: false
+      };
+
+      image.onload = () => {
+        item.loaded = true;
+
+        if (worldReady) {
+          draw();
+          drawMiniMap();
+        }
+      };
+
+      image.onerror = () => {
+        console.error(`Не удалось загрузить часть столицы: ${file}`);
+
+        if (message) {
+          message.textContent =
+            `Не найден файл ${file}. Загрузи все 24 PNG столицы в корень проекта рядом с world.html.`;
+        }
+      };
+
+      image.src = file;
+      cityMapTiles.push(item);
+    }
+  }
+
+  // =========================================================
+  // ПРИРОДНАЯ КАРТА СПРАВА: ПРЕЖНИЕ 8 PNG
+  // =========================================================
+  const MAP_TILE_WIDTH = NATURAL_W / 4;
   const MAP_TILE_HEIGHT = WORLD_H / 2;
 
   const mapTileFiles = [
@@ -569,7 +626,6 @@
     ['world_top_2.png', 1, 0],
     ['world_top_3.png', 2, 0],
     ['world_top_4.png', 3, 0],
-
     ['world_bottom_1.png', 0, 1],
     ['world_bottom_2.png', 1, 1],
     ['world_bottom_3.png', 2, 1],
@@ -581,7 +637,7 @@
 
     const item = {
       file,
-      x: col * MAP_TILE_WIDTH,
+      x: CITY_W + col * MAP_TILE_WIDTH,
       y: row * MAP_TILE_HEIGHT,
       image,
       loaded: false
@@ -601,12 +657,11 @@
 
       if (message) {
         message.textContent =
-          `Не найден файл ${file}. Проверь, что все восемь PNG лежат рядом с world.html.`;
+          `Не найден файл ${file}. Проверь, что все восемь PNG природной карты лежат рядом с world.html.`;
       }
     };
 
     image.src = file;
-
     return item;
   });
 
@@ -619,9 +674,7 @@
   treeSprite.onload = () => {
     treeSpriteLoaded = true;
 
-    if (worldReady) {
-      draw();
-    }
+    if (worldReady) draw();
   };
 
   treeSprite.onerror = () => {
@@ -639,19 +692,13 @@
     let state = seed >>> 0;
 
     return () => {
-      state = (
-        state * 1664525 + 1013904223
-      ) >>> 0;
-
+      state = (state * 1664525 + 1013904223) >>> 0;
       return state / 4294967296;
     };
   }
 
   const rand = randomFactory(347829);
 
-  // =========================================================
-  // ПРОВЕРКА ОЗЕРА
-  // =========================================================
   function inLake(x, y) {
     return lakes.some(l =>
       ((x - l.x) / l.rx) ** 2 +
@@ -698,8 +745,8 @@
   }
 
   // =========================================================
-  // ДОРОГА
-  // Точки нужны только для размещения деревьев.
+  // ДОРОГА ПРИРОДНОЙ ОБЛАСТИ
+  // Точки используются для размещения деревьев.
   // =========================================================
   const ROAD_POINTS = [
     [0, 535],
@@ -715,7 +762,7 @@
     [1430, 250],
     [1600, 265]
   ].map(([x, y]) => ({
-    x: x * 1.5,
+    x: CITY_W + x * 1.5,
     y: y * 1.5
   }));
 
@@ -725,10 +772,7 @@
     const lengthSq = dx * dx + dy * dy;
 
     if (!lengthSq) {
-      return Math.hypot(
-        px - a.x,
-        py - a.y
-      );
+      return Math.hypot(px - a.x, py - a.y);
     }
 
     const t = Math.max(
@@ -764,7 +808,7 @@
   function makeWorld() {
     lakes = [
       {
-        x: 1845,
+        x: CITY_W + 1845,
         y: 170,
         rx: 455,
         ry: 150
@@ -779,7 +823,7 @@
       WORLD_COLS * WORLD_ROWS
     );
 
-    // Блокируем воду.
+    // Блокируем озеро.
     for (let row = 0; row < WORLD_ROWS; row++) {
       for (let col = 0; col < WORLD_COLS; col++) {
         const x = (col + 0.5) * TILE;
@@ -791,7 +835,8 @@
       }
     }
 
-    // Деревья располагаются на траве, вне дороги и озера.
+    // Деревья располагаются в природной области,
+    // не перекрывают дорогу и озеро.
     let attempts = 0;
     const targetTreeCount = 30;
 
@@ -801,18 +846,17 @@
     ) {
       attempts++;
 
-      const x = 95 + rand() * (WORLD_W - 190);
-      const y = 100 + rand() * (WORLD_H - 200);
+      const x =
+        CITY_W + 95 + rand() * (NATURAL_W - 190);
+
+      const y =
+        100 + rand() * (WORLD_H - 200);
 
       if (inLake(x, y)) continue;
-
       if (distanceToRoad(x, y) < 145) continue;
 
       const tooClose = trees.some(tree =>
-        Math.hypot(
-          tree.x - x,
-          tree.y - y
-        ) < 205
+        Math.hypot(tree.x - x, tree.y - y) < 205
       );
 
       if (tooClose) continue;
@@ -820,16 +864,12 @@
       const tree = {
         x,
         y,
-
-        // Деревья стали немного крупнее.
         size: 0.92 + rand() * 0.18,
-
         flip: rand() < 0.5
       };
 
       trees.push(tree);
 
-      // Основание дерева становится препятствием.
       blockCircleGrid(
         x,
         y,
@@ -954,7 +994,6 @@
 
     const start = startRow * WORLD_COLS + startCol;
     const goal = goalRow * WORLD_COLS + goalCol;
-
     const count = WORLD_COLS * WORLD_ROWS;
 
     const parent = new Int32Array(count);
@@ -978,7 +1017,6 @@
 
     while (head < tail && !visited[goal]) {
       const current = queue[head++];
-
       const col = current % WORLD_COLS;
       const row = Math.floor(current / WORLD_COLS);
 
@@ -1012,22 +1050,17 @@
 
     return cells.map(index => ({
       x: ((index % WORLD_COLS) + 0.5) * TILE,
-      y: (
-        Math.floor(index / WORLD_COLS) + 0.5
-      ) * TILE
+      y: (Math.floor(index / WORLD_COLS) + 0.5) * TILE
     }));
   }
 
   // =========================================================
-  // МОБЫ
+  // МОБЫ — ОСТАВЛЕНЫ ТОЛЬКО ТРИ ВИДА
   // =========================================================
   const mobTypes = [
     { name: 'Лесной слизень', emoji: '🟢', hp: 100 },
     { name: 'Лесной волк', emoji: '🐺', hp: 100 },
-    { name: 'Дикий кабан', emoji: '🐗', hp: 100 },
-    { name: 'Летучая мышь', emoji: '🦇', hp: 100 },
-    { name: 'Грибной монстр', emoji: '🍄', hp: 100 },
-    { name: 'Маленький дракон', emoji: '🐉', hp: 100 }
+    { name: 'Дикий кабан', emoji: '🐗', hp: 100 }
   ];
 
   let mobs = [];
@@ -1035,7 +1068,13 @@
 
   function randomFreePosition(minDistanceFromPlayer = 260) {
     for (let attempt = 0; attempt < 1200; attempt++) {
-      const col = Math.floor(rand() * WORLD_COLS);
+      // Мобы появляются в природной области справа.
+      const firstNaturalCol = Math.floor(CITY_W / TILE);
+      const naturalColCount = WORLD_COLS - firstNaturalCol;
+
+      const col =
+        firstNaturalCol + Math.floor(rand() * naturalColCount);
+
       const row = Math.floor(rand() * WORLD_ROWS);
 
       if (!isWalkable(col, row)) continue;
@@ -1081,17 +1120,8 @@
       id: nextMobId++,
       name: type.name,
       emoji: type.emoji,
-
-      x: Math.max(
-        30,
-        Math.min(WORLD_W - 30, pos.x)
-      ),
-
-      y: Math.max(
-        30,
-        Math.min(WORLD_H - 30, pos.y)
-      ),
-
+      x: Math.max(30, Math.min(WORLD_W - 30, pos.x)),
+      y: Math.max(30, Math.min(WORLD_H - 30, pos.y)),
       hp: type.hp,
       maxHp: type.hp,
       radius: 24,
@@ -1105,6 +1135,37 @@
     for (let i = 0; i < 18; i++) {
       mobs.push(createMob());
     }
+  }
+
+  // =========================================================
+  // ЭМОДЗИ БЕЗ ПОЛУПРОЗРАЧНОСТИ
+  // =========================================================
+  function drawGameEmoji(emoji, x, y, size = 34) {
+    ctx.save();
+
+    ctx.globalAlpha = 1;
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'source-over';
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+    ctx.shadowBlur = 2.5;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1;
+
+    ctx.font =
+      `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+
+    ctx.fillText(
+      String(emoji || '🧙'),
+      x,
+      y
+    );
+
+    ctx.restore();
   }
 
   // =========================================================
@@ -1133,12 +1194,10 @@
         0,
         Math.PI * 2
       );
+
       ctx.fill();
 
-      ctx.font = '34px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(mob.emoji, x, y);
+      drawGameEmoji(mob.emoji, x, y, 34);
 
       ctx.font = 'bold 11px Arial';
       ctx.fillStyle = '#fff5d5';
@@ -1223,7 +1282,6 @@
     ];
 
     previousTaskId = id;
-
     return id;
   }
 
@@ -1257,6 +1315,7 @@
 
         if (battleTaskImageFallback) {
           battleTaskImageFallback.style.display = 'block';
+
           battleTaskImageFallback.textContent =
             `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в корне репозитория рядом с world.html.`;
         }
@@ -1452,7 +1511,8 @@
 
     if (!typed) {
       if (battleFeedback) {
-        battleFeedback.textContent = 'Сначала введи ответ.';
+        battleFeedback.textContent =
+          'Сначала введи ответ.';
       }
 
       battleAnswer?.focus();
@@ -1616,7 +1676,7 @@
   }
 
   // =========================================================
-  // КАМЕРА С УМЕНЬШЕННЫМ МАСШТАБОМ
+  // КАМЕРА
   // =========================================================
   function updateCamera() {
     const visibleWorldW = viewW / CAMERA_ZOOM;
@@ -1640,7 +1700,7 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА ВОСЬМИ ФРАГМЕНТОВ КАРТЫ
+  // ОТРИСОВКА КАРТЫ: СТОЛИЦА СЛЕВА, ПРИРОДА СПРАВА
   // =========================================================
   function drawGround() {
     ctx.fillStyle = '#426b38';
@@ -1652,12 +1712,42 @@
       viewH / CAMERA_ZOOM
     );
 
+    // Столица слева — 24 фрагмента.
+    for (const tile of cityMapTiles) {
+      if (!tile.loaded) continue;
+
+      const screenX = tile.x - camera.x;
+      const screenY = tile.y - camera.y;
+      const screenRight = screenX + CITY_TILE_WIDTH;
+      const screenBottom = screenY + CITY_TILE_HEIGHT;
+
+      const visibleWorldW = viewW / CAMERA_ZOOM;
+      const visibleWorldH = viewH / CAMERA_ZOOM;
+
+      if (
+        screenRight < 0 ||
+        screenBottom < 0 ||
+        screenX > visibleWorldW ||
+        screenY > visibleWorldH
+      ) {
+        continue;
+      }
+
+      ctx.drawImage(
+        tile.image,
+        screenX,
+        screenY,
+        CITY_TILE_WIDTH,
+        CITY_TILE_HEIGHT
+      );
+    }
+
+    // Природная область справа — 8 фрагментов.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
       const screenX = tile.x - camera.x;
       const screenY = tile.y - camera.y;
-
       const screenRight = screenX + MAP_TILE_WIDTH;
       const screenBottom = screenY + MAP_TILE_HEIGHT;
 
@@ -1683,6 +1773,10 @@
     }
   }
 
+  // Дорога, трава и озеро уже находятся на фоновой карте.
+  function drawPath() {}
+  function drawLakes() {}
+
   // =========================================================
   // ДЕРЕВЬЯ
   // =========================================================
@@ -1692,8 +1786,8 @@
     const x = tree.x - camera.x;
     const y = tree.y - camera.y;
 
-    // Размер увеличен относительно предыдущей версии.
-    const height = 178 * tree.size;
+    // Деревья немного увеличены.
+    const height = 195 * tree.size;
 
     const imageAspect =
       treeSpriteLoaded && treeSprite.naturalHeight
@@ -1704,9 +1798,7 @@
 
     ctx.save();
 
-    // -------------------------------------------------------
-    // МЯГКАЯ ТЕНЬ ПОД ДЕРЕВОМ
-    // -------------------------------------------------------
+    // Мягкая тень под деревом.
     ctx.save();
 
     ctx.fillStyle = 'rgba(10, 18, 9, 0.34)';
@@ -1730,12 +1822,8 @@
     ctx.fill();
     ctx.restore();
 
-    // -------------------------------------------------------
-    // ОСНОВНОЕ ИЗОБРАЖЕНИЕ ДЕРЕВА
-    // -------------------------------------------------------
     if (treeSpriteLoaded) {
-      // Сохраняем исходную форму tree1.png.
-      // Делаем листья темнее и менее яркими.
+      // Сохраняем исходную форму дерева, меняем только тон.
       ctx.filter =
         'brightness(0.72) saturate(0.82) contrast(1.10)';
 
@@ -1766,7 +1854,6 @@
     } else {
       // Запасной вариант, если tree1.png не загрузился.
       ctx.fillStyle = '#65452b';
-
       ctx.fillRect(
         x - 5,
         y - 35 * tree.size,
@@ -1830,9 +1917,6 @@
     ctx.restore();
   }
 
-  // =========================================================
-  // ОТРИСОВКА ДЕКОРАЦИЙ
-  // =========================================================
   function drawDecorations() {
     for (const tree of trees) {
       drawTree(tree);
@@ -1840,7 +1924,7 @@
   }
 
   // =========================================================
-  // ПРОВЕРКА ВИДИМОСТИ ОБЪЕКТОВ С УЧЁТОМ КАМЕРЫ
+  // ПРОВЕРКА ВИДИМОСТИ ОБЪЕКТОВ
   // =========================================================
   function visible(x, y, margin = 40) {
     const visibleWorldW = viewW / CAMERA_ZOOM;
@@ -1934,21 +2018,10 @@
       0,
       Math.PI * 2
     );
+
     ctx.fill();
 
-    ctx.save();
-
-    ctx.font = '32px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.fillText(
-      player.emoji,
-      x,
-      y
-    );
-
-    ctx.restore();
+    drawGameEmoji(player.emoji, x, y, 34);
 
     const race = raceNames[playerRace] || 'Человек';
     const cls = classNames[playerClass] || 'Волшебник';
@@ -1983,16 +2056,14 @@
         0,
         Math.PI * 2
       );
+
       ctx.fill();
 
-      ctx.font = '32px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      ctx.fillText(
+      drawGameEmoji(
         remote.emoji || '🧙',
         x,
-        y
+        y,
+        34
       );
 
       drawNameLabel(
@@ -2005,7 +2076,7 @@
   }
 
   // =========================================================
-  // ОБЩАЯ ОТРИСОВКА МИРА
+  // ОБЩАЯ ОТРИСОВКА
   // =========================================================
   function draw() {
     if (!ctx || !viewW || !viewH) return;
@@ -2017,8 +2088,12 @@
       viewH
     );
 
-    // Применяем отдаление камеры ко всему игровому миру.
     ctx.save();
+
+    ctx.globalAlpha = 1;
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'source-over';
+
     ctx.scale(
       CAMERA_ZOOM,
       CAMERA_ZOOM
@@ -2052,7 +2127,7 @@
 
   function findClickedMob(screenX, screenY) {
     let found = null;
-    let bestDistance = 36;
+    let bestDistance = 42;
 
     for (const mob of mobs) {
       if (!mob.alive) continue;
@@ -2101,7 +2176,6 @@
       return;
     }
 
-    // Преобразуем координаты клика с учётом масштаба камеры.
     const worldX = Math.max(
       0,
       Math.min(
@@ -2132,7 +2206,7 @@
   });
 
   // =========================================================
-  // ДВИЖЕНИЕ ПЕРСОНАЖА
+  // ДВИЖЕНИЕ ИГРОКА
   // =========================================================
   function updatePlayer(dt) {
     if (
@@ -2149,7 +2223,6 @@
 
       const dx = next.x - player.x;
       const dy = next.y - player.y;
-
       const distance = Math.hypot(dx, dy);
 
       if (distance <= remaining + 0.5) {
@@ -2207,7 +2280,20 @@
     miniCtx.translate(ox, oy);
     miniCtx.scale(scale, scale);
 
-    // Все восемь фрагментов карты.
+    // Столица слева — 24 фрагмента.
+    for (const tile of cityMapTiles) {
+      if (!tile.loaded) continue;
+
+      miniCtx.drawImage(
+        tile.image,
+        tile.x,
+        tile.y,
+        CITY_TILE_WIDTH,
+        CITY_TILE_HEIGHT
+      );
+    }
+
+    // Природная область справа — 8 фрагментов.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
@@ -2269,9 +2355,10 @@
       0,
       Math.PI * 2
     );
+
     miniCtx.fill();
 
-    // Рамка видимой области учитывает новую камеру.
+    // Область, которая видна на основном экране.
     miniCtx.strokeStyle = '#fff4bd';
     miniCtx.lineWidth = 8;
 
