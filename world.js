@@ -148,11 +148,12 @@
   // РАЗМЕРЫ ИГРОВОГО МИРА
   // =========================================================
   const TILE = 24;
-  const WORLD_COLS = 200;
-  const WORLD_ROWS = 123;
 
-  const WORLD_W = WORLD_COLS * TILE;
-  const WORLD_H = WORLD_ROWS * TILE;
+  const WORLD_W = 2400;
+  const WORLD_H = 1476;
+
+  const WORLD_COLS = Math.ceil(WORLD_W / TILE);
+  const WORLD_ROWS = Math.ceil(WORLD_H / TILE);
 
   const PLAYER_SPEED = 185;
 
@@ -225,7 +226,7 @@
   });
 
   // =========================================================
-  // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
+  // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE
   // =========================================================
   const SUPABASE_URL =
     'https://juchryyubxkuapnaqelj.supabase.co';
@@ -252,6 +253,7 @@
         myCharacterId
       );
     }
+
   } catch (_) {
     myCharacterId =
       `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -527,7 +529,7 @@
   }
 
   // =========================================================
-  // КАРТА И ИГРОВОЕ ПОЛЕ
+  // КАРТА И ГЕНЕРАЦИЯ МИРА
   // =========================================================
   let camera = { x: 0, y: 0 };
 
@@ -537,6 +539,9 @@
 
   let lastTime = 0;
   let lastMiniMapTime = 0;
+
+  let miniZoom = 1;
+  let worldReady = false;
 
   let trees = [];
   let rocks = [];
@@ -548,66 +553,86 @@
   );
 
   // =========================================================
-  // ФОНОВАЯ КАРТА ИЗ ЧЕТЫРЁХ PNG
-  // Все изображения должны лежать рядом с world.html.
+  // ФОНОВАЯ КАРТА ИЗ ВОСЬМИ PNG
+  // Расположение: 4 фрагмента сверху, 4 снизу.
+  // Размер исходного фрагмента: 400 x 492.
+  // Размер фрагмента в игре: 600 x 738.
+  // Вся карта: 2400 x 1476.
   // =========================================================
-  const MAP_TILE_WIDTH = WORLD_W / 2;
+  const MAP_TILE_WIDTH = WORLD_W / 4;
   const MAP_TILE_HEIGHT = WORLD_H / 2;
 
-  const mapTiles = [
-    {
-      file: 'world_top_left.png',
-      x: 0,
-      y: 0
-    },
-    {
-      file: 'world_top_right.png',
-      x: MAP_TILE_WIDTH,
-      y: 0
-    },
-    {
-      file: 'world_bottom_left.png',
-      x: 0,
-      y: MAP_TILE_HEIGHT
-    },
-    {
-      file: 'world_bottom_right.png',
-      x: MAP_TILE_WIDTH,
-      y: MAP_TILE_HEIGHT
-    }
-  ].map(tile => {
+  const mapTileFiles = [
+    ['world_top_1.png', 0, 0],
+    ['world_top_2.png', 1, 0],
+    ['world_top_3.png', 2, 0],
+    ['world_top_4.png', 3, 0],
+
+    ['world_bottom_1.png', 0, 1],
+    ['world_bottom_2.png', 1, 1],
+    ['world_bottom_3.png', 2, 1],
+    ['world_bottom_4.png', 3, 1]
+  ];
+
+  const mapTiles = mapTileFiles.map(([file, col, row]) => {
     const image = new Image();
 
     const item = {
-      ...tile,
+      file,
+      x: col * MAP_TILE_WIDTH,
+      y: row * MAP_TILE_HEIGHT,
       image,
       loaded: false
     };
 
     image.onload = () => {
       item.loaded = true;
-      draw();
-      drawMiniMap();
-    };
 
-    image.onerror = () => {
-      console.error(
-        `Не удалось загрузить карту: ${tile.file}`
-      );
-
-      if (message) {
-        message.textContent =
-          `Не найден файл ${tile.file}. Загрузи все четыре PNG в корень проекта рядом с world.html.`;
+      if (worldReady) {
+        draw();
+        drawMiniMap();
       }
     };
 
-    image.src = tile.file;
+    image.onerror = () => {
+      console.error(`Не удалось загрузить карту: ${file}`);
+
+      if (message) {
+        message.textContent =
+          `Не найден файл ${file}. Проверь, что все восемь PNG лежат рядом с world.html.`;
+      }
+    };
+
+    image.src = file;
 
     return item;
   });
 
   // =========================================================
-  // ГЕНЕРАТОР СЛУЧАЙНЫХ ЧИСЕЛ
+  // ДЕРЕВЬЯ
+  // Используется исходный tree1.png из проекта.
+  // =========================================================
+  const treeSprite = new Image();
+  let treeSpriteLoaded = false;
+
+  treeSprite.onload = () => {
+    treeSpriteLoaded = true;
+
+    if (worldReady) {
+      draw();
+    }
+  };
+
+  treeSprite.onerror = () => {
+    console.warn(
+      'tree1.png не найден. Будут показаны упрощённые деревья.'
+    );
+  };
+
+  treeSprite.src = 'tree1.png';
+
+  // =========================================================
+  // СЛУЧАЙНЫЕ ЧИСЛА
   // =========================================================
   function randomFactory(seed) {
     let state = seed >>> 0;
@@ -624,7 +649,7 @@
   const rand = randomFactory(347829);
 
   // =========================================================
-  // ОЗЕРО И ПРЕПЯТСТВИЯ
+  // ПРОВЕРКА ОЗЕРА
   // =========================================================
   function inLake(x, y) {
     return lakes.some(l =>
@@ -633,6 +658,9 @@
     );
   }
 
+  // =========================================================
+  // БЛОКИРОВКА КЛЕТОК ВОКРУГ ДЕРЕВЬЕВ
+  // =========================================================
   function blockCircleGrid(x, y, radius) {
     const minCol = Math.max(
       0,
@@ -668,19 +696,88 @@
     }
   }
 
+  // =========================================================
+  // ПОЛОЖЕНИЕ ДОРОГИ НА КАРТЕ
+  // Используется для размещения деревьев.
+  // =========================================================
+  const ROAD_POINTS = [
+    [0, 535],
+    [180, 600],
+    [390, 650],
+    [500, 620],
+    [590, 520],
+    [680, 430],
+    [800, 360],
+    [930, 320],
+    [1080, 275],
+    [1250, 245],
+    [1430, 250],
+    [1600, 265]
+  ].map(([x, y]) => ({
+    x: x * 1.5,
+    y: y * 1.5
+  }));
+
+  function distanceToSegment(px, py, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+
+    const lengthSq = dx * dx + dy * dy;
+
+    if (!lengthSq) {
+      return Math.hypot(
+        px - a.x,
+        py - a.y
+      );
+    }
+
+    const t = Math.max(
+      0,
+      Math.min(
+        1,
+        ((px - a.x) * dx + (py - a.y) * dy) / lengthSq
+      )
+    );
+
+    const x = a.x + t * dx;
+    const y = a.y + t * dy;
+
+    return Math.hypot(px - x, py - y);
+  }
+
+  function distanceToRoad(x, y) {
+    let best = Infinity;
+
+    for (let i = 0; i < ROAD_POINTS.length - 1; i++) {
+      best = Math.min(
+        best,
+        distanceToSegment(
+          x,
+          y,
+          ROAD_POINTS[i],
+          ROAD_POINTS[i + 1]
+        )
+      );
+    }
+
+    return best;
+  }
+
+  // =========================================================
+  // СОЗДАНИЕ МИРА
+  // =========================================================
   function makeWorld() {
-    // Зона озера соответствует его положению на новой карте.
-    // Само озеро уже нарисовано в PNG.
+    // Озеро находится в верхней правой части.
+    // Область немного меньше самого берега.
     lakes = [
       {
-        x: 3740,
-        y: 447,
-        rx: 850,
-        ry: 365
+        x: 1845,
+        y: 170,
+        rx: 455,
+        ry: 150
       }
     ];
 
-    // Не рисуем поверх PNG дополнительную траву и декорации.
     trees = [];
     rocks = [];
     flowers = [];
@@ -689,7 +786,7 @@
       WORLD_COLS * WORLD_ROWS
     );
 
-    // Персонаж и мобы не могут заходить в область воды.
+    // Сначала блокируем клетки озера.
     for (let row = 0; row < WORLD_ROWS; row++) {
       for (let col = 0; col < WORLD_COLS; col++) {
         const x = (col + 0.5) * TILE;
@@ -701,7 +798,55 @@
       }
     }
 
-    // Находим свободную стартовую клетку.
+    // =======================================================
+    // СОЗДАНИЕ ДЕРЕВЬЕВ
+    // =======================================================
+    let attempts = 0;
+    const targetTreeCount = 30;
+
+    while (
+      trees.length < targetTreeCount &&
+      attempts < 3000
+    ) {
+      attempts++;
+
+      const x = 95 + rand() * (WORLD_W - 190);
+      const y = 100 + rand() * (WORLD_H - 200);
+
+      // Не ставим деревья в воде.
+      if (inLake(x, y)) continue;
+
+      // Не ставим деревья на дороге.
+      if (distanceToRoad(x, y) < 145) continue;
+
+      // Не ставим деревья слишком близко друг к другу.
+      const tooClose = trees.some(tree =>
+        Math.hypot(
+          tree.x - x,
+          tree.y - y
+        ) < 175
+      );
+
+      if (tooClose) continue;
+
+      const tree = {
+        x,
+        y,
+        size: 0.82 + rand() * 0.18,
+        flip: rand() < 0.5
+      };
+
+      trees.push(tree);
+
+      // Основание дерева становится препятствием.
+      blockCircleGrid(
+        x,
+        y,
+        19 * tree.size
+      );
+    }
+
+    // Начальная позиция персонажа.
     const start = nearestWalkableCell(
       Math.floor(player.x / TILE),
       Math.floor(player.y / TILE)
@@ -758,7 +903,7 @@
   }
 
   // =========================================================
-  // ПОСТРОЕНИЕ МАРШРУТА
+  // ПОИСК ПУТИ
   // =========================================================
   function findPath(startX, startY, targetX, targetY) {
     const startCol = Math.max(
@@ -823,7 +968,8 @@
     const goal =
       goalRow * WORLD_COLS + goalCol;
 
-    const count = WORLD_COLS * WORLD_ROWS;
+    const count =
+      WORLD_COLS * WORLD_ROWS;
 
     const parent = new Int32Array(count);
     parent.fill(-1);
@@ -1063,7 +1209,7 @@
   }
 
   // =========================================================
-  // БОЕВАЯ СИСТЕМА С ЗАДАНИЯМИ
+  // БОЕВАЯ СИСТЕМА
   // =========================================================
   const PLAYER_MAX_HP = 100;
   const PLAYER_DAMAGE = 20;
@@ -1134,7 +1280,7 @@
   }
 
   // =========================================================
-  // ПОКАЗ СЛУЧАЙНОГО ЗАДАНИЯ
+  // ПОКАЗ ЗАДАНИЯ
   // =========================================================
   function setNextTask() {
     currentTaskId = chooseRandomTask();
@@ -1165,7 +1311,7 @@
           battleTaskImageFallback.style.display = 'block';
 
           battleTaskImageFallback.textContent =
-            `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в корне репозитория рядом с world.html.`;
+            `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в корне проекта.`;
         }
       };
 
@@ -1184,7 +1330,7 @@
   }
 
   // =========================================================
-  // ЗДОРОВЬЕ И ПОЛОСКИ HP
+  // ЗДОРОВЬЕ
   // =========================================================
   function updateBattleBars() {
     if (battlePlayerHp) {
@@ -1526,7 +1672,7 @@
   }
 
   // =========================================================
-  // КАМЕРА СЛЕДИТ ЗА ИГРОКОМ
+  // КАМЕРА
   // =========================================================
   function updateCamera() {
     camera.x = Math.max(
@@ -1547,7 +1693,7 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА ЧЕТЫРЁХ ФРАГМЕНТОВ КАРТЫ
+  // ОТРИСОВКА ВОСЬМИ ФРАГМЕНТОВ КАРТЫ
   // =========================================================
   function drawGround() {
     ctx.fillStyle = '#426b38';
@@ -1565,7 +1711,6 @@
       const screenBottom =
         screenY + MAP_TILE_HEIGHT;
 
-      // Не рисуем фрагменты, которые полностью вне экрана.
       if (
         screenRight < 0 ||
         screenBottom < 0 ||
@@ -1585,13 +1730,130 @@
     }
   }
 
-  // Декорации уже нарисованы на PNG-карте.
-  function drawPath() {}
-  function drawLakes() {}
-  function drawDecorations() {}
+  // =========================================================
+  // ДЕРЕВЬЯ
+  // =========================================================
+  function drawTree(tree) {
+    if (!visible(tree.x, tree.y, 150)) return;
+
+    const x = tree.x - camera.x;
+    const y = tree.y - camera.y;
+
+    const height = 160 * tree.size;
+    const width = height * 1.5;
+
+    ctx.save();
+
+    // Тень под деревом.
+    ctx.fillStyle = 'rgba(20, 35, 18, 0.24)';
+
+    ctx.beginPath();
+    ctx.ellipse(
+      x + 3,
+      y - 2,
+      width * 0.24,
+      9 * tree.size,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    if (treeSpriteLoaded) {
+      if (tree.flip) {
+        ctx.translate(x, 0);
+        ctx.scale(-1, 1);
+
+        ctx.drawImage(
+          treeSprite,
+          -width / 2,
+          y - height,
+          width,
+          height
+        );
+
+      } else {
+        ctx.drawImage(
+          treeSprite,
+          x - width / 2,
+          y - height,
+          width,
+          height
+        );
+      }
+
+    } else {
+      // Запасной вариант, если tree1.png не загрузился.
+      ctx.fillStyle = '#65452b';
+      ctx.fillRect(
+        x - 5,
+        y - 35 * tree.size,
+        10,
+        38 * tree.size
+      );
+
+      ctx.fillStyle = '#315f2d';
+
+      ctx.beginPath();
+      ctx.arc(
+        x,
+        y - 54 * tree.size,
+        30 * tree.size,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.arc(
+        x - 17 * tree.size,
+        y - 42 * tree.size,
+        20 * tree.size,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.arc(
+        x + 17 * tree.size,
+        y - 43 * tree.size,
+        20 * tree.size,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.fill();
+
+      ctx.fillStyle = '#527e3b';
+
+      ctx.beginPath();
+      ctx.arc(
+        x - 7 * tree.size,
+        y - 61 * tree.size,
+        17 * tree.size,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.arc(
+        x + 13 * tree.size,
+        y - 57 * tree.size,
+        15 * tree.size,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawDecorations() {
+    for (const tree of trees) {
+      drawTree(tree);
+    }
+  }
 
   // =========================================================
-  // ПРОВЕРКА ВИДИМОСТИ ОБЪЕКТОВ
+  // ПРОВЕРКА ВИДИМОСТИ
   // =========================================================
   function visible(x, y, margin = 40) {
     return (
@@ -1709,9 +1971,7 @@
   // =========================================================
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
-      if (!visible(remote.x, remote.y, 55)) {
-        continue;
-      }
+      if (!visible(remote.x, remote.y, 55)) continue;
 
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
@@ -1733,7 +1993,12 @@
       ctx.font = '32px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(remote.emoji || '🧙', x, y);
+
+      ctx.fillText(
+        remote.emoji || '🧙',
+        x,
+        y
+      );
 
       drawNameLabel(
         remote.nickname || 'Игрок',
@@ -1757,8 +2022,13 @@
       viewH
     );
 
+    // Сначала карта.
     drawGround();
+
+    // Затем деревья.
     drawDecorations();
+
+    // Затем мобы и персонажи.
     drawMobs();
     drawOtherPlayers();
     drawPlayer();
@@ -1770,7 +2040,7 @@
   }
 
   // =========================================================
-  // УПРАВЛЕНИЕ ПЕРСОНАЖЕМ И КЛИК ПО МОБУ
+  // КЛИК ПО ПОЛЮ И ПО МОБУ
   // =========================================================
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
@@ -1816,8 +2086,11 @@
 
     const point = canvasPoint(event);
 
-    // Сначала проверяем, не нажал ли игрок на моба.
-    const mob = findClickedMob(point.x, point.y);
+    // Сначала ищем моба.
+    const mob = findClickedMob(
+      point.x,
+      point.y
+    );
 
     if (mob) {
       player.path = [];
@@ -1827,15 +2100,21 @@
       return;
     }
 
-    // Если нажали на землю, строим маршрут.
+    // Если моба нет, перемещаем игрока.
     const worldX = Math.max(
       0,
-      Math.min(WORLD_W - 1, point.x + camera.x)
+      Math.min(
+        WORLD_W - 1,
+        point.x + camera.x
+      )
     );
 
     const worldY = Math.max(
       0,
-      Math.min(WORLD_H - 1, point.y + camera.y)
+      Math.min(
+        WORLD_H - 1,
+        point.y + camera.y
+      )
     );
 
     const path = findPath(
@@ -1898,8 +2177,6 @@
   // =========================================================
   // МИНИ-КАРТА
   // =========================================================
-  let miniZoom = 1;
-
   function drawMiniMap() {
     if (!miniCtx || !miniCanvas) return;
 
@@ -1924,8 +2201,7 @@
     miniCtx.translate(ox, oy);
     miniCtx.scale(scale, scale);
 
-    // На мини-карте показываем те же четыре фрагмента,
-    // которые используются на основном игровом поле.
+    // Восемь фрагментов карты.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
@@ -1935,6 +2211,18 @@
         tile.y,
         MAP_TILE_WIDTH,
         MAP_TILE_HEIGHT
+      );
+    }
+
+    // Деревья.
+    miniCtx.fillStyle = '#244d29';
+
+    for (const tree of trees) {
+      miniCtx.fillRect(
+        tree.x - 26,
+        tree.y - 26,
+        52,
+        52
       );
     }
 
@@ -1964,7 +2252,7 @@
       );
     }
 
-    // Наш игрок.
+    // Наш персонаж.
     miniCtx.fillStyle = '#ffe27b';
 
     miniCtx.beginPath();
@@ -1977,7 +2265,7 @@
     );
     miniCtx.fill();
 
-    // Область, которая сейчас видна на основном экране.
+    // Видимая область игрового экрана.
     miniCtx.strokeStyle = '#fff4bd';
     miniCtx.lineWidth = 8;
 
@@ -1997,7 +2285,7 @@
   }
 
   // =========================================================
-  // УПРАВЛЕНИЕ МАСШТАБОМ МИНИ-КАРТЫ
+  // МАСШТАБ МИНИ-КАРТЫ
   // =========================================================
   document.querySelectorAll('[data-mini-zoom]')
     .forEach(button => {
@@ -2040,13 +2328,15 @@
   }
 
   // =========================================================
-  // ЗАПУСК ИГРЫ
+  // ЗАПУСК
   // =========================================================
   makeWorld();
   spawnMobs();
   updateCoins();
   updateBattleBars();
   initGlobalWorld();
+
+  worldReady = true;
 
   window.addEventListener(
     'pagehide',
