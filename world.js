@@ -160,17 +160,25 @@
   // =========================================================
   const TILE = 24;
 
-  // Природная область справа остаётся прежнего размера.
-  const NATURAL_W = 2400;
-  const WORLD_H = 1476;
-
-  // Столица слева: исходный арт 1536 x 1024.
+  // Столица увеличена относительно предыдущей версии.
   const CITY_SOURCE_W = 1536;
   const CITY_SOURCE_H = 1024;
-  const CITY_SCALE = WORLD_H / CITY_SOURCE_H;
+  const CITY_SCALE = 1.8;
+
+  const WORLD_H = Math.round(CITY_SOURCE_H * CITY_SCALE);
   const CITY_W = Math.round(CITY_SOURCE_W * CITY_SCALE);
 
+  // Природная область сохраняет исходные пропорции.
+  const NATURAL_SOURCE_W = 1600;
+  const NATURAL_SOURCE_H = 984;
+
+  const NATURAL_SCALE = WORLD_H / NATURAL_SOURCE_H;
+  const NATURAL_W = Math.round(
+    NATURAL_SOURCE_W * NATURAL_SCALE
+  );
+
   const WORLD_W = CITY_W + NATURAL_W;
+
   const WORLD_COLS = Math.ceil(WORLD_W / TILE);
   const WORLD_ROWS = Math.ceil(WORLD_H / TILE);
 
@@ -178,9 +186,9 @@
   const CAMERA_ZOOM = 0.88;
 
   const player = {
-    // Начинаем в прежней природной области.
-    x: CITY_W + NATURAL_W / 2,
-    y: WORLD_H / 2,
+    // Появление внутри столицы, у главных ворот.
+    x: 768 * CITY_SCALE,
+    y: 710 * CITY_SCALE,
     radius: 13,
     emoji: classIcons[playerClass] || '🧙',
     path: [],
@@ -207,6 +215,7 @@
     playerNickname = value;
     playerRace = raceSelect?.value || 'human';
     playerClass = classSelect?.value || 'mage';
+
     player.emoji = classIcons[playerClass] || '🧙';
 
     const data = {
@@ -548,7 +557,7 @@
   }
 
   // =========================================================
-  // КАРТА И ГЕНЕРАЦИЯ МИРА
+  // КАРТА И ЗАГРУЗКА 32 ФРАГМЕНТОВ
   // =========================================================
   let camera = { x: 0, y: 0 };
 
@@ -558,6 +567,7 @@
 
   let lastTime = 0;
   let lastMiniMapTime = 0;
+
   let miniZoom = 1;
   let worldReady = false;
 
@@ -572,7 +582,6 @@
 
   // =========================================================
   // КАРТА СТОЛИЦЫ: 6 СТОЛБЦОВ x 4 РЯДА = 24 PNG
-  // Файлы capital_r1_c1.png ... capital_r4_c6.png.
   // =========================================================
   const CITY_TILE_WIDTH = CITY_W / 6;
   const CITY_TILE_HEIGHT = WORLD_H / 4;
@@ -616,7 +625,7 @@
   }
 
   // =========================================================
-  // ПРИРОДНАЯ КАРТА СПРАВА: ПРЕЖНИЕ 8 PNG
+  // ПРИРОДНАЯ КАРТА СПРАВА: 8 PNG
   // =========================================================
   const MAP_TILE_WIDTH = NATURAL_W / 4;
   const MAP_TILE_HEIGHT = WORLD_H / 2;
@@ -632,6 +641,88 @@
     ['world_bottom_4.png', 3, 1]
   ];
 
+  // Ширина плавного перехода между городом и лесом.
+  const SEAM_BLEND_WIDTH = 220;
+  const seamCanvases = [null, null];
+
+  function buildSeamCaches() {
+    for (let row = 0; row < 2; row++) {
+      if (seamCanvases[row]) continue;
+
+      const sourceTile = mapTiles[row * 4];
+      if (!sourceTile?.loaded) continue;
+
+      const sourceScale =
+        MAP_TILE_WIDTH / sourceTile.image.naturalWidth;
+
+      const sourceWidth = Math.max(
+        1,
+        Math.min(
+          sourceTile.image.naturalWidth,
+          Math.ceil(SEAM_BLEND_WIDTH / sourceScale)
+        )
+      );
+
+      const strip = document.createElement('canvas');
+      strip.width = SEAM_BLEND_WIDTH;
+      strip.height = Math.round(MAP_TILE_HEIGHT);
+
+      const stripCtx = strip.getContext('2d');
+      if (!stripCtx) continue;
+
+      // Мягко продолжаем лесную текстуру в сторону столицы.
+      stripCtx.save();
+      stripCtx.translate(strip.width, 0);
+      stripCtx.scale(-1, 1);
+
+      stripCtx.drawImage(
+        sourceTile.image,
+        0,
+        0,
+        sourceWidth,
+        sourceTile.image.naturalHeight,
+        0,
+        0,
+        strip.width,
+        strip.height
+      );
+
+      stripCtx.restore();
+
+      // Прозрачность плавно меняется от города к лесу.
+      stripCtx.globalCompositeOperation = 'destination-in';
+
+      const gradient = stripCtx.createLinearGradient(
+        0,
+        0,
+        strip.width,
+        0
+      );
+
+      gradient.addColorStop(
+        0,
+        'rgba(255,255,255,0)'
+      );
+
+      gradient.addColorStop(
+        1,
+        'rgba(255,255,255,1)'
+      );
+
+      stripCtx.fillStyle = gradient;
+      stripCtx.fillRect(
+        0,
+        0,
+        strip.width,
+        strip.height
+      );
+
+      stripCtx.globalCompositeOperation = 'source-over';
+
+      seamCanvases[row] = strip;
+    }
+  }
+
   const mapTiles = mapTileFiles.map(([file, col, row]) => {
     const image = new Image();
 
@@ -645,6 +736,8 @@
 
     image.onload = () => {
       item.loaded = true;
+
+      buildSeamCaches();
 
       if (worldReady) {
         draw();
@@ -666,7 +759,7 @@
   });
 
   // =========================================================
-  // ДЕРЕВО ИЗ ИСХОДНОГО ПРОЕКТА
+  // ДЕРЕВО
   // =========================================================
   const treeSprite = new Image();
   let treeSpriteLoaded = false;
@@ -674,7 +767,9 @@
   treeSprite.onload = () => {
     treeSpriteLoaded = true;
 
-    if (worldReady) draw();
+    if (worldReady) {
+      draw();
+    }
   };
 
   treeSprite.onerror = () => {
@@ -686,13 +781,16 @@
   treeSprite.src = 'tree1.png';
 
   // =========================================================
-  // СЛУЧАЙНЫЕ ЧИСЛА
+  // ГЕНЕРАТОР СЛУЧАЙНЫХ ЧИСЕЛ
   // =========================================================
   function randomFactory(seed) {
     let state = seed >>> 0;
 
     return () => {
-      state = (state * 1664525 + 1013904223) >>> 0;
+      state = (
+        state * 1664525 + 1013904223
+      ) >>> 0;
+
       return state / 4294967296;
     };
   }
@@ -707,7 +805,7 @@
   }
 
   // =========================================================
-  // БЛОКИРОВКА КЛЕТОК ВОКРУГ ДЕРЕВЬЕВ
+  // ПРЕПЯТСТВИЯ
   // =========================================================
   function blockCircleGrid(x, y, radius) {
     const minCol = Math.max(
@@ -746,7 +844,7 @@
 
   // =========================================================
   // ДОРОГА ПРИРОДНОЙ ОБЛАСТИ
-  // Точки используются для размещения деревьев.
+  // Нужна только для размещения деревьев.
   // =========================================================
   const ROAD_POINTS = [
     [0, 535],
@@ -762,8 +860,8 @@
     [1430, 250],
     [1600, 265]
   ].map(([x, y]) => ({
-    x: CITY_W + x * 1.5,
-    y: y * 1.5
+    x: CITY_W + (x / 1.5) * NATURAL_SCALE,
+    y: (y / 1.5) * NATURAL_SCALE
   }));
 
   function distanceToSegment(px, py, a, b) {
@@ -772,7 +870,10 @@
     const lengthSq = dx * dx + dy * dy;
 
     if (!lengthSq) {
-      return Math.hypot(px - a.x, py - a.y);
+      return Math.hypot(
+        px - a.x,
+        py - a.y
+      );
     }
 
     const t = Math.max(
@@ -795,7 +896,12 @@
     for (let i = 0; i < ROAD_POINTS.length - 1; i++) {
       best = Math.min(
         best,
-        distanceToSegment(x, y, ROAD_POINTS[i], ROAD_POINTS[i + 1])
+        distanceToSegment(
+          x,
+          y,
+          ROAD_POINTS[i],
+          ROAD_POINTS[i + 1]
+        )
       );
     }
 
@@ -803,15 +909,101 @@
   }
 
   // =========================================================
-  // СОЗДАНИЕ МИРА И ДЕРЕВЬЕВ
+  // КОЛЛИЗИИ СТОЛИЦЫ
+  // Игрок может ходить только по центральной части города.
+  // =========================================================
+
+  const CITY_WALK_POLYGONS = [
+    // Главные ворота и дорожка к нижней площади.
+    [[704, 1024], [832, 1024], [832, 700], [704, 700]],
+
+    // Нижняя центральная площадь.
+    [[660, 760], [880, 760], [880, 500], [660, 500]],
+
+    // Центральная лестница.
+    [[680, 555], [860, 555], [860, 345], [680, 345]],
+
+    // Проход к верхней части площади.
+    [[700, 225], [836, 225], [836, 185], [700, 185]]
+  ];
+
+  const CITY_WALK_ELLIPSES = [
+    {
+      cx: 768,
+      cy: 292,
+      rx: 210,
+      ry: 122
+    }
+  ];
+
+  function pointInPolygon(x, y, polygon) {
+    let inside = false;
+
+    for (
+      let i = 0, j = polygon.length - 1;
+      i < polygon.length;
+      j = i++
+    ) {
+      const xi = polygon[i][0];
+      const yi = polygon[i][1];
+      const xj = polygon[j][0];
+      const yj = polygon[j][1];
+
+      const intersects =
+        ((yi > y) !== (yj > y)) &&
+        (
+          x <
+          (xj - xi) * (y - yi) /
+          ((yj - yi) || 0.000001) + xi
+        );
+
+      if (intersects) {
+        inside = !inside;
+      }
+    }
+
+    return inside;
+  }
+
+  function isCityWalkableWorld(x, y) {
+    if (
+      x < 0 ||
+      x >= CITY_W ||
+      y < 0 ||
+      y >= WORLD_H
+    ) {
+      return false;
+    }
+
+    const sourceX = x / CITY_SCALE;
+    const sourceY = y / CITY_SCALE;
+
+    if (
+      CITY_WALK_POLYGONS.some(poly =>
+        pointInPolygon(sourceX, sourceY, poly)
+      )
+    ) {
+      return true;
+    }
+
+    return CITY_WALK_ELLIPSES.some(area => {
+      const dx = (sourceX - area.cx) / area.rx;
+      const dy = (sourceY - area.cy) / area.ry;
+
+      return dx * dx + dy * dy <= 1;
+    });
+  }
+
+  // =========================================================
+  // СОЗДАНИЕ МИРА
   // =========================================================
   function makeWorld() {
     lakes = [
       {
-        x: CITY_W + 1845,
-        y: 170,
-        rx: 455,
-        ry: 150
+        x: CITY_W + 1230 * NATURAL_SCALE,
+        y: 113 * NATURAL_SCALE,
+        rx: 303 * NATURAL_SCALE,
+        ry: 100 * NATURAL_SCALE
       }
     ];
 
@@ -823,40 +1015,57 @@
       WORLD_COLS * WORLD_ROWS
     );
 
-    // Блокируем озеро.
+    // Вся столица закрыта по умолчанию.
+    // Открываем только центральные площади и проходы.
     for (let row = 0; row < WORLD_ROWS; row++) {
       for (let col = 0; col < WORLD_COLS; col++) {
         const x = (col + 0.5) * TILE;
         const y = (row + 0.5) * TILE;
+        const index = row * WORLD_COLS + col;
 
-        if (inLake(x, y)) {
-          blockedGrid[row * WORLD_COLS + col] = 1;
+        if (x < CITY_W) {
+          if (!isCityWalkableWorld(x, y)) {
+            blockedGrid[index] = 1;
+          }
+        } else if (inLake(x, y)) {
+          blockedGrid[index] = 1;
         }
       }
     }
 
-    // Деревья располагаются в природной области,
-    // не перекрывают дорогу и озеро.
+    // Деревья появляются только в природной области.
     let attempts = 0;
     const targetTreeCount = 30;
 
+    const marginX = (95 / 1.5) * NATURAL_SCALE;
+    const marginY = (100 / 1.5) * NATURAL_SCALE;
+
     while (
       trees.length < targetTreeCount &&
-      attempts < 3000
+      attempts < 4000
     ) {
       attempts++;
 
       const x =
-        CITY_W + 95 + rand() * (NATURAL_W - 190);
+        CITY_W + marginX +
+        rand() * (NATURAL_W - 2 * marginX);
 
       const y =
-        100 + rand() * (WORLD_H - 200);
+        marginY +
+        rand() * (WORLD_H - 2 * marginY);
 
       if (inLake(x, y)) continue;
-      if (distanceToRoad(x, y) < 145) continue;
+
+      if (
+        distanceToRoad(x, y) <
+        145 * (NATURAL_SCALE / 1.5)
+      ) {
+        continue;
+      }
 
       const tooClose = trees.some(tree =>
-        Math.hypot(tree.x - x, tree.y - y) < 205
+        Math.hypot(tree.x - x, tree.y - y) <
+        205 * (NATURAL_SCALE / 1.5)
       );
 
       if (tooClose) continue;
@@ -877,6 +1086,7 @@
       );
     }
 
+    // Игрок появляется у главных ворот внутри столицы.
     const start = nearestWalkableCell(
       Math.floor(player.x / TILE),
       Math.floor(player.y / TILE)
@@ -933,7 +1143,7 @@
   }
 
   // =========================================================
-  // ПОИСК ПУТИ
+  // ПОИСК МАРШРУТА
   // =========================================================
   function findPath(startX, startY, targetX, targetY) {
     const startCol = Math.max(
@@ -1055,7 +1265,7 @@
   }
 
   // =========================================================
-  // МОБЫ — ОСТАВЛЕНЫ ТОЛЬКО ТРИ ВИДА
+  // МОБЫ
   // =========================================================
   const mobTypes = [
     { name: 'Лесной слизень', emoji: '🟢', hp: 100 },
@@ -1066,27 +1276,26 @@
   let mobs = [];
   let nextMobId = 1;
 
-  function randomFreePosition(minDistanceFromPlayer = 260) {
-    for (let attempt = 0; attempt < 1200; attempt++) {
-      // Мобы появляются в природной области справа.
-      const firstNaturalCol = Math.floor(CITY_W / TILE);
-      const naturalColCount = WORLD_COLS - firstNaturalCol;
+  function randomFreePosition(minDistanceFromPlayer = 220) {
+    // Мобы появляются на доступных центральных улицах столицы.
+    for (let attempt = 0; attempt < 5000; attempt++) {
+      const sourceX = 600 + rand() * 340;
+      const sourceY = 180 + rand() * 800;
 
-      const col =
-        firstNaturalCol + Math.floor(rand() * naturalColCount);
+      const x = sourceX * CITY_SCALE;
+      const y = sourceY * CITY_SCALE;
 
-      const row = Math.floor(rand() * WORLD_ROWS);
+      const col = Math.floor(x / TILE);
+      const row = Math.floor(y / TILE);
 
       if (!isWalkable(col, row)) continue;
 
-      const x = (col + 0.5) * TILE;
-      const y = (row + 0.5) * TILE;
+      const px = (col + 0.5) * TILE;
+      const py = (row + 0.5) * TILE;
 
       if (
-        Math.hypot(
-          x - player.x,
-          y - player.y
-        ) < minDistanceFromPlayer
+        Math.hypot(px - player.x, py - player.y) <
+        minDistanceFromPlayer
       ) {
         continue;
       }
@@ -1094,19 +1303,26 @@
       if (
         mobs.some(m =>
           m.alive &&
-          Math.hypot(x - m.x, y - m.y) < 100
+          Math.hypot(px - m.x, py - m.y) < 100
         )
       ) {
         continue;
       }
 
-      return { x, y };
+      return { x: px, y: py };
     }
 
-    return {
-      x: player.x + 300,
-      y: player.y + 200
-    };
+    const fallback = nearestWalkableCell(
+      Math.floor(player.x / TILE),
+      Math.floor(player.y / TILE)
+    );
+
+    return fallback
+      ? {
+          x: (fallback.c + 0.5) * TILE,
+          y: (fallback.r + 0.5) * TILE
+        }
+      : { x: player.x, y: player.y };
   }
 
   function createMob() {
@@ -1183,7 +1399,6 @@
       ctx.save();
 
       ctx.fillStyle = 'rgba(25,35,20,.30)';
-
       ctx.beginPath();
       ctx.ellipse(
         x,
@@ -1194,7 +1409,6 @@
         0,
         Math.PI * 2
       );
-
       ctx.fill();
 
       drawGameEmoji(mob.emoji, x, y, 34);
@@ -1285,9 +1499,6 @@
     return id;
   }
 
-  // =========================================================
-  // ПОКАЗ ЗАДАНИЯ
-  // =========================================================
   function setNextTask() {
     currentTaskId = chooseRandomTask();
 
@@ -1315,7 +1526,6 @@
 
         if (battleTaskImageFallback) {
           battleTaskImageFallback.style.display = 'block';
-
           battleTaskImageFallback.textContent =
             `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в корне репозитория рядом с world.html.`;
         }
@@ -1335,9 +1545,6 @@
     }
   }
 
-  // =========================================================
-  // ЗДОРОВЬЕ И ПОЛОСКИ HP
-  // =========================================================
   function updateBattleBars() {
     if (battlePlayerHp) {
       battlePlayerHp.style.width =
@@ -1377,9 +1584,6 @@
     }
   }
 
-  // =========================================================
-  // НАЧАЛО БОЯ
-  // =========================================================
   function startBattle(mob) {
     if (!mob?.alive || !battleOverlay) return;
 
@@ -1418,9 +1622,6 @@
     }
   }
 
-  // =========================================================
-  // ЗАКРЫТИЕ БОЯ
-  // =========================================================
   function closeBattle() {
     battleOverlay?.classList.remove('open');
 
@@ -1443,9 +1644,6 @@
     draw();
   }
 
-  // =========================================================
-  // ПОБЕДА НАД МОБОМ
-  // =========================================================
   function finishVictory() {
     if (!currentBattleMob) return;
 
@@ -1455,7 +1653,6 @@
     defeatedMob.alive = false;
 
     coins += 10;
-
     updateCoins();
     updateBattleBars();
 
@@ -1488,13 +1685,9 @@
       }
 
       mobs.push(createMob());
-
     }, 1400);
   }
 
-  // =========================================================
-  // ОТВЕТ НА ЗАДАНИЕ
-  // =========================================================
   function submitBattleAnswer() {
     if (
       !currentBattleMob ||
@@ -1511,8 +1704,7 @@
 
     if (!typed) {
       if (battleFeedback) {
-        battleFeedback.textContent =
-          'Сначала введи ответ.';
+        battleFeedback.textContent = 'Сначала введи ответ.';
       }
 
       battleAnswer?.focus();
@@ -1557,7 +1749,6 @@
         battleLocked = false;
         setNextTask();
         updateBattleBars();
-
       }, 750);
 
     } else {
@@ -1608,7 +1799,6 @@
         battleLocked = false;
         setNextTask();
         updateBattleBars();
-
       }, 750);
     }
   }
@@ -1639,7 +1829,7 @@
   });
 
   // =========================================================
-  // ОТРИСОВКА МИРА
+  // ОТРИСОВКА ИГРОВОГО МИРА
   // =========================================================
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1700,11 +1890,10 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА КАРТЫ: СТОЛИЦА СЛЕВА, ПРИРОДА СПРАВА
+  // ОТРИСОВКА КАРТЫ
   // =========================================================
   function drawGround() {
     ctx.fillStyle = '#426b38';
-
     ctx.fillRect(
       0,
       0,
@@ -1712,7 +1901,7 @@
       viewH / CAMERA_ZOOM
     );
 
-    // Столица слева — 24 фрагмента.
+    // Сначала столица слева.
     for (const tile of cityMapTiles) {
       if (!tile.loaded) continue;
 
@@ -1742,7 +1931,7 @@
       );
     }
 
-    // Природная область справа — 8 фрагментов.
+    // Затем природная область справа.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
@@ -1771,9 +1960,28 @@
         MAP_TILE_HEIGHT
       );
     }
+
+    // Сглаживаем вертикальный стык столицы и лесной карты.
+    for (let row = 0; row < 2; row++) {
+      const strip = seamCanvases[row];
+      if (!strip) continue;
+
+      const screenX =
+        CITY_W - SEAM_BLEND_WIDTH - camera.x;
+
+      const screenY =
+        row * MAP_TILE_HEIGHT - camera.y;
+
+      ctx.drawImage(
+        strip,
+        screenX,
+        screenY,
+        SEAM_BLEND_WIDTH,
+        MAP_TILE_HEIGHT
+      );
+    }
   }
 
-  // Дорога, трава и озеро уже находятся на фоновой карте.
   function drawPath() {}
   function drawLakes() {}
 
@@ -1786,7 +1994,6 @@
     const x = tree.x - camera.x;
     const y = tree.y - camera.y;
 
-    // Деревья немного увеличены.
     const height = 195 * tree.size;
 
     const imageAspect =
@@ -1808,7 +2015,6 @@
     ctx.shadowOffsetY = 8 * tree.size;
 
     ctx.beginPath();
-
     ctx.ellipse(
       x + 7 * tree.size,
       y - 1 * tree.size,
@@ -1823,7 +2029,7 @@
     ctx.restore();
 
     if (treeSpriteLoaded) {
-      // Сохраняем исходную форму дерева, меняем только тон.
+      // Затемняем исходный tree1.png, не меняя форму.
       ctx.filter =
         'brightness(0.72) saturate(0.82) contrast(1.10)';
 
@@ -1852,7 +2058,6 @@
       ctx.filter = 'none';
 
     } else {
-      // Запасной вариант, если tree1.png не загрузился.
       ctx.fillStyle = '#65452b';
       ctx.fillRect(
         x - 5,
@@ -1864,53 +2069,16 @@
       ctx.fillStyle = '#294c28';
 
       ctx.beginPath();
-
-      ctx.arc(
-        x,
-        y - 54 * tree.size,
-        30 * tree.size,
-        0,
-        Math.PI * 2
-      );
-
-      ctx.arc(
-        x - 17 * tree.size,
-        y - 42 * tree.size,
-        20 * tree.size,
-        0,
-        Math.PI * 2
-      );
-
-      ctx.arc(
-        x + 17 * tree.size,
-        y - 43 * tree.size,
-        20 * tree.size,
-        0,
-        Math.PI * 2
-      );
-
+      ctx.arc(x, y - 54 * tree.size, 30 * tree.size, 0, Math.PI * 2);
+      ctx.arc(x - 17 * tree.size, y - 42 * tree.size, 20 * tree.size, 0, Math.PI * 2);
+      ctx.arc(x + 17 * tree.size, y - 43 * tree.size, 20 * tree.size, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#456c36';
 
       ctx.beginPath();
-
-      ctx.arc(
-        x - 7 * tree.size,
-        y - 61 * tree.size,
-        17 * tree.size,
-        0,
-        Math.PI * 2
-      );
-
-      ctx.arc(
-        x + 13 * tree.size,
-        y - 57 * tree.size,
-        15 * tree.size,
-        0,
-        Math.PI * 2
-      );
-
+      ctx.arc(x - 7 * tree.size, y - 61 * tree.size, 17 * tree.size, 0, Math.PI * 2);
+      ctx.arc(x + 13 * tree.size, y - 57 * tree.size, 15 * tree.size, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1923,9 +2091,6 @@
     }
   }
 
-  // =========================================================
-  // ПРОВЕРКА ВИДИМОСТИ ОБЪЕКТОВ
-  // =========================================================
   function visible(x, y, margin = 40) {
     const visibleWorldW = viewW / CAMERA_ZOOM;
     const visibleWorldH = viewH / CAMERA_ZOOM;
@@ -1959,7 +2124,6 @@
 
     if (typeof ctx.roundRect === 'function') {
       ctx.beginPath();
-
       ctx.roundRect(
         x - width / 2,
         y - 10,
@@ -1967,10 +2131,8 @@
         21,
         7
       );
-
       ctx.fill();
       ctx.stroke();
-
     } else {
       ctx.fillRect(
         x - width / 2,
@@ -1978,7 +2140,6 @@
         width,
         21
       );
-
       ctx.strokeRect(
         x - width / 2,
         y - 10,
@@ -2000,14 +2161,13 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА ИГРОКА
+  // ИГРОК
   // =========================================================
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
 
     ctx.fillStyle = '#1c301e66';
-
     ctx.beginPath();
     ctx.ellipse(
       x,
@@ -2018,7 +2178,6 @@
       0,
       Math.PI * 2
     );
-
     ctx.fill();
 
     drawGameEmoji(player.emoji, x, y, 34);
@@ -2035,7 +2194,7 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА ДРУГИХ ИГРОКОВ
+  // ДРУГИЕ ИГРОКИ
   // =========================================================
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
@@ -2045,7 +2204,6 @@
       const y = remote.y - camera.y;
 
       ctx.fillStyle = '#1c301e66';
-
       ctx.beginPath();
       ctx.ellipse(
         x,
@@ -2056,7 +2214,6 @@
         0,
         Math.PI * 2
       );
-
       ctx.fill();
 
       drawGameEmoji(
@@ -2114,7 +2271,7 @@
   }
 
   // =========================================================
-  // КЛИК ПО ПОЛЮ И МОБАМ
+  // КЛИКИ ПО ПОЛЮ И МОБАМ
   // =========================================================
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
@@ -2280,7 +2437,7 @@
     miniCtx.translate(ox, oy);
     miniCtx.scale(scale, scale);
 
-    // Столица слева — 24 фрагмента.
+    // Столица.
     for (const tile of cityMapTiles) {
       if (!tile.loaded) continue;
 
@@ -2293,7 +2450,7 @@
       );
     }
 
-    // Природная область справа — 8 фрагментов.
+    // Природная область.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
@@ -2302,6 +2459,19 @@
         tile.x,
         tile.y,
         MAP_TILE_WIDTH,
+        MAP_TILE_HEIGHT
+      );
+    }
+
+    // Плавный переход между областями.
+    for (let row = 0; row < 2; row++) {
+      if (!seamCanvases[row]) continue;
+
+      miniCtx.drawImage(
+        seamCanvases[row],
+        CITY_W - SEAM_BLEND_WIDTH,
+        row * MAP_TILE_HEIGHT,
+        SEAM_BLEND_WIDTH,
         MAP_TILE_HEIGHT
       );
     }
@@ -2355,10 +2525,9 @@
       0,
       Math.PI * 2
     );
-
     miniCtx.fill();
 
-    // Область, которая видна на основном экране.
+    // Видимая область игрового экрана.
     miniCtx.strokeStyle = '#fff4bd';
     miniCtx.lineWidth = 8;
 
