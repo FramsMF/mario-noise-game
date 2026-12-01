@@ -4,13 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=5">
+  <link rel="stylesheet" href="world.css?v=4">
   <script>
     (() => {
       let access = null;
-      try {
-        access = JSON.parse(sessionStorage.getItem("bal-world-access") || "null");
-      } catch (_) {}
+      try { access = JSON.parse(sessionStorage.getItem("bal-world-access") || "null"); } catch (_) {}
       if (!access || !access.name || !access.room) {
         alert("Сначала введи имя и нажми «Присоединиться» на главной странице.");
         location.replace("index.html");
@@ -24,13 +22,13 @@
       <a class="back-button" href="index.html">← Назад на сайт</a>
       <div class="world-title-wrap">
         <h1>Открытый мир</h1>
-        <p>Фэнтезийные земли · исследование</p>
+        <p>Фэнтезийные земли · глобальный онлайн</p>
       </div>
       <div class="world-help">ЛКМ по земле — идти к точке</div>
     </header>
 
     <section class="world-frame" aria-label="Игровое поле">
-      <canvas id="worldCanvas"></canvas>
+      <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
       <div class="world-hud">
         <div class="hud-pill"><span class="status-dot"></span> Мир открыт</div>
         <div class="hud-pill hud-right-stack">
@@ -39,73 +37,37 @@
           <div class="minimap-wrap">
             <canvas id="miniMapCanvas" width="220" height="160"></canvas>
             <div class="minimap-controls">
-              <button data-mini-zoom="in">+</button>
+              <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
               <span id="miniZoomLabel">×1.0</span>
-              <button data-mini-zoom="out">−</button>
+              <button data-mini-zoom="out" aria-label="Уменьшить мини-карту">−</button>
             </div>
           </div>
         </div>
       </div>
-      <div class="world-message" id="worldMessage">
-        Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.
-      </div>
+      <div class="world-message" id="worldMessage">Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.</div>
     </section>
-
     <section class="battle-overlay" id="battleOverlay" aria-modal="true" role="dialog">
       <div class="battle-window">
-        <div class="battle-topline">
-          <h2>Схватка!</h2>
-          <button id="battleClose" class="battle-close">×</button>
-        </div>
+        <div class="battle-topline"><h2>Схватка!</h2><button id="battleClose" class="battle-close" aria-label="Закрыть">×</button></div>
         <div class="battle-scene">
-          <div class="battle-side battle-hero">
-            <div class="battle-unit">🧙</div>
-            <strong id="battleHeroName">Игрок</strong>
-            <div class="hp-track">
-              <div id="battlePlayerHp" class="hp-fill player-hp"></div>
-            </div>
-            <small id="battlePlayerHpText">100/100</small>
-          </div>
+          <div class="battle-side battle-hero"><div class="battle-unit">🧙</div><strong id="battleHeroName">Игрок</strong><div class="hp-track"><div id="battlePlayerHp" class="hp-fill player-hp"></div></div><small id="battlePlayerHpText">100/100</small></div>
           <div class="battle-vs">VS</div>
-          <div class="battle-side battle-enemy">
-            <div class="battle-unit" id="battleEnemyEmoji">🐺</div>
-            <strong id="battleEnemyName">Противник</strong>
-            <div class="hp-track">
-              <div id="battleEnemyHp" class="hp-fill enemy-hp"></div>
-            </div>
-            <small id="battleEnemyHpText">0/0</small>
-          </div>
+          <div class="battle-side battle-enemy"><div class="battle-unit" id="battleEnemyEmoji">🐺</div><strong id="battleEnemyName">Противник</strong><div class="hp-track"><div id="battleEnemyHp" class="hp-fill enemy-hp"></div></div><small id="battleEnemyHpText">0/0</small></div>
         </div>
-        <div class="battle-task">
-          <h3>Задание ОГЭ</h3>
-          <img id="battleTaskImage" alt="Задание ОГЭ" />
-          <div id="battleTaskImageFallback"></div>
-          <p class="battle-instruction">
-            Введи ответ, чтобы атаковать противника.
-          </p>
-          <div class="battle-answer-row">
-            <input id="battleAnswer" autocomplete="off" placeholder="Твой ответ">
-            <button id="battleSubmit">Ответить</button>
-          </div>
-          <div id="battleFeedback" class="battle-feedback"></div>
-        </div>
+        <div class="battle-task"><h3>Задание ОГЭ</h3><img id="battleTaskImage" alt="Случайное задание ОГЭ" /><div id="battleTaskImageFallback"></div><p class="battle-instruction">Введи ответ, чтобы атаковать противника. За правильный ответ снимается 30 HP.</p><div class="battle-answer-row"><input id="battleAnswer" autocomplete="off" placeholder="Твой ответ"><button id="battleSubmit">Ответить</button></div><div id="battleFeedback" class="battle-feedback" aria-live="polite">Реши задание и введи ответ.</div></div>
       </div>
     </section>
-
     <footer class="world-footer">
-      <span>Движение: мышь</span>
-      <span>Открытый мир Балломании</span>
+      <span>Движение: мышь · Персонаж пока временный символ 🧙</span>
+      <span>Прототип карты — территория будет расширяться</span>
     </footer>
   </main>
-
-  <section class="nickname-overlay" id="nicknameOverlay" aria-modal="true" role="dialog">
+  <section class="nickname-overlay" id="nicknameOverlay" aria-modal="true" role="dialog" aria-labelledby="nicknameTitle">
     <div class="nickname-card">
-      <h2>Создание персонажа</h2>
-      <p>Придумай игровой никнейм.</p>
-      <input id="characterNickname" maxlength="30" autocomplete="off"
-             placeholder="Игровой никнейм">
-
-      <label for="characterRace">Раса</label>
+      <h2 id="nicknameTitle">Создание персонажа</h2>
+      <p>Имя ученика не будет видно другим игрокам. Придумай игровой никнейм.</p>
+      <input id="characterNickname" maxlength="30" autocomplete="off" placeholder="Игровой никнейм">
+      <label class="character-choice-label" for="characterRace">Раса</label>
       <select id="characterRace">
         <option value="human">🧑 Человек</option>
         <option value="elf">🧝 Эльф</option>
@@ -113,8 +75,7 @@
         <option value="orc">👹 Орк</option>
         <option value="halfling">🧒 Полурослик</option>
       </select>
-
-      <label for="characterClass">Класс</label>
+      <label class="character-choice-label" for="characterClass">Класс</label>
       <select id="characterClass">
         <option value="warrior">🛡️ Воин</option>
         <option value="mage" selected>🧙 Волшебник</option>
@@ -122,13 +83,11 @@
         <option value="cleric">✨ Жрец</option>
         <option value="rogue">🗡️ Разбойник</option>
       </select>
-
       <button id="nicknameStart">Создать персонажа и войти</button>
       <p id="nicknameError" class="nickname-error"></p>
     </div>
   </section>
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="world.js?v=7"></script>
+  <script src="world.js?v=5"></script>
 </body>
 </html>
