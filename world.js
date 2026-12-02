@@ -10,6 +10,7 @@
     console.error('Не найден canvas #worldCanvas.');
     return;
   }
+
   const ctx = canvas.getContext('2d');
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
@@ -34,7 +35,9 @@
   const battleFeedback = document.getElementById('battleFeedback');
 
   // =========================================================
-  // ОТВЕТЫ НА ЗАДАНИЯ
+  // ОТВЕТЫ НА ЗАДАНИЯ. ИМЕНА КЛЮЧЕЙ СОВПАДАЮТ С ИМЕНАМИ PNG.
+  // Все изображения 50.1.png, 100.1.png и т. д. должны лежать
+  // в той же папке, что world.html и world.js.
   // =========================================================
   const BALLOMANIA_CONTENT = {
     '50.1':  { answers: ['Долгопер'] },
@@ -105,13 +108,17 @@
   };
 
   let savedCharacter = null;
+
   try {
     savedCharacter = JSON.parse(
       localStorage.getItem('bal-rpg-character') || 'null'
     );
   } catch (_) {}
 
-  let playerNickname = String(savedCharacter?.nickname || '').trim().slice(0, 30);
+  let playerNickname = String(savedCharacter?.nickname || '')
+    .trim()
+    .slice(0, 30);
+
   let playerRace = String(savedCharacter?.race || 'human');
   let playerClass = String(savedCharacter?.class || 'mage');
 
@@ -122,9 +129,17 @@
   const raceSelect = document.getElementById('characterRace');
   const classSelect = document.getElementById('characterClass');
 
-  if (nicknameInput && playerNickname) nicknameInput.value = playerNickname;
-  if (raceSelect && savedCharacter?.race) raceSelect.value = playerRace;
-  if (classSelect && savedCharacter?.class) classSelect.value = playerClass;
+  if (nicknameInput && playerNickname) {
+    nicknameInput.value = playerNickname;
+  }
+
+  if (raceSelect && savedCharacter?.race) {
+    raceSelect.value = playerRace;
+  }
+
+  if (classSelect && savedCharacter?.class) {
+    classSelect.value = playerClass;
+  }
 
   if (!playerNickname && nicknameOverlay) {
     nicknameOverlay.classList.add('open');
@@ -132,7 +147,7 @@
 
   const TILE = 48;
 
-  // Размеры мира задаются редактором уровней.
+  // Размеры мира можно задать через редактор уровней.
   let WORLD_COLS = 100;
   let WORLD_ROWS = 80;
   let WORLD_W = WORLD_COLS * TILE;
@@ -140,9 +155,7 @@
 
   const PLAYER_SPEED = 185;
 
-  // =========================================================
-  // ДАННЫЕ РЕДАКТОРА
-  // =========================================================
+  // Данные, экспортируемые из world-editor.html.
   let editorLevel = null;
   let editorObjects = [];
   let editorMapObjects = [];
@@ -162,12 +175,15 @@
   };
 
   function acceptCharacterCreation() {
-    const value = String(nicknameInput?.value || '').trim().slice(0, 30);
+    const value = String(nicknameInput?.value || '')
+      .trim()
+      .slice(0, 30);
 
     if (!value) {
       if (nicknameError) {
         nicknameError.textContent = 'Придумай игровой никнейм.';
       }
+
       nicknameInput?.focus();
       return;
     }
@@ -184,24 +200,37 @@
     };
 
     try {
-      localStorage.setItem('bal-rpg-character', JSON.stringify(data));
-      localStorage.setItem('bal-character-nickname', playerNickname);
+      localStorage.setItem(
+        'bal-rpg-character',
+        JSON.stringify(data)
+      );
+
+      localStorage.setItem(
+        'bal-character-nickname',
+        playerNickname
+      );
     } catch (_) {}
 
     nicknameOverlay?.classList.remove('open');
+
     sendPresence(true);
     sendMovement(true);
     draw();
   }
 
-  nicknameStart?.addEventListener('click', acceptCharacterCreation);
+  nicknameStart?.addEventListener(
+    'click',
+    acceptCharacterCreation
+  );
 
   nicknameInput?.addEventListener('keydown', e => {
-    if (e.key === 'Enter') acceptCharacterCreation();
+    if (e.key === 'Enter') {
+      acceptCharacterCreation();
+    }
   });
 
   // =========================================================
-  // GLOBAL ONLINE — SUPABASE
+  // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
   // =========================================================
   const SUPABASE_URL =
     'https://juchryyubxkuapnaqelj.supabase.co';
@@ -214,14 +243,20 @@
   let myCharacterId = '';
 
   try {
-    myCharacterId = localStorage.getItem('bal-rpg-character-id') || '';
+    myCharacterId = localStorage.getItem(
+      'bal-rpg-character-id'
+    ) || '';
 
     if (!myCharacterId) {
-      myCharacterId = (typeof crypto !== 'undefined' && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      myCharacterId =
+        (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-      localStorage.setItem('bal-rpg-character-id', myCharacterId);
+      localStorage.setItem(
+        'bal-rpg-character-id',
+        myCharacterId
+      );
     }
   } catch (_) {
     myCharacterId =
@@ -256,25 +291,33 @@
   }
 
   function sendPresence(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !playerNickname) {
+      return;
+    }
 
     const now = Date.now();
 
-    if (!force && now - presenceLastSent < 1500) return;
+    if (!force && now - presenceLastSent < 1500) {
+      return;
+    }
 
     presenceLastSent = now;
 
-    globalChannel.track(multiplayerPayload()).catch(err => {
-      console.warn('Presence track failed:', err);
-    });
+    globalChannel
+      .track(multiplayerPayload())
+      .catch(err => console.warn('Presence track failed:', err));
   }
 
   function sendMovement(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !playerNickname) {
+      return;
+    }
 
     const now = Date.now();
 
-    if (!force && now - movementLastSent < 100) return;
+    if (!force && now - movementLastSent < 100) {
+      return;
+    }
 
     movementLastSent = now;
 
@@ -302,7 +345,9 @@
           !info.characterId ||
           info.characterId === myCharacterId ||
           !info.nickname
-        ) continue;
+        ) {
+          continue;
+        }
 
         const id = info.characterId;
         seen.add(id);
@@ -360,6 +405,7 @@
         message.textContent =
           'Онлайн недоступен, но одиночный открытый мир работает.';
       }
+
       return;
     }
 
@@ -369,59 +415,81 @@
         SUPABASE_PUBLIC_KEY
       );
 
-      globalChannel = globalSupabase.channel(GLOBAL_CHANNEL_NAME, {
-        config: {
-          presence: { key: myPresenceKey }
+      globalChannel = globalSupabase.channel(
+        GLOBAL_CHANNEL_NAME,
+        {
+          config: {
+            presence: { key: myPresenceKey }
+          }
         }
-      });
+      );
 
       globalChannel
-        .on('presence', { event: 'sync' }, syncOtherPlayers)
-        .on('presence', { event: 'join' }, syncOtherPlayers)
-        .on('presence', { event: 'leave' }, syncOtherPlayers)
+        .on(
+          'presence',
+          { event: 'sync' },
+          syncOtherPlayers
+        )
+        .on(
+          'presence',
+          { event: 'join' },
+          syncOtherPlayers
+        )
+        .on(
+          'presence',
+          { event: 'leave' },
+          syncOtherPlayers
+        )
+        .on(
+          'broadcast',
+          { event: 'player-move' },
+          ({ payload }) => {
+            if (
+              !payload?.characterId ||
+              payload.characterId === myCharacterId
+            ) {
+              return;
+            }
 
-        .on('broadcast', { event: 'player-move' }, ({ payload }) => {
-          if (
-            !payload?.characterId ||
-            payload.characterId === myCharacterId
-          ) return;
+            const id = payload.characterId;
+            const px = Number(payload.x) || 0;
+            const py = Number(payload.y) || 0;
 
-          const id = payload.characterId;
-          const px = Number(payload.x) || 0;
-          const py = Number(payload.y) || 0;
+            let remote = otherPlayers.get(id);
 
-          let remote = otherPlayers.get(id);
+            if (!remote) {
+              remote = {
+                key: id,
+                characterId: id,
+                nickname: payload.nickname || 'Игрок',
+                race: payload.race || 'human',
+                class: payload.class || 'mage',
+                emoji: payload.emoji || '🧙',
+                x: px,
+                y: py,
+                targetX: px,
+                targetY: py,
+                lastUpdate: Date.now()
+              };
 
-          if (!remote) {
-            remote = {
-              key: id,
-              characterId: id,
-              nickname: payload.nickname || 'Игрок',
-              race: payload.race || 'human',
-              class: payload.class || 'mage',
-              emoji: payload.emoji || '🧙',
-              x: px,
-              y: py,
-              targetX: px,
-              targetY: py,
-              lastUpdate: Date.now()
-            };
+              otherPlayers.set(id, remote);
+            }
 
-            otherPlayers.set(id, remote);
+            remote.nickname =
+              payload.nickname || remote.nickname || 'Игрок';
+
+            remote.race = payload.race || remote.race || 'human';
+            remote.class = payload.class || remote.class || 'mage';
+            remote.emoji = payload.emoji || remote.emoji || '🧙';
+            remote.targetX = px;
+            remote.targetY = py;
+            remote.lastUpdate = Date.now();
           }
-
-          remote.nickname = payload.nickname || remote.nickname || 'Игрок';
-          remote.race = payload.race || remote.race || 'human';
-          remote.class = payload.class || remote.class || 'mage';
-          remote.emoji = payload.emoji || remote.emoji || '🧙';
-          remote.targetX = px;
-          remote.targetY = py;
-          remote.lastUpdate = Date.now();
-        })
-
+        )
         .subscribe(status => {
           if (status === 'SUBSCRIBED') {
             globalOnlineReady = true;
+
             sendPresence(true);
             sendMovement(true);
 
@@ -490,7 +558,9 @@
   let flowers = [];
   let lakes = [];
 
-  let blockedGrid = new Uint8Array(WORLD_COLS * WORLD_ROWS);
+  let blockedGrid = new Uint8Array(
+    WORLD_COLS * WORLD_ROWS
+  );
 
   const treeSprite = new Image();
   treeSprite.src = 'tree1.png';
@@ -508,7 +578,10 @@
     image.onload = () => draw();
 
     image.onerror = () => {
-      console.warn('Не удалось загрузить изображение уровня:', src);
+      console.warn(
+        'Не удалось загрузить изображение уровня:',
+        src
+      );
     };
 
     image.src = src;
@@ -523,31 +596,56 @@
   async function loadEditorLevel() {
     let level = null;
 
-    // Сначала пробуем опубликованный level.json.
+    // Сначала проверяем локальное сохранение редактора.
+    // Оно может содержать более свежие изменения, чем level.json.
     try {
-      const response = await fetch(
-        `level.json?v=${Date.now()}`,
-        { cache: 'no-store' }
+      const saved = localStorage.getItem(
+        'ballomania-world-editor'
       );
 
-      if (response.ok) {
-        level = await response.json();
+      if (saved) {
+        const localLevel = JSON.parse(saved);
+
+        if (
+          localLevel?.format === 'BallomaniaWorldLevel' &&
+          localLevel.world
+        ) {
+          level = localLevel;
+          console.info(
+            '[World] Загружен локальный уровень редактора.'
+          );
+        }
       }
-    } catch (_) {
-      // Например, при запуске страницы без веб-сервера.
+    } catch (err) {
+      console.warn(
+        '[World] Не удалось прочитать локальное сохранение:',
+        err
+      );
     }
 
-    // Если level.json отсутствует, пробуем локальное сохранение.
-    if (!level || level.format !== 'BallomaniaWorldLevel') {
+    // Если локального сохранения нет, загружаем опубликованный level.json.
+    if (!level) {
       try {
-        const saved = localStorage.getItem('ballomania-world-editor');
+        const response = await fetch(
+          `level.json?v=${Date.now()}`,
+          { cache: 'no-store' }
+        );
 
-        if (saved) {
-          level = JSON.parse(saved);
+        if (response.ok) {
+          const fileLevel = await response.json();
+
+          if (
+            fileLevel?.format === 'BallomaniaWorldLevel' &&
+            fileLevel.world
+          ) {
+            level = fileLevel;
+
+            console.info('[World] Загружен level.json.');
+          }
         }
       } catch (err) {
         console.warn(
-          'Не удалось прочитать сохранение редактора:',
+          '[World] Не удалось загрузить level.json:',
           err
         );
       }
@@ -558,6 +656,10 @@
       level.format !== 'BallomaniaWorldLevel' ||
       !level.world
     ) {
+      console.warn(
+        '[World] Уровень редактора не найден. Запущена обычная карта.'
+      );
+
       return false;
     }
 
@@ -573,8 +675,15 @@
       Number(level.world.height) || WORLD_H
     );
 
-    WORLD_COLS = Math.max(1, Math.ceil(WORLD_W / TILE));
-    WORLD_ROWS = Math.max(1, Math.ceil(WORLD_H / TILE));
+    WORLD_COLS = Math.max(
+      1,
+      Math.ceil(WORLD_W / TILE)
+    );
+
+    WORLD_ROWS = Math.max(
+      1,
+      Math.ceil(WORLD_H / TILE)
+    );
 
     editorObjects = Array.isArray(level.objects)
       ? level.objects.filter(obj => obj && obj.visible !== false)
@@ -584,33 +693,55 @@
       obj => obj.type === 'map'
     );
 
+    // Приводим старые и новые обозначения порталов к единому типу.
     editorColliders = Array.isArray(level.colliders)
-      ? level.colliders
+      ? level.colliders.map(collider => ({
+          ...collider,
+          type:
+            collider?.type === 'portal' ||
+            collider?.kind === 'portal' ||
+            collider?.action === 'teleport'
+              ? 'portal'
+              : (collider?.type || 'solid')
+        }))
       : [];
 
-    // Природная зона начинается с первого блока world_*.
+    const portalSpriteCount = editorObjects.filter(
+      obj => obj.type === 'portal'
+    ).length;
+
+    const portalColliderCount = editorColliders.filter(
+      collider => collider.type === 'portal'
+    ).length;
+
+    console.info(
+      `[World] Порталов: ${portalSpriteCount}; портальных коллайдеров: ${portalColliderCount}.`
+    );
+
+    // Природная зона начинается с первого блока карты world_*.
     const firstNatureTile = editorMapObjects
       .filter(obj =>
-        /^world_(top|bottom)_1\.png$/i.test(String(obj.name || ''))
+        /^world_(top|bottom)_1\.png$/i.test(
+          String(obj.name || '')
+        )
       )
       .sort((a, b) => a.x - b.x)[0];
 
     if (firstNatureTile) {
       natureStartX = Number(firstNatureTile.x) || 0;
     } else if (editorMapObjects.length) {
+      // Запасной вариант: правую половину мира считаем природной зоной.
       natureStartX = WORLD_W * 0.48;
     } else {
       natureStartX = 0;
     }
 
-    // Загружаем PNG-картинки, размещённые в редакторе.
     for (const obj of editorObjects) {
       if (obj.src) {
         getEditorImage(obj.src);
       }
     }
 
-    // Начальная позиция героя.
     const spawn = level.spawn || {};
 
     if (Number.isFinite(Number(spawn.x))) {
@@ -621,8 +752,15 @@
       player.y = Number(spawn.y);
     }
 
-    player.x = Math.max(0, Math.min(WORLD_W - 1, player.x));
-    player.y = Math.max(0, Math.min(WORLD_H - 1, player.y));
+    player.x = Math.max(
+      0,
+      Math.min(WORLD_W - 1, player.x)
+    );
+
+    player.y = Math.max(
+      0,
+      Math.min(WORLD_H - 1, player.y)
+    );
 
     if (message) {
       message.textContent = 'Уровень загружен из редактора.';
@@ -635,11 +773,17 @@
   // ОТРИСОВКА ОБЪЕКТОВ ИЗ РЕДАКТОРА
   // =========================================================
   function drawEditorObject(obj) {
-    if (!obj || obj.visible === false || !obj.src) return;
+    if (!obj || obj.visible === false || !obj.src) {
+      return;
+    }
 
     const image = getEditorImage(obj.src);
 
-    if (!image || !image.complete || !image.naturalWidth) {
+    if (
+      !image ||
+      !image.complete ||
+      !image.naturalWidth
+    ) {
       return;
     }
 
@@ -698,7 +842,10 @@
   }
 
   function isInNatureZone(x) {
-    return !editorMapObjects.length || x >= natureStartX;
+    return (
+      !editorMapObjects.length ||
+      x >= natureStartX
+    );
   }
 
   // =========================================================
@@ -708,7 +855,10 @@
     let state = seed >>> 0;
 
     return () => {
-      state = (state * 1664525 + 1013904223) >>> 0;
+      state = (
+        state * 1664525 + 1013904223
+      ) >>> 0;
+
       return state / 4294967296;
     };
   }
@@ -723,13 +873,21 @@
   }
 
   function blockCircleGrid(x, y, radius) {
-    const minCol = Math.max(0, Math.floor((x - radius) / TILE));
+    const minCol = Math.max(
+      0,
+      Math.floor((x - radius) / TILE)
+    );
+
     const maxCol = Math.min(
       WORLD_COLS - 1,
       Math.floor((x + radius) / TILE)
     );
 
-    const minRow = Math.max(0, Math.floor((y - radius) / TILE));
+    const minRow = Math.max(
+      0,
+      Math.floor((y - radius) / TILE)
+    );
+
     const maxRow = Math.min(
       WORLD_ROWS - 1,
       Math.floor((y + radius) / TILE)
@@ -753,16 +911,32 @@
   function blockRectGrid(rect) {
     const x = Number(rect.x) || 0;
     const y = Number(rect.y) || 0;
-    const width = Math.max(1, Number(rect.width) || 1);
-    const height = Math.max(1, Number(rect.height) || 1);
 
-    const minCol = Math.max(0, Math.floor(x / TILE));
+    const width = Math.max(
+      1,
+      Number(rect.width) || 1
+    );
+
+    const height = Math.max(
+      1,
+      Number(rect.height) || 1
+    );
+
+    const minCol = Math.max(
+      0,
+      Math.floor(x / TILE)
+    );
+
     const maxCol = Math.min(
       WORLD_COLS - 1,
       Math.floor((x + width - 1) / TILE)
     );
 
-    const minRow = Math.max(0, Math.floor(y / TILE));
+    const minRow = Math.max(
+      0,
+      Math.floor(y / TILE)
+    );
+
     const maxRow = Math.min(
       WORLD_ROWS - 1,
       Math.floor((y + height - 1) / TILE)
@@ -788,7 +962,10 @@
 
   function applyEditorSolidCollisions() {
     for (const collider of editorColliders) {
-      if (!collider || collider.type === 'portal') continue;
+      if (!collider || collider.type === 'portal') {
+        continue;
+      }
+
       blockRectGrid(collider);
     }
 
@@ -823,8 +1000,8 @@
       WORLD_COLS * WORLD_ROWS
     );
 
-    // Если карта собрана в редакторе,
-    // не генерируем случайные объекты поверх её PNG.
+    // Если карта собрана в редакторе, её декорации уже нарисованы в PNG.
+    // Не добавляем поверх них случайные деревья и камни.
     if (editorMapObjects.length) {
       applyEditorSolidCollisions();
 
@@ -841,7 +1018,7 @@
       return;
     }
 
-    // Озеро блокирует клетки.
+    // Озеро блокирует клетки, в которые нельзя заходить.
     for (let r = 0; r < WORLD_ROWS; r++) {
       for (let c = 0; c < WORLD_COLS; c++) {
         const cx = (c + 0.5) * TILE;
@@ -915,6 +1092,7 @@
 
     applyEditorSolidCollisions();
 
+    // Персонаж гарантированно появляется на свободной клетке.
     const start = nearestWalkableCell(
       Math.floor(player.x / TILE),
       Math.floor(player.y / TILE)
@@ -973,26 +1151,41 @@
   function findPath(startX, startY, targetX, targetY) {
     const startCol = Math.max(
       0,
-      Math.min(WORLD_COLS - 1, Math.floor(startX / TILE))
+      Math.min(
+        WORLD_COLS - 1,
+        Math.floor(startX / TILE)
+      )
     );
 
     const startRow = Math.max(
       0,
-      Math.min(WORLD_ROWS - 1, Math.floor(startY / TILE))
+      Math.min(
+        WORLD_ROWS - 1,
+        Math.floor(startY / TILE)
+      )
     );
 
     let goalCol = Math.max(
       0,
-      Math.min(WORLD_COLS - 1, Math.floor(targetX / TILE))
+      Math.min(
+        WORLD_COLS - 1,
+        Math.floor(targetX / TILE)
+      )
     );
 
     let goalRow = Math.max(
       0,
-      Math.min(WORLD_ROWS - 1, Math.floor(targetY / TILE))
+      Math.min(
+        WORLD_ROWS - 1,
+        Math.floor(targetY / TILE)
+      )
     );
 
     if (!isWalkable(goalCol, goalRow)) {
-      const nearest = nearestWalkableCell(goalCol, goalRow);
+      const nearest = nearestWalkableCell(
+        goalCol,
+        goalRow
+      );
 
       if (!nearest) return [];
 
@@ -1001,7 +1194,10 @@
     }
 
     if (!isWalkable(startCol, startRow)) {
-      const nearest = nearestWalkableCell(startCol, startRow);
+      const nearest = nearestWalkableCell(
+        startCol,
+        startRow
+      );
 
       if (!nearest) return [];
 
@@ -1075,9 +1271,21 @@
   // МОБЫ
   // =========================================================
   const mobTypes = [
-    { name: 'Лесной слизень', emoji: '🟢', hp: 100 },
-    { name: 'Лесной волк', emoji: '🐺', hp: 100 },
-    { name: 'Дикий кабан', emoji: '🐗', hp: 100 }
+    {
+      name: 'Лесной слизень',
+      emoji: '🟢',
+      hp: 100
+    },
+    {
+      name: 'Лесной волк',
+      emoji: '🐺',
+      hp: 100
+    },
+    {
+      name: 'Дикий кабан',
+      emoji: '🐗',
+      hp: 100
+    }
   ];
 
   let mobs = [];
@@ -1099,7 +1307,8 @@
 
     for (let attempt = 0; attempt < 1200; attempt++) {
       const col =
-        firstNatureCol + Math.floor(rand() * availableCols);
+        firstNatureCol +
+        Math.floor(rand() * availableCols);
 
       const row = Math.floor(rand() * WORLD_ROWS);
 
@@ -1186,7 +1395,15 @@
 
       ctx.fillStyle = 'rgba(25,35,20,.30)';
       ctx.beginPath();
-      ctx.ellipse(x, y + 13, 18, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        x,
+        y + 13,
+        18,
+        7,
+        0,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
 
       ctx.font = '34px serif';
@@ -1231,7 +1448,6 @@
   let currentBattleMob = null;
   let currentTaskId = '';
   let battleLocked = false;
-
   let coins = 0;
 
   try {
@@ -1247,7 +1463,10 @@
     }
 
     try {
-      localStorage.setItem('bal-world-oge-coins', String(coins));
+      localStorage.setItem(
+        'bal-world-oge-coins',
+        String(coins)
+      );
     } catch (_) {}
   }
 
@@ -1381,14 +1600,20 @@
 
     battleOverlay.classList.add('open');
 
-    if (battleAnswer) battleAnswer.disabled = false;
-    if (battleSubmit) battleSubmit.disabled = false;
+    if (battleAnswer) {
+      battleAnswer.disabled = false;
+    }
+
+    if (battleSubmit) {
+      battleSubmit.disabled = false;
+    }
 
     updateBattleBars();
     setNextTask();
 
     if (message) {
-      message.textContent = `Начался бой с противником: ${mob.name}.`;
+      message.textContent =
+        `Начался бой с противником: ${mob.name}.`;
     }
   }
 
@@ -1403,8 +1628,13 @@
       playerHp = PLAYER_MAX_HP;
     }
 
-    if (battleAnswer) battleAnswer.disabled = false;
-    if (battleSubmit) battleSubmit.disabled = false;
+    if (battleAnswer) {
+      battleAnswer.disabled = false;
+    }
+
+    if (battleSubmit) {
+      battleSubmit.disabled = false;
+    }
 
     draw();
   }
@@ -1423,8 +1653,13 @@
 
     battleLocked = true;
 
-    if (battleAnswer) battleAnswer.disabled = true;
-    if (battleSubmit) battleSubmit.disabled = true;
+    if (battleAnswer) {
+      battleAnswer.disabled = true;
+    }
+
+    if (battleSubmit) {
+      battleSubmit.disabled = true;
+    }
 
     if (battleFeedback) {
       battleFeedback.textContent =
@@ -1443,6 +1678,7 @@
         closeBattle();
       }
 
+      // На месте побеждённого моба появляется новый противник.
       mobs.push(createMob());
     }, 1400);
   }
@@ -1524,8 +1760,13 @@
             `Неверно. Ты получил ${PLAYER_DAMAGE} урона. Здоровье закончилось — бой окончен. Закрой окно, чтобы восстановить силы.`;
         }
 
-        if (battleAnswer) battleAnswer.disabled = true;
-        if (battleSubmit) battleSubmit.disabled = true;
+        if (battleAnswer) {
+          battleAnswer.disabled = true;
+        }
+
+        if (battleSubmit) {
+          battleSubmit.disabled = true;
+        }
 
         battleLocked = true;
 
@@ -1557,7 +1798,10 @@
     }
   }
 
-  battleSubmit?.addEventListener('click', submitBattleAnswer);
+  battleSubmit?.addEventListener(
+    'click',
+    submitBattleAnswer
+  );
 
   battleAnswer?.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
@@ -1565,7 +1809,10 @@
     }
   });
 
-  battleClose?.addEventListener('click', closeBattle);
+  battleClose?.addEventListener(
+    'click',
+    closeBattle
+  );
 
   battleOverlay?.addEventListener('click', e => {
     if (e.target === battleOverlay) {
@@ -1579,12 +1826,23 @@
   function resize() {
     const rect = canvas.getBoundingClientRect();
 
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(
+      window.devicePixelRatio || 1,
+      2
+    );
+
     viewW = rect.width;
     viewH = rect.height;
 
-    canvas.width = Math.max(1, Math.round(viewW * dpr));
-    canvas.height = Math.max(1, Math.round(viewH * dpr));
+    canvas.width = Math.max(
+      1,
+      Math.round(viewW * dpr)
+    );
+
+    canvas.height = Math.max(
+      1,
+      Math.round(viewH * dpr)
+    );
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -1595,18 +1853,25 @@
   function updateCamera() {
     camera.x = Math.max(
       0,
-      Math.min(WORLD_W - viewW, player.x - viewW / 2)
+      Math.min(
+        WORLD_W - viewW,
+        player.x - viewW / 2
+      )
     );
 
     camera.y = Math.max(
       0,
-      Math.min(WORLD_H - viewH, player.y - viewH / 2)
+      Math.min(
+        WORLD_H - viewH,
+        player.y - viewH / 2
+      )
     );
   }
 
   function tileVariation(col, row) {
     const n =
-      Math.sin(col * 12.9898 + row * 78.233) * 43758.5453;
+      Math.sin(col * 12.9898 + row * 78.233) *
+      43758.5453;
 
     return n - Math.floor(n);
   }
@@ -1616,9 +1881,14 @@
     ctx.fillRect(0, 0, viewW, viewH);
 
     const startCol = Math.floor(camera.x / TILE);
-    const endCol = Math.ceil((camera.x + viewW) / TILE);
+    const endCol = Math.ceil(
+      (camera.x + viewW) / TILE
+    );
+
     const startRow = Math.floor(camera.y / TILE);
-    const endRow = Math.ceil((camera.y + viewH) / TILE);
+    const endRow = Math.ceil(
+      (camera.y + viewH) / TILE
+    );
 
     for (let row = startRow; row <= endRow; row++) {
       for (let col = startCol; col <= endCol; col++) {
@@ -1661,8 +1931,7 @@
         WORLD_W * (0.12 + 0.76 * t) - camera.x;
 
       const y =
-        WORLD_H *
-        (
+        WORLD_H * (
           0.56 +
           Math.sin(t * Math.PI * 2.15) * 0.19 +
           Math.sin(t * 9) * 0.035
@@ -1697,8 +1966,8 @@
       const y = lake.y - camera.y;
 
       ctx.save();
-
       ctx.beginPath();
+
       ctx.ellipse(
         x,
         y,
@@ -1717,6 +1986,7 @@
       ctx.stroke();
 
       ctx.beginPath();
+
       ctx.ellipse(
         x,
         y,
@@ -1736,6 +2006,7 @@
         const radius = (i % 6) * 26;
 
         ctx.fillStyle = '#c2d9d466';
+
         ctx.fillRect(
           x + Math.cos(angle) * radius,
           y + Math.sin(angle) * radius,
@@ -1758,7 +2029,7 @@
   }
 
   function drawDecorations() {
-    // В редакторской карте декорации уже находятся в PNG.
+    // Если карта уже собрана в редакторе, её декорации находятся в PNG.
     if (editorMapObjects.length) return;
 
     for (const f of flowers) {
@@ -1782,6 +2053,7 @@
 
       ctx.fillStyle = '#53615a';
       ctx.beginPath();
+
       ctx.ellipse(
         x,
         y + 2,
@@ -1791,10 +2063,12 @@
         0,
         Math.PI * 2
       );
+
       ctx.fill();
 
       ctx.fillStyle = '#8c9890';
       ctx.beginPath();
+
       ctx.ellipse(
         x - 2,
         y - 2,
@@ -1804,6 +2078,7 @@
         0,
         Math.PI * 2
       );
+
       ctx.fill();
     }
 
@@ -1823,6 +2098,7 @@
 
     ctx.fillStyle = 'rgba(35,50,30,.30)';
     ctx.beginPath();
+
     ctx.ellipse(
       x + 5 * s,
       y + 7 * s,
@@ -1832,12 +2108,18 @@
       0,
       Math.PI * 2
     );
+
     ctx.fill();
 
-    if (treeSprite.complete && treeSprite.naturalWidth > 0) {
+    if (
+      treeSprite.complete &&
+      treeSprite.naturalWidth > 0
+    ) {
       const drawH = 178 * s;
+
       const drawW =
-        drawH * (treeSprite.naturalWidth / treeSprite.naturalHeight);
+        drawH *
+        (treeSprite.naturalWidth / treeSprite.naturalHeight);
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
@@ -1873,7 +2155,13 @@
 
       ctx.fillStyle = '#477a3d';
       ctx.beginPath();
-      ctx.arc(x, y - 12 * s, 29 * s, 0, Math.PI * 2);
+      ctx.arc(
+        x,
+        y - 12 * s,
+        29 * s,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
 
       ctx.fillStyle = '#6a934c';
@@ -1909,6 +2197,7 @@
 
     if (typeof ctx.roundRect === 'function') {
       ctx.beginPath();
+
       ctx.roundRect(
         x - width / 2,
         y - 10,
@@ -1916,6 +2205,7 @@
         21,
         7
       );
+
       ctx.fill();
       ctx.stroke();
     } else {
@@ -1925,6 +2215,7 @@
         width,
         21
       );
+
       ctx.strokeRect(
         x - width / 2,
         y - 10,
@@ -1951,7 +2242,17 @@
 
     ctx.fillStyle = '#1c301e66';
     ctx.beginPath();
-    ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2);
+
+    ctx.ellipse(
+      x,
+      y + 12,
+      15,
+      7,
+      0,
+      0,
+      Math.PI * 2
+    );
+
     ctx.fill();
 
     ctx.save();
@@ -1983,7 +2284,17 @@
 
       ctx.fillStyle = '#1c301e66';
       ctx.beginPath();
-      ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2);
+
+      ctx.ellipse(
+        x,
+        y + 12,
+        15,
+        7,
+        0,
+        0,
+        Math.PI * 2
+      );
+
       ctx.fill();
 
       ctx.font = '32px serif';
@@ -2238,35 +2549,99 @@
     overlay.style.display = 'flex';
   }
 
+  function pointInsideRect(
+    worldX,
+    worldY,
+    rect,
+    padding = 5
+  ) {
+    const x = Number(rect?.x);
+    const y = Number(rect?.y);
+    const width = Number(rect?.width);
+    const height = Number(rect?.height);
+
+    if (
+      ![
+        x,
+        y,
+        width,
+        height
+      ].every(Number.isFinite)
+    ) {
+      return false;
+    }
+
+    return (
+      worldX >= x - padding &&
+      worldX <= x + width + padding &&
+      worldY >= y - padding &&
+      worldY <= y + height + padding
+    );
+  }
+
   function findPortalColliderAt(worldX, worldY) {
-    for (let i = editorColliders.length - 1; i >= 0; i--) {
+    // 1. Приоритет — специально созданный портальный коллайдер.
+    for (
+      let i = editorColliders.length - 1;
+      i >= 0;
+      i--
+    ) {
       const collider = editorColliders[i];
 
-      if (!collider || collider.type !== 'portal') {
+      if (
+        !collider ||
+        collider.type !== 'portal'
+      ) {
         continue;
       }
 
-      const x = Number(collider.x) || 0;
-      const y = Number(collider.y) || 0;
-
-      const width = Math.max(
-        1,
-        Number(collider.width) || 1
-      );
-
-      const height = Math.max(
-        1,
-        Number(collider.height) || 1
-      );
-
-      if (
-        worldX >= x &&
-        worldX <= x + width &&
-        worldY >= y &&
-        worldY <= y + height
-      ) {
+      if (pointInsideRect(worldX, worldY, collider)) {
         return collider;
       }
+    }
+
+    // 2. Резервный вариант: кликабельна сама PNG-область портала.
+    // Это поддерживает старые level.json, где связанный коллайдер
+    // отсутствует или сохранился в другом формате.
+    for (
+      let i = editorObjects.length - 1;
+      i >= 0;
+      i--
+    ) {
+      const portalObject = editorObjects[i];
+
+      if (
+        !portalObject ||
+        portalObject.type !== 'portal'
+      ) {
+        continue;
+      }
+
+      if (!pointInsideRect(worldX, worldY, portalObject)) {
+        continue;
+      }
+
+      const linkedCollider = editorColliders.find(collider =>
+        collider && (
+          collider.portalId === portalObject.id ||
+          (
+            collider.type === 'portal' &&
+            Number(collider.x) === Number(portalObject.x) &&
+            Number(collider.y) === Number(portalObject.y)
+          )
+        )
+      );
+
+      return linkedCollider || {
+        id: `auto-${portalObject.id || 'portal'}`,
+        type: 'portal',
+        name: portalObject.name || 'Портал',
+        x: portalObject.x,
+        y: portalObject.y,
+        width: portalObject.width,
+        height: portalObject.height,
+        destinations: portalObject.destinations || []
+      };
     }
 
     return null;
@@ -2283,14 +2658,19 @@
       return;
     }
 
-    x = Math.max(0, Math.min(WORLD_W - 1, x));
-    y = Math.max(0, Math.min(WORLD_H - 1, y));
+    x = Math.max(
+      0,
+      Math.min(WORLD_W - 1, x)
+    );
+
+    y = Math.max(
+      0,
+      Math.min(WORLD_H - 1, y)
+    );
 
     let col = Math.floor(x / TILE);
     let row = Math.floor(y / TILE);
 
-    // Если целевая клетка занята коллайдером,
-    // ищем ближайшую свободную.
     if (!isWalkable(col, row)) {
       const nearest = nearestWalkableCell(col, row);
 
@@ -2330,13 +2710,16 @@
   }
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isPortalMenuOpen()) {
+    if (
+      event.key === 'Escape' &&
+      isPortalMenuOpen()
+    ) {
       closePortalMenu();
     }
   });
 
   // =========================================================
-  // УПРАВЛЕНИЕ ПЕРСОНАЖЕМ И КЛИКИ
+  // УПРАВЛЕНИЕ ПЕРСОНАЖЕМ И КЛИК ПО МОБУ
   // =========================================================
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
@@ -2386,7 +2769,8 @@
     const worldX = point.x + camera.x;
     const worldY = point.y + camera.y;
 
-    // Сначала проверяем портал.
+    // Сначала проверяем портал, чтобы клик по нему
+    // не запускал обычное перемещение.
     const portalCollider = findPortalColliderAt(
       worldX,
       worldY
@@ -2400,7 +2784,6 @@
       return;
     }
 
-    // Затем проверяем мобов.
     const mob = findClickedMob(point.x, point.y);
 
     if (mob) {
@@ -2411,7 +2794,6 @@
       return;
     }
 
-    // Обычное перемещение.
     const targetX = Math.max(
       0,
       Math.min(WORLD_W, worldX)
@@ -2446,7 +2828,10 @@
 
     let remaining = PLAYER_SPEED * dt;
 
-    while (remaining > 0 && player.path.length) {
+    while (
+      remaining > 0 &&
+      player.path.length
+    ) {
       const next = player.path[0];
 
       const dx = next.x - player.x;
@@ -2506,6 +2891,7 @@
 
     for (const lake of lakes) {
       miniCtx.beginPath();
+
       miniCtx.ellipse(
         lake.x,
         lake.y,
@@ -2515,6 +2901,7 @@
         0,
         Math.PI * 2
       );
+
       miniCtx.fill();
     }
 
@@ -2555,7 +2942,15 @@
 
     miniCtx.fillStyle = '#ffe27b';
     miniCtx.beginPath();
-    miniCtx.arc(player.x, player.y, 45, 0, Math.PI * 2);
+
+    miniCtx.arc(
+      player.x,
+      player.y,
+      45,
+      0,
+      Math.PI * 2
+    );
+
     miniCtx.fill();
 
     miniCtx.strokeStyle = '#fff4bd';
@@ -2571,7 +2966,8 @@
     miniCtx.restore();
 
     if (miniZoomLabel) {
-      miniZoomLabel.textContent = `×${miniZoom.toFixed(1)}`;
+      miniZoomLabel.textContent =
+        `×${miniZoom.toFixed(1)}`;
     }
   }
 
@@ -2624,7 +3020,6 @@
 
     updateCoins();
     updateBattleBars();
-
     initGlobalWorld();
 
     window.addEventListener(
