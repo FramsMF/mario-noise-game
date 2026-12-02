@@ -2324,7 +2324,7 @@
     ctx.fillText(name, x, y);
 
     if (subline) {
-      ctx.font = '14px Arial';
+      ctx.font = '7px Arial';
       ctx.fillStyle = '#f5e7c8';
       ctx.fillText(subline, x, y + boxHeight / 2 + 10);
     }
@@ -2351,7 +2351,7 @@
       player.emoji,
       x,
       y - (4 / CAMERA_ZOOM),
-      16 / CAMERA_ZOOM
+      26 / CAMERA_ZOOM
     );
 
     const race = raceNames[playerRace] || 'Человек';
@@ -2362,7 +2362,7 @@
       x,
       y - (42 / CAMERA_ZOOM),
       `${race} · ${cls}`,
-      10 / CAMERA_ZOOM
+      9 / CAMERA_ZOOM
     );
   }
 
