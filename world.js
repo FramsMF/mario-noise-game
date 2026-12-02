@@ -2351,7 +2351,7 @@
       player.emoji,
       x,
       y - (4 / CAMERA_ZOOM),
-      8 / CAMERA_ZOOM
+      16 / CAMERA_ZOOM
     );
 
     const race = raceNames[playerRace] || 'Человек';
@@ -2362,7 +2362,7 @@
       x,
       y - (42 / CAMERA_ZOOM),
       `${race} · ${cls}`,
-      16 / CAMERA_ZOOM
+      10 / CAMERA_ZOOM
     );
   }
 
