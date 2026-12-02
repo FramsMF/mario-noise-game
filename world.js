@@ -1,9 +1,6 @@
 (() => {
   'use strict';
 
-  // =========================================================
-  // ЭЛЕМЕНТЫ СТРАНИЦЫ
-  // =========================================================
   const canvas = document.getElementById('worldCanvas');
   if (!canvas) {
     console.error('Не найден canvas #worldCanvas.');
@@ -46,7 +43,7 @@
   document.head.appendChild(battleEmojiStyle);
 
   // =========================================================
-  // ОТВЕТЫ НА ЗАДАНИЯ
+  // ЗАДАНИЯ И ОТВЕТЫ
   // =========================================================
   const BALLOMANIA_CONTENT = {
     '50.1':  { answers: ['Долгопер'] },
@@ -141,39 +138,42 @@
   if (!playerNickname && nicknameOverlay) nicknameOverlay.classList.add('open');
 
   // =========================================================
-  // РАЗМЕРЫ МИРА И КАМЕРЫ
+  // РАЗМЕРЫ МИРА
   // =========================================================
   const TILE = 24;
 
   const CITY_SOURCE_W = 1536;
   const CITY_SOURCE_H = 1024;
-  const CITY_SCALE = 1.8;
+  const CITY_SCALE = 2.4;
+
   const WORLD_H = Math.round(CITY_SOURCE_H * CITY_SCALE);
   const CITY_W = Math.round(CITY_SOURCE_W * CITY_SCALE);
 
   const NATURAL_SOURCE_W = 1600;
   const NATURAL_SOURCE_H = 984;
+
   const NATURAL_SCALE = WORLD_H / NATURAL_SOURCE_H;
   const NATURAL_W = Math.round(NATURAL_SOURCE_W * NATURAL_SCALE);
 
   const WORLD_W = CITY_W + NATURAL_W;
+
   const WORLD_COLS = Math.ceil(WORLD_W / TILE);
   const WORLD_ROWS = Math.ceil(WORLD_H / TILE);
 
-  const PLAYER_SPEED = 185;
+  const PLAYER_SPEED = 210;
 
-  // Камера отдалена: на экране видно больше окружающего мира.
+  // Камера.
   const CAMERA_ZOOM = 0.68;
-
-  // Персонаж располагается ниже середины экрана.
   const CAMERA_FOCUS_X = 0.50;
   const CAMERA_FOCUS_Y = 0.72;
 
+  // Игровой размер игрока строго 8x8.
   const player = {
-    // Позиция возле главных ворот столицы.
     x: 768 * CITY_SCALE,
-    y: 920 * CITY_SCALE,
-    radius: 13,
+    y: 850 * CITY_SCALE,
+    radius: 4,
+    hitboxWidth: 8,
+    hitboxHeight: 8,
     emoji: classIcons[playerClass] || '🧙',
     path: [],
     target: null
@@ -186,7 +186,10 @@
     const value = String(nicknameInput?.value || '').trim().slice(0, 30);
 
     if (!value) {
-      if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.';
+      if (nicknameError) {
+        nicknameError.textContent = 'Придумай игровой никнейм.';
+      }
+
       nicknameInput?.focus();
       return;
     }
@@ -220,9 +223,10 @@
   });
 
   // =========================================================
-  // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE
+  // SUPABASE — ОНЛАЙН
   // =========================================================
-  const SUPABASE_URL = 'https://juchryyubxkuapnaqelj.supabase.co';
+  const SUPABASE_URL =
+    'https://juchryyubxkuapnaqelj.supabase.co';
 
   const SUPABASE_PUBLIC_KEY =
     'sb_publishable_l75mr1kAzXwX6aPUEvruEA_GfmLKIE-';
@@ -312,8 +316,10 @@
 
       for (const info of entries) {
         if (
-          !info || !info.characterId ||
-          info.characterId === myCharacterId || !info.nickname
+          !info ||
+          !info.characterId ||
+          info.characterId === myCharacterId ||
+          !info.nickname
         ) continue;
 
         const id = info.characterId;
@@ -321,6 +327,7 @@
 
         const px = Number(info.x) || 0;
         const py = Number(info.y) || 0;
+
         let remote = otherPlayers.get(id);
 
         if (!remote) {
@@ -395,6 +402,7 @@
           const id = payload.characterId;
           const px = Number(payload.x) || 0;
           const py = Number(payload.y) || 0;
+
           let remote = otherPlayers.get(id);
 
           if (!remote) {
@@ -411,6 +419,7 @@
               targetY: py,
               lastUpdate: Date.now()
             };
+
             otherPlayers.set(id, remote);
           }
 
@@ -432,7 +441,6 @@
               message.textContent =
                 'Ты в открытом мире. Кликни по земле, чтобы идти, или по мобу, чтобы начать бой.';
             }
-
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             if (message) {
               message.textContent =
@@ -472,12 +480,13 @@
   }
 
   // =========================================================
-  // КАРТА И ЗАГРУЗКА 32 ФРАГМЕНТОВ
+  // ЗАГРУЗКА КАРТ
   // =========================================================
   let camera = { x: 0, y: 0 };
   let viewW = 0;
   let viewH = 0;
   let dpr = 1;
+
   let lastTime = 0;
   let lastMiniMapTime = 0;
   let miniZoom = 1;
@@ -485,9 +494,12 @@
 
   let trees = [];
   let lakes = [];
-  let blockedGrid = new Uint8Array(WORLD_COLS * WORLD_ROWS);
 
-  // Столица: 24 PNG, 6 столбцов и 4 ряда.
+  let blockedGrid = new Uint8Array(
+    WORLD_COLS * WORLD_ROWS
+  );
+
+  // Столица: 24 PNG.
   const CITY_TILE_WIDTH = CITY_W / 6;
   const CITY_TILE_HEIGHT = WORLD_H / 4;
   const cityMapTiles = [];
@@ -507,6 +519,7 @@
 
       image.onload = () => {
         tile.loaded = true;
+
         if (worldReady) {
           draw();
           drawMiniMap();
@@ -527,7 +540,7 @@
     }
   }
 
-  // Природная область: 8 PNG, 4 столбца и 2 ряда.
+  // Природная область: 8 PNG.
   const MAP_TILE_WIDTH = NATURAL_W / 4;
   const MAP_TILE_HEIGHT = WORLD_H / 2;
 
@@ -624,10 +637,7 @@
       stripCtx.globalCompositeOperation = 'destination-in';
 
       const gradient = stripCtx.createLinearGradient(
-        0,
-        0,
-        strip.width,
-        0
+        0, 0, strip.width, 0
       );
 
       gradient.addColorStop(0, 'rgba(255,255,255,0)');
@@ -707,7 +717,10 @@
     [[704, 1024], [832, 1024], [832, 700], [704, 700]],
     [[660, 760], [880, 760], [880, 500], [660, 500]],
     [[680, 555], [860, 555], [860, 345], [680, 345]],
-    [[700, 225], [836, 225], [836, 185], [700, 185]]
+    [[700, 225], [836, 225], [836, 185], [700, 185]],
+
+    // Восточная улица для выхода из столицы в природную область.
+    [[800, 390], [1536, 390], [1536, 550], [800, 550]]
   ];
 
   const CITY_WALK_ELLIPSES = [
@@ -723,8 +736,13 @@
       const xj = polygon[j][0];
       const yj = polygon[j][1];
 
-      const intersects = ((yi > y) !== (yj > y)) &&
-        (x < (xj - xi) * (y - yi) / ((yj - yi) || 0.000001) + xi);
+      const intersects =
+        ((yi > y) !== (yj > y)) &&
+        (
+          x <
+          (xj - xi) * (y - yi) /
+          ((yj - yi) || 0.000001) + xi
+        );
 
       if (intersects) inside = !inside;
     }
@@ -818,7 +836,6 @@
       }
     }
 
-    // Деревья появляются только в природной области справа.
     let attempts = 0;
     const targetTreeCount = 30;
     const marginX = 95 * NATURAL_SCALE;
@@ -827,8 +844,11 @@
     while (trees.length < targetTreeCount && attempts < 4000) {
       attempts++;
 
-      const x = CITY_W + marginX + rand() * (NATURAL_W - 2 * marginX);
-      const y = marginY + rand() * (WORLD_H - 2 * marginY);
+      const x =
+        CITY_W + marginX + rand() * (NATURAL_W - 2 * marginX);
+
+      const y =
+        marginY + rand() * (WORLD_H - 2 * marginY);
 
       if (inLake(x, y)) continue;
       if (distanceToRoad(x, y) < 145 * NATURAL_SCALE) continue;
@@ -850,7 +870,6 @@
       blockCircleGrid(x, y, 21 * tree.size);
     }
 
-    // Начальная позиция — у главных ворот столицы.
     const start = nearestWalkableCell(
       Math.floor(player.x / TILE),
       Math.floor(player.y / TILE)
@@ -865,7 +884,7 @@
   // =========================================================
   // ПОИСК СВОБОДНОЙ КЛЕТКИ
   // =========================================================
-  function nearestWalkableCell(col, row) {
+  function nearestWalkableCell(col, row, predicate = null) {
     for (let radius = 0; radius < 20; radius++) {
       for (
         let r = Math.max(0, row - radius);
@@ -877,16 +896,11 @@
           c <= Math.min(WORLD_COLS - 1, col + radius);
           c++
         ) {
-          if (
-            Math.max(
-              Math.abs(c - col),
-              Math.abs(r - row)
-            ) !== radius
-          ) continue;
+          if (Math.max(Math.abs(c - col), Math.abs(r - row)) !== radius) continue;
+          if (blockedGrid[r * WORLD_COLS + c]) continue;
+          if (predicate && !predicate(c, r)) continue;
 
-          if (!blockedGrid[r * WORLD_COLS + c]) {
-            return { c, r };
-          }
+          return { c, r };
         }
       }
     }
@@ -901,9 +915,18 @@
   }
 
   // =========================================================
-  // ПОИСК МАРШРУТА
+  // ПОИСК ПУТИ
   // =========================================================
-  function findPath(startX, startY, targetX, targetY) {
+  function findPath(startX, startY, targetX, targetY, options = {}) {
+    const naturalOnly = options.naturalOnly === true;
+    const minNaturalX = CITY_W + 24;
+
+    const allowedCell = (col, row) => {
+      if (!isWalkable(col, row)) return false;
+      if (naturalOnly && (col + 0.5) * TILE < minNaturalX) return false;
+      return true;
+    };
+
     const startCol = Math.max(
       0,
       Math.min(WORLD_COLS - 1, Math.floor(startX / TILE))
@@ -924,21 +947,23 @@
       Math.min(WORLD_ROWS - 1, Math.floor(targetY / TILE))
     );
 
-    if (!isWalkable(goalCol, goalRow)) {
-      const nearest = nearestWalkableCell(goalCol, goalRow);
-      if (!nearest) return [];
+    if (naturalOnly && (goalCol + 0.5) * TILE < minNaturalX) return [];
 
+    if (!allowedCell(goalCol, goalRow)) {
+      const nearest = nearestWalkableCell(
+        goalCol,
+        goalRow,
+        naturalOnly
+          ? c => (c + 0.5) * TILE >= minNaturalX
+          : null
+      );
+
+      if (!nearest) return [];
       goalCol = nearest.c;
       goalRow = nearest.r;
     }
 
-    if (!isWalkable(startCol, startRow)) {
-      const nearest = nearestWalkableCell(startCol, startRow);
-      if (!nearest) return [];
-
-      player.x = (nearest.c + 0.5) * TILE;
-      player.y = (nearest.r + 0.5) * TILE;
-    }
+    if (!allowedCell(startCol, startRow)) return [];
 
     const start = startRow * WORLD_COLS + startCol;
     const goal = goalRow * WORLD_COLS + goalCol;
@@ -972,7 +997,7 @@
         const nc = col + dc;
         const nr = row + dr;
 
-        if (!isWalkable(nc, nr)) continue;
+        if (!allowedCell(nc, nr)) continue;
 
         const next = nr * WORLD_COLS + nc;
         if (visited[next]) continue;
@@ -1002,7 +1027,7 @@
   }
 
   // =========================================================
-  // МОБЫ — ТОЛЬКО СЛИЗНИ, ВОЛКИ И КАБАНЫ
+  // МОБЫ: ТОЛЬКО СЛИЗНИ, ВОЛКИ И КАБАНЫ
   // =========================================================
   const mobTypes = [
     { name: 'Лесной слизень', emoji: '🟢', hp: 100 },
@@ -1014,97 +1039,193 @@
   let nextMobId = 1;
 
   function randomFreePosition(minDistanceFromPlayer = 220) {
+    const minX = CITY_W + 160 * NATURAL_SCALE;
+    const maxX = WORLD_W - 100 * NATURAL_SCALE;
+    const minY = 100 * NATURAL_SCALE;
+    const maxY = WORLD_H - 100 * NATURAL_SCALE;
+
     for (let attempt = 0; attempt < 5000; attempt++) {
-      const sourceX = 600 + rand() * 340;
-      const sourceY = 180 + rand() * 800;
-      const x = sourceX * CITY_SCALE;
-      const y = sourceY * CITY_SCALE;
+      const x = minX + rand() * (maxX - minX);
+      const y = minY + rand() * (maxY - minY);
 
       const col = Math.floor(x / TILE);
       const row = Math.floor(y / TILE);
 
+      if (x < CITY_W + 24) continue;
       if (!isWalkable(col, row)) continue;
+      if (inLake(x, y)) continue;
 
       const px = (col + 0.5) * TILE;
       const py = (row + 0.5) * TILE;
 
       if (Math.hypot(px - player.x, py - player.y) < minDistanceFromPlayer) continue;
-      if (mobs.some(m => m.alive && Math.hypot(px - m.x, py - m.y) < 100)) continue;
+
+      if (mobs.some(m =>
+        m.alive && Math.hypot(px - m.x, py - m.y) < 125
+      )) continue;
 
       return { x: px, y: py };
     }
 
-    const fallback = nearestWalkableCell(
-      Math.floor(player.x / TILE),
-      Math.floor(player.y / TILE)
-    );
-
-    return fallback
-      ? { x: (fallback.c + 0.5) * TILE, y: (fallback.r + 0.5) * TILE }
-      : { x: player.x, y: player.y };
+    return null;
   }
 
   function createMob() {
-    const type = mobTypes[Math.floor(rand() * mobTypes.length)];
     const pos = randomFreePosition();
+    if (!pos) return null;
+
+    const type = mobTypes[Math.floor(rand() * mobTypes.length)];
 
     return {
       id: nextMobId++,
       name: type.name,
       emoji: type.emoji,
-      x: Math.max(30, Math.min(WORLD_W - 30, pos.x)),
-      y: Math.max(30, Math.min(WORLD_H - 30, pos.y)),
+      x: pos.x,
+      y: pos.y,
       hp: type.hp,
       maxHp: type.hp,
       radius: 24,
-      alive: true
+      alive: true,
+      path: [],
+      target: null,
+      thinkTimer: 0.5 + rand() * 2,
+      moveSpeed: 38 + rand() * 20
     };
   }
 
   function spawnMobs() {
     mobs = [];
-    for (let i = 0; i < 18; i++) mobs.push(createMob());
+
+    for (let i = 0; i < 18; i++) {
+      const mob = createMob();
+      if (mob) mobs.push(mob);
+    }
+  }
+
+  // Мобы выбирают случайные точки только в лесной области.
+  function chooseMobDestination(mob) {
+    const minX = CITY_W + 160 * NATURAL_SCALE;
+    const maxX = WORLD_W - 100 * NATURAL_SCALE;
+    const minY = 100 * NATURAL_SCALE;
+    const maxY = WORLD_H - 100 * NATURAL_SCALE;
+
+    for (let attempt = 0; attempt < 35; attempt++) {
+      const x = minX + rand() * (maxX - minX);
+      const y = minY + rand() * (maxY - minY);
+
+      const col = Math.floor(x / TILE);
+      const row = Math.floor(y / TILE);
+
+      if (x < CITY_W + 24 || !isWalkable(col, row) || inLake(x, y)) continue;
+
+      const path = findPath(
+        mob.x,
+        mob.y,
+        x,
+        y,
+        { naturalOnly: true }
+      );
+
+      if (path.length > 1) {
+        mob.path = path;
+        mob.target = path[path.length - 1];
+        mob.thinkTimer = 2.5 + rand() * 3.5;
+        return true;
+      }
+    }
+
+    mob.path = [];
+    mob.target = null;
+    mob.thinkTimer = 1;
+    return false;
+  }
+
+  function updateMobs(dt) {
+    for (const mob of mobs) {
+      if (!mob.alive) continue;
+
+      mob.thinkTimer -= dt;
+
+      if ((!mob.path || mob.path.length === 0) && mob.thinkTimer <= 0) {
+        chooseMobDestination(mob);
+      }
+
+      let remaining = mob.moveSpeed * dt;
+
+      while (remaining > 0 && mob.path && mob.path.length) {
+        const next = mob.path[0];
+
+        const dx = next.x - mob.x;
+        const dy = next.y - mob.y;
+        const distance = Math.hypot(dx, dy);
+
+        if (distance < 0.5) {
+          mob.x = next.x;
+          mob.y = next.y;
+          mob.path.shift();
+          continue;
+        }
+
+        if (distance <= remaining) {
+          mob.x = next.x;
+          mob.y = next.y;
+          mob.path.shift();
+          remaining -= distance;
+        } else {
+          mob.x += dx / distance * remaining;
+          mob.y += dy / distance * remaining;
+          remaining = 0;
+        }
+      }
+
+      if (mob.x < CITY_W + 24) {
+        mob.x = CITY_W + 24;
+        mob.path = [];
+        mob.thinkTimer = 0.2;
+      }
+    }
   }
 
   // =========================================================
-  // ЭМОДЗИ С ПОЛНОЙ НЕПРОЗРАЧНОСТЬЮ
+  // ЭМОДЗИ БЕЗ ПРОЗРАЧНОСТИ И РАСТЯЖЕНИЯ
   // =========================================================
-  function drawGameEmoji(emoji, x, y, size = 48, stretchX = 1, stretchY = 1) {
+  function drawGameEmoji(emoji, x, y, size = 48) {
     ctx.save();
 
     ctx.globalAlpha = 1;
     ctx.filter = 'none';
     ctx.globalCompositeOperation = 'source-over';
 
-    ctx.translate(x, y);
-    ctx.scale(stretchX, stretchY);
-
     ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
-    ctx.shadowBlur = 2.5;
+    ctx.shadowBlur = 2;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 1;
 
-    ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.font =
+      `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
 
-    ctx.fillText(String(emoji || '🧙'), 0, 0);
+    ctx.fillText(String(emoji || '🧙'), x, y);
 
     ctx.restore();
   }
 
   // =========================================================
-  // ПРОВЕРКА ВИДИМОСТИ В МИРЕ
+  // ПРОВЕРКА ВИДИМОСТИ
   // =========================================================
   function visible(x, y, margin = 40) {
     const visibleWorldW = viewW / CAMERA_ZOOM;
     const visibleWorldH = viewH / CAMERA_ZOOM;
 
-    return x >= camera.x - margin &&
+    return (
+      x >= camera.x - margin &&
       x <= camera.x + visibleWorldW + margin &&
       y >= camera.y - margin &&
-      y <= camera.y + visibleWorldH + margin;
+      y <= camera.y + visibleWorldH + margin
+    );
   }
 
   // =========================================================
@@ -1155,7 +1276,7 @@
   }
 
   // =========================================================
-  // БОЕВАЯ СИСТЕМА С ЗАДАНИЯМИ
+  // БОЕВАЯ СИСТЕМА
   // =========================================================
   const PLAYER_MAX_HP = 100;
   const PLAYER_DAMAGE = 20;
@@ -1169,7 +1290,10 @@
   let coins = 0;
 
   try {
-    coins = Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0);
+    coins = Math.max(
+      0,
+      Number(localStorage.getItem('bal-world-oge-coins')) || 0
+    );
   } catch (_) {}
 
   function updateCoins() {
@@ -1196,7 +1320,6 @@
 
     const id = choices[Math.floor(Math.random() * choices.length)];
     previousTaskId = id;
-
     return id;
   }
 
@@ -1215,7 +1338,9 @@
 
       battleTaskImage.onload = () => {
         battleTaskImage.style.display = 'block';
-        if (battleTaskImageFallback) battleTaskImageFallback.style.display = 'none';
+        if (battleTaskImageFallback) {
+          battleTaskImageFallback.style.display = 'none';
+        }
       };
 
       battleTaskImage.onerror = () => {
@@ -1324,7 +1449,6 @@
     defeatedMob.alive = false;
 
     coins += 10;
-
     updateCoins();
     updateBattleBars();
 
@@ -1350,7 +1474,8 @@
         closeBattle();
       }
 
-      mobs.push(createMob());
+      const replacement = createMob();
+      if (replacement) mobs.push(replacement);
     }, 1400);
   }
 
@@ -1365,7 +1490,10 @@
     const typed = normalizeAnswer(battleAnswer?.value || '');
 
     if (!typed) {
-      if (battleFeedback) battleFeedback.textContent = 'Сначала введи ответ.';
+      if (battleFeedback) {
+        battleFeedback.textContent = 'Сначала введи ответ.';
+      }
+
       battleAnswer?.focus();
       return;
     }
@@ -1373,10 +1501,16 @@
     battleLocked = true;
 
     const variants = BALLOMANIA_CONTENT[currentTaskId]?.answers || [];
-    const correct = variants.some(answer => normalizeAnswer(answer) === typed);
+    const correct = variants.some(answer =>
+      normalizeAnswer(answer) === typed
+    );
 
     if (correct) {
-      currentBattleMob.hp = Math.max(0, currentBattleMob.hp - MOB_DAMAGE);
+      currentBattleMob.hp = Math.max(
+        0,
+        currentBattleMob.hp - MOB_DAMAGE
+      );
+
       updateBattleBars();
 
       if (currentBattleMob.hp <= 0) {
@@ -1390,7 +1524,11 @@
       }
 
       window.setTimeout(() => {
-        if (!battleOverlay?.classList.contains('open') || !currentBattleMob) return;
+        if (
+          !battleOverlay?.classList.contains('open') ||
+          !currentBattleMob
+        ) return;
+
         battleLocked = false;
         setNextTask();
         updateBattleBars();
@@ -1425,7 +1563,11 @@
       }
 
       window.setTimeout(() => {
-        if (!battleOverlay?.classList.contains('open') || !currentBattleMob) return;
+        if (
+          !battleOverlay?.classList.contains('open') ||
+          !currentBattleMob
+        ) return;
+
         battleLocked = false;
         setNextTask();
         updateBattleBars();
@@ -1433,9 +1575,6 @@
     }
   }
 
-  // =========================================================
-  // СОБЫТИЯ ОКНА БОЯ
-  // =========================================================
   battleSubmit?.addEventListener('click', submitBattleAnswer);
 
   battleAnswer?.addEventListener('keydown', e => {
@@ -1449,7 +1588,7 @@
   });
 
   // =========================================================
-  // РАЗМЕР CANVAS И КАМЕРА
+  // КАМЕРА
   // =========================================================
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -1462,7 +1601,6 @@
     canvas.height = Math.max(1, Math.round(viewH * dpr));
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
     updateCamera();
     draw();
   }
@@ -1489,7 +1627,7 @@
   }
 
   // =========================================================
-  // ОТРИСОВКА ОСНОВНОЙ КАРТЫ
+  // ОТРИСОВКА КАРТЫ
   // =========================================================
   function drawGround() {
     ctx.fillStyle = '#426b38';
@@ -1498,7 +1636,7 @@
     const visibleWorldW = viewW / CAMERA_ZOOM;
     const visibleWorldH = viewH / CAMERA_ZOOM;
 
-    // Столица слева.
+    // Столица.
     for (const tile of cityMapTiles) {
       if (!tile.loaded) continue;
 
@@ -1521,7 +1659,7 @@
       );
     }
 
-    // Природная область справа.
+    // Природная область.
     for (const tile of mapTiles) {
       if (!tile.loaded) continue;
 
@@ -1544,7 +1682,7 @@
       );
     }
 
-    // Плавная полоса перехода.
+    // Переход между городом и природой.
     for (let row = 0; row < 2; row++) {
       const strip = seamCanvases[row];
       if (!strip) continue;
@@ -1579,7 +1717,7 @@
     ctx.save();
     ctx.globalAlpha = 1;
 
-    // Тень под деревом.
+    // Тень дерева.
     ctx.save();
 
     ctx.fillStyle = 'rgba(10, 18, 9, 0.34)';
@@ -1608,7 +1746,6 @@
       if (tree.flip) {
         ctx.translate(x, 0);
         ctx.scale(-1, 1);
-
         ctx.drawImage(
           treeSprite,
           -width / 2,
@@ -1634,11 +1771,9 @@
 
       ctx.fillStyle = '#294c28';
       ctx.beginPath();
-
       ctx.arc(x, y - 54 * tree.size, 30 * tree.size, 0, Math.PI * 2);
       ctx.arc(x - 17 * tree.size, y - 42 * tree.size, 20 * tree.size, 0, Math.PI * 2);
       ctx.arc(x + 17 * tree.size, y - 43 * tree.size, 20 * tree.size, 0, Math.PI * 2);
-
       ctx.fill();
     }
 
@@ -1669,7 +1804,13 @@
 
     if (typeof ctx.roundRect === 'function') {
       ctx.beginPath();
-      ctx.roundRect(x - width / 2, y - boxHeight / 2, width, boxHeight, 7);
+      ctx.roundRect(
+        x - width / 2,
+        y - boxHeight / 2,
+        width,
+        boxHeight,
+        7
+      );
       ctx.fill();
       ctx.stroke();
     } else {
@@ -1690,8 +1831,7 @@
   }
 
   // =========================================================
-  // ИГРОК — ОКОЛО 32 x 40 PX НА ЭКРАНЕ
-  // Координата player.x/player.y соответствует ступням.
+  // ИГРОК: 8 x 8, БЕЗ РАСТЯЖЕНИЯ
   // =========================================================
   function drawPlayer() {
     const x = player.x - camera.x;
@@ -1699,10 +1839,10 @@
 
     ctx.save();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = 'rgba(20, 28, 17, 0.48)';
+    ctx.fillStyle = 'rgba(20, 28, 17, 0.42)';
 
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, 14, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 4, 1.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -1710,10 +1850,8 @@
     drawGameEmoji(
       player.emoji,
       x,
-      y - 23,
-      58,
-      0.80,
-      1.12
+      y - (4 / CAMERA_ZOOM),
+      8 / CAMERA_ZOOM
     );
 
     const race = raceNames[playerRace] || 'Человек';
@@ -1722,9 +1860,9 @@
     drawNameLabel(
       playerNickname || 'Игрок',
       x,
-      y - 65,
+      y - (42 / CAMERA_ZOOM),
       `${race} · ${cls}`,
-      19
+      16 / CAMERA_ZOOM
     );
   }
 
@@ -1751,18 +1889,16 @@
       drawGameEmoji(
         remote.emoji || '🧙',
         x,
-        y - 23,
-        58,
-        0.80,
-        1.12
+        y - (4 / CAMERA_ZOOM),
+        8 / CAMERA_ZOOM
       );
 
       drawNameLabel(
         remote.nickname || 'Игрок',
         x,
-        y - 65,
+        y - (42 / CAMERA_ZOOM),
         `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`,
-        19
+        16 / CAMERA_ZOOM
       );
     }
   }
@@ -1780,10 +1916,7 @@
     ctx.filter = 'none';
     ctx.globalCompositeOperation = 'source-over';
 
-    ctx.scale(
-      CAMERA_ZOOM,
-      CAMERA_ZOOM
-    );
+    ctx.scale(CAMERA_ZOOM, CAMERA_ZOOM);
 
     drawGround();
     drawDecorations();
@@ -1813,7 +1946,7 @@
 
   function findClickedMob(screenX, screenY) {
     let found = null;
-    let bestDistance = 36;
+    let bestDistance = 42;
 
     for (const mob of mobs) {
       if (!mob.alive) continue;
@@ -1840,7 +1973,6 @@
     ) return;
 
     const point = canvasPoint(event);
-
     const mob = findClickedMob(point.x, point.y);
 
     if (mob) {
@@ -1850,7 +1982,6 @@
       return;
     }
 
-    // Преобразование координат мыши в координаты игрового мира.
     const worldX = Math.max(
       0,
       Math.min(
@@ -1896,19 +2027,16 @@
 
       const dx = next.x - player.x;
       const dy = next.y - player.y;
-
       const distance = Math.hypot(dx, dy);
 
       if (distance <= remaining + 0.5) {
         player.x = next.x;
         player.y = next.y;
-
         player.path.shift();
         remaining -= distance;
       } else {
         player.x += dx / distance * remaining;
         player.y += dy / distance * remaining;
-
         remaining = 0;
       }
     }
@@ -2023,18 +2151,11 @@
 
     // Наш персонаж.
     miniCtx.fillStyle = '#ffe27b';
-
     miniCtx.beginPath();
-    miniCtx.arc(
-      player.x,
-      player.y,
-      45,
-      0,
-      Math.PI * 2
-    );
+    miniCtx.arc(player.x, player.y, 45, 0, Math.PI * 2);
     miniCtx.fill();
 
-    // Прямоугольник реального обзора с учётом отдаления камеры.
+    // Область видимости.
     miniCtx.strokeStyle = '#fff4bd';
     miniCtx.lineWidth = 8;
 
@@ -2079,6 +2200,7 @@
     lastTime = timestamp;
 
     updatePlayer(dt);
+    updateMobs(dt);
     updateOtherPlayers(dt);
     updateCamera();
     draw();
