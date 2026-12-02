@@ -627,21 +627,9 @@
     }
 
     if (data.camera) {
-      CAMERA_ZOOM = Math.max(
-        0.2,
-        Math.min(2, Number(data.camera.zoom) || 0.68)
-      );
-
-      CAMERA_FOCUS_X = Math.max(
-        0,
-        Math.min(1, Number(data.camera.focusX) || 0.5)
-      );
-
-      CAMERA_FOCUS_Y = Math.max(
-        0,
-        Math.min(1, Number(data.camera.focusY) || 0.72)
-      );
-    }
+  CAMERA_FOCUS_X = Number(data.camera.focusX) || 0.5;
+  CAMERA_FOCUS_Y = Number(data.camera.focusY) || 0.72;
+}
 
     if (data.spawn) {
       player.x = Math.max(0, Math.min(WORLD_W, Number(data.spawn.x) || 0));
