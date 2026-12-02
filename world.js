@@ -141,9 +141,9 @@
     classSelect.value = playerClass;
   }
 
-  if (!playerNickname && nicknameOverlay) {
-    nicknameOverlay.classList.add('open');
-  }
+  // Персонаж теперь привязан к аккаунту Supabase, а не к localStorage.
+  // Старые локальные данные используются только для предварительного заполнения формы.
+  if (nicknameOverlay) nicknameOverlay.classList.add('open');
 
   const TILE = 48;
 
@@ -174,60 +174,114 @@
     target: null
   };
 
-  function acceptCharacterCreation() {
-    const value = String(nicknameInput?.value || '')
-      .trim()
-      .slice(0, 30);
 
-    if (!value) {
-      if (nicknameError) {
-        nicknameError.textContent = 'Придумай игровой никнейм.';
-      }
+  async function acceptCharacterCreation(mode = 'signup') {
+    const email = String(document.getElementById('accountEmail')?.value || '').trim();
+    const password = String(document.getElementById('accountPassword')?.value || '');
+    const value = String(nicknameInput?.value || '').trim().slice(0, 30);
 
+    if (!email || !password) {
+      if (nicknameError) nicknameError.textContent = 'Введи электронную почту и пароль.';
+      return;
+    }
+    if (password.length < 6) {
+      if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 6 символов.';
+      return;
+    }
+    if (mode === 'signup' && !value) {
+      if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.';
       nicknameInput?.focus();
       return;
     }
+    if (!globalSupabase) {
+      if (nicknameError) nicknameError.textContent = 'Не удалось подключиться к серверу. Обнови страницу.';
+      return;
+    }
 
-    playerNickname = value;
-    playerRace = raceSelect?.value || 'human';
-    playerClass = classSelect?.value || 'mage';
-    player.emoji = classIcons[playerClass] || '🧙';
-
-    const data = {
-      nickname: playerNickname,
-      race: playerRace,
-      class: playerClass
-    };
+    const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
+    buttons.forEach(button => { if (button) button.disabled = true; });
+    if (nicknameError) nicknameError.textContent = mode === 'signup' ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
 
     try {
-      localStorage.setItem(
-        'bal-rpg-character',
-        JSON.stringify(data)
-      );
+      let session = null;
+      if (currentAccountId && mode === 'signup') {
+        const { data: sessionData } = await globalSupabase.auth.getSession();
+        session = sessionData?.session || null;
+      } else {
+        let result;
+        if (mode === 'signup') {
+          result = await globalSupabase.auth.signUp({ email, password });
+        } else {
+          result = await globalSupabase.auth.signInWithPassword({ email, password });
+        }
+        if (result.error) throw result.error;
+        session = result.data?.session || null;
+      }
+      if (!session) {
+        if (nicknameError) nicknameError.textContent =
+          'Аккаунт создан. Подтверди электронную почту по письму, затем войди здесь.';
+        return;
+      }
 
-      localStorage.setItem(
-        'bal-character-nickname',
-        playerNickname
-      );
-    } catch (_) {}
+      currentAccountId = session.user.id;
+      const { data: existing, error: readError } = await globalSupabase
+        .from('bal_rpg_profiles').select('*').eq('user_id', session.user.id).maybeSingle();
+      if (readError) throw readError;
 
-    nicknameOverlay?.classList.remove('open');
+      if (existing) {
+        applySavedProfile(existing);
+      } else {
+        if (!value) throw new Error('Для этого аккаунта персонаж ещё не создан. Введи игровой никнейм и нажми «Создать аккаунт и персонажа».');
+        playerNickname = value;
+        playerRace = raceSelect?.value || 'human';
+        playerClass = classSelect?.value || 'mage';
+        player.emoji = classIcons[playerClass] || '🧙';
+        const initialProfile = {
+          user_id: session.user.id,
+          nickname: playerNickname,
+          race: playerRace,
+          class: playerClass,
+          coins: 0,
+          hp: PLAYER_MAX_HP,
+          x: player.x,
+          y: player.y,
+          inventory: []
+        };
+        const { error: insertError } = await globalSupabase.from('bal_rpg_profiles').insert(initialProfile);
+        if (insertError) throw insertError;
+        coins = 0;
+        playerHp = PLAYER_MAX_HP;
+      }
 
-    sendPresence(true);
-    sendMovement(true);
-    draw();
+      try {
+        localStorage.setItem('bal-rpg-character', JSON.stringify({
+          nickname: playerNickname, race: playerRace, class: playerClass
+        }));
+      } catch (_) {}
+
+      nicknameOverlay?.classList.remove('open');
+      if (nicknameError) nicknameError.textContent = '';
+      lastProfileSave = 0;
+      updateCoins();
+      updateBattleBars();
+      sendPresence(true);
+      sendMovement(true);
+      draw();
+    } catch (error) {
+      console.error('Account sign-in error:', error);
+      if (nicknameError) nicknameError.textContent =
+        error.message || 'Не удалось выполнить вход. Проверь данные и попробуй снова.';
+    } finally {
+      buttons.forEach(button => { if (button) button.disabled = false; });
+    }
   }
 
-  nicknameStart?.addEventListener(
-    'click',
-    acceptCharacterCreation
-  );
-
+  document.getElementById('accountSignIn')?.addEventListener('click', () => acceptCharacterCreation('signin'));
+  document.getElementById('accountSignUp')?.addEventListener('click', () => acceptCharacterCreation('signup'));
   nicknameInput?.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      acceptCharacterCreation();
-    }
+    if (e.key === 'Enter') acceptCharacterCreation('signup');
   });
+
 
   // =========================================================
   // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
@@ -276,6 +330,88 @@
 
   let presenceLastSent = 0;
   let movementLastSent = 0;
+
+  let currentAccountId = '';
+  let loadedAccountProfile = null;
+  let lastProfileSave = 0;
+  let profileSaveInFlight = false;
+  let profileSaveQueued = false;
+
+  function applySavedProfile(profile) {
+    if (!profile) return;
+    playerNickname = String(profile.nickname || 'Игрок').slice(0, 30);
+    playerRace = String(profile.race || 'human');
+    playerClass = String(profile.class || 'mage');
+    player.emoji = classIcons[playerClass] || '🧙';
+    coins = Math.max(0, Number(profile.coins) || 0);
+    playerHp = Math.max(0, Math.min(PLAYER_MAX_HP, Number(profile.hp) || PLAYER_MAX_HP));
+    if (Number.isFinite(Number(profile.x))) player.x = Number(profile.x);
+    if (Number.isFinite(Number(profile.y))) player.y = Number(profile.y);
+    currentAccountId = profile.user_id || currentAccountId;
+    loadedAccountProfile = profile;
+    if (nicknameInput) nicknameInput.value = playerNickname;
+    if (raceSelect) raceSelect.value = playerRace;
+    if (classSelect) classSelect.value = playerClass;
+  }
+
+  async function savePlayerProfile(force = false) {
+    if (!globalSupabase || !currentAccountId || nicknameOverlay?.classList.contains('open')) return;
+    const now = Date.now();
+    if (!force && now - lastProfileSave < 5000) return;
+    if (profileSaveInFlight) {
+      profileSaveQueued = true;
+      return;
+    }
+    profileSaveInFlight = true;
+    lastProfileSave = now;
+    const payload = {
+      user_id: currentAccountId,
+      nickname: playerNickname || 'Игрок',
+      race: playerRace || 'human',
+      class: playerClass || 'mage',
+      coins: Math.max(0, Number(coins) || 0),
+      hp: Math.max(0, Math.min(PLAYER_MAX_HP, Number(playerHp) || PLAYER_MAX_HP)),
+      x: Number(player.x) || 0,
+      y: Number(player.y) || 0,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      const { error } = await globalSupabase.from('bal_rpg_profiles').upsert(payload, { onConflict: 'user_id' });
+      if (error) throw error;
+    } catch (error) {
+      console.warn('Не удалось сохранить прогресс на сервере:', error);
+      lastProfileSave = 0;
+    } finally {
+      profileSaveInFlight = false;
+      if (profileSaveQueued) {
+        profileSaveQueued = false;
+        savePlayerProfile(true);
+      }
+    }
+  }
+
+  async function initializeAccount() {
+    if (!window.supabase?.createClient) {
+      if (nicknameError) nicknameError.textContent = 'Не загрузилась библиотека Supabase.';
+      return;
+    }
+    globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    const { data: { session } } = await globalSupabase.auth.getSession();
+    if (session?.user) {
+      currentAccountId = session.user.id;
+      const { data: profile, error } = await globalSupabase
+        .from('bal_rpg_profiles').select('*').eq('user_id', currentAccountId).maybeSingle();
+      if (error) throw error;
+      if (profile) {
+        applySavedProfile(profile);
+        nicknameOverlay?.classList.remove('open');
+        return;
+      }
+      if (nicknameError) nicknameError.textContent = 'Аккаунт найден, но персонаж ещё не создан. Заполни никнейм и нажми «Создать аккаунт и персонажа».';
+    }
+  }
 
   function multiplayerPayload() {
     return {
@@ -410,10 +546,9 @@
     }
 
     try {
-      globalSupabase = window.supabase.createClient(
-        SUPABASE_URL,
-        SUPABASE_PUBLIC_KEY
-      );
+      if (!globalSupabase) {
+        globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY);
+      }
 
       globalChannel = globalSupabase.channel(
         GLOBAL_CHANNEL_NAME,
@@ -1392,6 +1527,7 @@
       const y = mob.y - camera.y;
 
       ctx.save();
+      ctx.globalAlpha = 1;
 
       ctx.fillStyle = 'rgba(25,35,20,.30)';
       ctx.beginPath();
@@ -1468,6 +1604,7 @@
         String(coins)
       );
     } catch (_) {}
+    savePlayerProfile(true);
   }
 
   function normalizeAnswer(value) {
@@ -2240,6 +2377,8 @@
     const x = player.x - camera.x;
     const y = player.y - camera.y;
 
+    ctx.save();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#1c301e66';
     ctx.beginPath();
 
@@ -2256,7 +2395,7 @@
     ctx.fill();
 
     ctx.save();
-
+    ctx.globalAlpha = 1;
     ctx.font = '32px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2273,6 +2412,7 @@
       y - 31,
       `${race} · ${cls}`
     );
+    ctx.restore();
   }
 
   function drawOtherPlayers() {
@@ -2282,6 +2422,8 @@
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
 
+      ctx.save();
+      ctx.globalAlpha = 1;
       ctx.fillStyle = '#1c301e66';
       ctx.beginPath();
 
@@ -2297,10 +2439,12 @@
 
       ctx.fill();
 
+      ctx.globalAlpha = 1;
       ctx.font = '32px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(remote.emoji || '🧙', x, y);
+      ctx.restore();
 
       drawNameLabel(
         remote.nickname || 'Игрок',
@@ -2981,6 +3125,39 @@
     });
   });
 
+
+  // =========================================================
+  // ПАНЕЛИ ИНВЕНТАРЯ И КАРТЫ
+  // =========================================================
+  const worldPanelOverlay = document.getElementById('worldPanelOverlay');
+  const worldPanelTitle = document.getElementById('worldPanelTitle');
+  const inventoryPanelContent = document.getElementById('inventoryPanelContent');
+  const mapPanelContent = document.getElementById('mapPanelContent');
+  const largeMapCanvas = document.getElementById('largeMapCanvas');
+
+  function openWorldPanel(type) {
+    if (!worldPanelOverlay) return;
+    const isMap = type === 'map';
+    worldPanelTitle.textContent = isMap ? 'Карта мира' : 'Инвентарь';
+    inventoryPanelContent.hidden = isMap;
+    mapPanelContent.hidden = !isMap;
+    worldPanelOverlay.classList.add('open');
+    if (isMap && largeMapCanvas && miniCanvas) {
+      const mapCtx = largeMapCanvas.getContext('2d');
+      mapCtx.clearRect(0, 0, largeMapCanvas.width, largeMapCanvas.height);
+      mapCtx.imageSmoothingEnabled = false;
+      mapCtx.drawImage(miniCanvas, 0, 0, largeMapCanvas.width, largeMapCanvas.height);
+    }
+  }
+
+  document.querySelectorAll('[data-world-panel]').forEach(button => {
+    button.addEventListener('click', () => openWorldPanel(button.dataset.worldPanel));
+  });
+  document.getElementById('worldPanelClose')?.addEventListener('click', () => worldPanelOverlay?.classList.remove('open'));
+  worldPanelOverlay?.addEventListener('click', event => {
+    if (event.target === worldPanelOverlay) worldPanelOverlay.classList.remove('open');
+  });
+
   // =========================================================
   // ИГРОВОЙ ЦИКЛ
   // =========================================================
@@ -2998,6 +3175,7 @@
 
     updatePlayer(dt);
     updateOtherPlayers(dt);
+    if (timestamp - lastProfileSave > 5000) savePlayerProfile();
     updateCamera();
     draw();
 
@@ -3013,7 +3191,12 @@
   // ЗАПУСК
   // =========================================================
   async function startGame() {
+    await initializeAccount();
     await loadEditorLevel();
+    if (loadedAccountProfile) {
+      if (Number.isFinite(Number(loadedAccountProfile.x))) player.x = Number(loadedAccountProfile.x);
+      if (Number.isFinite(Number(loadedAccountProfile.y))) player.y = Number(loadedAccountProfile.y);
+    }
 
     makeWorld();
     spawnMobs();
@@ -3022,10 +3205,10 @@
     updateBattleBars();
     initGlobalWorld();
 
-    window.addEventListener(
-      'pagehide',
-      disconnectGlobalWorld
-    );
+    window.addEventListener('pagehide', () => {
+      savePlayerProfile(true);
+      disconnectGlobalWorld();
+    });
 
     window.addEventListener('resize', resize);
 

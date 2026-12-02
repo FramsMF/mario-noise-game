@@ -87,3 +87,69 @@ body { padding: 16px; }
 .nickname-card { max-height: min(92vh, 720px); overflow-y: auto; }
 .character-choice-label { display:block; text-align:left; font-weight:bold; margin:7px 0 3px; color:#375c35; }
 .nickname-card select { width:100%; padding:12px; border:1px solid #8da66c; border-radius:8px; font-size:16px; margin:4px 0 9px; background:#f8fff2; color:#28432d; }
+
+
+/* Нижние круглые кнопки быстрого доступа */
+.world-action-buttons {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 30;
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+.world-action-button {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #d6bd7b;
+  color: #fff0c6;
+  background: linear-gradient(145deg, #496a48, #203c2b);
+  box-shadow: 0 4px 0 #14271b, 0 7px 18px #0008, inset 0 1px 5px #ffffff35;
+  cursor: pointer;
+  transition: transform .15s ease, filter .15s ease, box-shadow .15s ease;
+}
+.world-action-button:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.2);
+  box-shadow: 0 6px 0 #14271b, 0 10px 22px #0009, inset 0 1px 5px #ffffff45;
+}
+.world-action-button:active { transform: translateY(2px); box-shadow: 0 2px 0 #14271b, 0 4px 12px #0008; }
+.world-action-button svg {
+  width: 27px; height: 27px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.world-panel-overlay {
+  display: none; position: fixed; inset: 0; z-index: 1200;
+  align-items: center; justify-content: center; padding: 18px;
+  background: #101b14c9; backdrop-filter: blur(4px);
+}
+.world-panel-overlay.open { display: flex; }
+.world-panel {
+  width: min(920px, 100%); max-height: 90vh; overflow: auto;
+  padding: 18px; border: 2px solid #b69a5e; border-radius: 15px;
+  color: #f4ead2; background: linear-gradient(160deg, #314b35, #192c20);
+  box-shadow: 0 18px 60px #000b;
+}
+.world-panel-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.world-panel-header h2 { margin:0; color:#e9cf8d; }
+.world-panel-header button {
+  width:38px;height:38px;border-radius:9px;border:1px solid #b69a5e;
+  background:#405d3d;color:#fff2d2;font-size:25px;cursor:pointer;
+}
+.inventory-empty { min-height:260px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#e8e0c8; }
+.inventory-empty-icon { font-size:58px; margin-bottom:10px; }
+.inventory-empty p { max-width:420px; color:#b9c7aa; font:14px/1.5 Arial,sans-serif; }
+.map-panel-content canvas { display:block; width:100%; max-height:65vh; object-fit:contain; background:#233b2a; border:1px solid #a98c50; border-radius:8px; image-rendering:pixelated; }
+.map-panel-content p { margin:10px 0 0; text-align:center; color:#c6d0b8; font:13px Arial,sans-serif; }
+.account-secondary { margin-top:9px; background:#425f77 !important; border-color:#8daec4 !important; }
+.nickname-card input[type="email"], .nickname-card input[type="password"] { width:100%; padding:12px; border:1px solid #8da66c; border-radius:8px; font-size:16px; margin:4px 0 8px; background:#f8fff2; color:#28432d; }
+.nickname-card button:disabled { opacity:.6; cursor:wait; }
+@media(max-width:650px) {
+  .world-action-buttons { right:12px; bottom:14px; gap:9px; }
+  .world-action-button { width:50px; height:50px; }
+  .world-panel { padding:13px; }
+}
