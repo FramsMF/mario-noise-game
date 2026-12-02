@@ -725,6 +725,15 @@ $('setSpawnBtn').addEventListener('click',()=>{
   snapshot();state.spawn.x=clamp(Number($('spawnX').value)||0,0,state.world.width);state.spawn.y=clamp(Number($('spawnY').value)||0,0,state.world.height);setDirty();draw();
 });
 ['objName','objX','objY','objW','objH','objVisible','objSolid','colliderKind','colliderDestinations'].forEach(id=>$(id).addEventListener('change',applyInspector));
+// Дублирующее поле в блоке «Настройки портала» синхронизируем
+// с основным полем коллайдера, чтобы ввод в любом месте сохранялся.
+$('portalDestinations').addEventListener('change',()=>{
+  $('colliderDestinations').value=$('portalDestinations').value;
+  applyInspector();
+});
+$('colliderDestinations').addEventListener('input',()=>{
+  $('portalDestinations').value=$('colliderDestinations').value;
+});
 $('deleteBtn').addEventListener('click',()=>{
   if(!state.selected)return;snapshot();
   removeEditorSelection(state.selected);setDirty();syncInspector();draw();
@@ -815,6 +824,18 @@ canvas.addEventListener('pointermove',e=>{
       }
     } else if(d.mode==='draw'){
       d.current=world;d.previewW=Math.abs(world.x-d.start.x);d.previewH=Math.abs(world.y-d.start.y);
+    }
+    // Если перемещается или изменяется сам PNG портала,
+    // связанный с ним триггер-коллайдер следует за изображением.
+    if(state.selected?.kind==='object'){
+      const selectedObject=findSelected();
+      if(selectedObject?.type==='portal'){
+        const linked=state.colliders.find(c=>c.portalId===selectedObject.id);
+        if(linked){
+          linked.x=selectedObject.x;linked.y=selectedObject.y;
+          linked.width=selectedObject.width;linked.height=selectedObject.height;
+        }
+      }
     }
     draw();
   } else draw();
