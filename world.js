@@ -169,9 +169,9 @@
 
   const PLAYER_SPEED = 210;
 
-  let CAMERA_ZOOM = 1;
+  let CAMERA_ZOOM = 4;
   let CAMERA_FOCUS_X = 0.50;
-  let CAMERA_FOCUS_Y = 0.72;
+  let CAMERA_FOCUS_Y = 0.50;
 
   const player = {
     x: 768 * CITY_SCALE,
