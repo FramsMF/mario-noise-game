@@ -1,4 +1,3 @@
-
 (() => {
   'use strict';
 
@@ -103,15 +102,20 @@
 
   const nicknameOverlay = document.getElementById('nicknameOverlay');
   const nicknameInput = document.getElementById('characterNickname');
-  const nicknameStart = document.getElementById('nicknameStart');
   const nicknameError = document.getElementById('nicknameError');
   const raceSelect = document.getElementById('characterRace');
   const classSelect = document.getElementById('characterClass');
+  const accountEmail = document.getElementById('accountEmail');
+  const accountPassword = document.getElementById('accountPassword');
+  const accountSignIn = document.getElementById('accountSignIn');
+  const accountSignUp = document.getElementById('accountSignUp');
+  let currentAuthUser = null;
+  let authBusy = false;
 
   if (nicknameInput && playerNickname) nicknameInput.value = playerNickname;
   if (raceSelect && savedCharacter?.race) raceSelect.value = playerRace;
   if (classSelect && savedCharacter?.class) classSelect.value = playerClass;
-  if (!playerNickname && nicknameOverlay) nicknameOverlay.classList.add('open');
+  if (nicknameOverlay) nicknameOverlay.classList.add('open');
 
   const TILE = 48;
   let WORLD_COLS = 100;
@@ -138,35 +142,8 @@
     target: null
   };
 
-  function acceptCharacterCreation() {
-    const value = String(nicknameInput?.value || '').trim().slice(0, 30);
-    if (!value) {
-      if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.';
-      nicknameInput?.focus();
-      return;
-    }
-
-    playerNickname = value;
-    playerRace = raceSelect?.value || 'human';
-    playerClass = classSelect?.value || 'mage';
-    player.emoji = classIcons[playerClass] || '🧙';
-
-    const data = { nickname: playerNickname, race: playerRace, class: playerClass };
-    try {
-      localStorage.setItem('bal-rpg-character', JSON.stringify(data));
-      localStorage.setItem('bal-character-nickname', playerNickname);
-    } catch (_) {}
-
-    nicknameOverlay?.classList.remove('open');
-    sendPresence(true);
-    sendMovement(true);
-    draw();
-  }
-
-  nicknameStart?.addEventListener('click', acceptCharacterCreation);
-  nicknameInput?.addEventListener('keydown', e => {
-    if (e.key === 'Enter') acceptCharacterCreation();
-  });
+  // Авторизация будет подключена к тому же клиенту Supabase,
+  // который используется ниже для глобального Presence.
 
   // =========================================================
   // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
@@ -174,6 +151,186 @@
   const SUPABASE_URL = 'https://juchryyubxkuapnaqelj.supabase.co';
   const SUPABASE_PUBLIC_KEY = 'sb_publishable_l75mr1kAzXwX6aPUEvruEA_GfmLKIE-';
   const GLOBAL_CHANNEL_NAME = 'bal-open-world-global-v1';
+
+  function getSupabaseClient() {
+    if (globalSupabase) return globalSupabase;
+    if (!window.supabase?.createClient) {
+      throw new Error('Библиотека Supabase не загрузилась. Проверь подключение к интернету.');
+    }
+    globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY);
+    return globalSupabase;
+  }
+
+  function showAuthMessage(text, isError = true) {
+    if (!nicknameError) return;
+    nicknameError.textContent = text;
+    nicknameError.style.color = isError ? '#ff8d8d' : '#9be7a5';
+  }
+
+  function getProfileFromForm() {
+    const nickname = String(nicknameInput?.value || '').trim().slice(0, 30);
+    if (!nickname) {
+      showAuthMessage('Введи игровой никнейм.');
+      nicknameInput?.focus();
+      return null;
+    }
+    return {
+      nickname,
+      race: raceSelect?.value || 'human',
+      class: classSelect?.value || 'mage'
+    };
+  }
+
+  function applyAuthenticatedProfile(user, profile) {
+    if (!user) throw new Error('Supabase не вернул данные пользователя.');
+    if (!profile || !String(profile.nickname || '').trim()) {
+      throw new Error('У аккаунта пока нет персонажа. Введи никнейм и нажми «Создать аккаунт и персонажа» только если регистрируешься впервые.');
+    }
+
+    currentAuthUser = user;
+    myCharacterId = user.id;
+    try { localStorage.setItem('bal-rpg-character-id', myCharacterId); } catch (_) {}
+
+    playerNickname = String(profile.nickname).trim().slice(0, 30);
+    playerRace = raceNames[profile.race] ? profile.race : 'human';
+    playerClass = classNames[profile.class] ? profile.class : 'mage';
+    player.emoji = classIcons[playerClass] || '🧙';
+
+    const characterData = {
+      nickname: playerNickname,
+      race: playerRace,
+      class: playerClass
+    };
+    try {
+      localStorage.setItem('bal-rpg-character', JSON.stringify(characterData));
+      localStorage.setItem('bal-character-nickname', playerNickname);
+    } catch (_) {}
+
+    if (nicknameInput) nicknameInput.value = playerNickname;
+    if (raceSelect) raceSelect.value = playerRace;
+    if (classSelect) classSelect.value = playerClass;
+    if (nicknameOverlay) nicknameOverlay.classList.remove('open');
+    if (nicknameError) nicknameError.textContent = '';
+
+    sendPresence(true);
+    sendMovement(true);
+    draw();
+    if (typeof updateBattleBars === 'function') updateBattleBars();
+    if (message) message.textContent = `Добро пожаловать, ${playerNickname}!`;
+  }
+
+  function setAuthButtonsBusy(busy) {
+    authBusy = busy;
+    if (accountSignIn) accountSignIn.disabled = busy;
+    if (accountSignUp) accountSignUp.disabled = busy;
+    if (accountSignIn) accountSignIn.textContent = busy ? 'Подожди...' : 'Войти в аккаунт';
+    if (accountSignUp) accountSignUp.textContent = busy ? 'Подожди...' : 'Создать аккаунт и персонажа';
+  }
+
+  async function signInToAccount() {
+    if (authBusy) return;
+    const email = String(accountEmail?.value || '').trim().toLowerCase();
+    const password = String(accountPassword?.value || '');
+    if (!email || !password) {
+      showAuthMessage('Введи электронную почту и пароль.');
+      return;
+    }
+
+    setAuthButtonsBusy(true);
+    showAuthMessage('Выполняется вход...', false);
+    try {
+      const client = getSupabaseClient();
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      const profile = data.user?.user_metadata?.ballomania_profile;
+      if (!profile?.nickname) {
+        const enteredProfile = getProfileFromForm();
+        if (!enteredProfile) {
+          await client.auth.signOut();
+          return;
+        }
+        const { data: updated, error: updateError } = await client.auth.updateUser({
+          data: { ballomania_profile: enteredProfile }
+        });
+        if (updateError) throw updateError;
+        applyAuthenticatedProfile(updated.user, enteredProfile);
+      } else {
+        applyAuthenticatedProfile(data.user, profile);
+      }
+    } catch (error) {
+      console.error('Supabase sign-in error:', error);
+      showAuthMessage(error?.message || 'Не удалось войти. Проверь почту и пароль.');
+    } finally {
+      setAuthButtonsBusy(false);
+    }
+  }
+
+  async function signUpAccount() {
+    if (authBusy) return;
+    const email = String(accountEmail?.value || '').trim().toLowerCase();
+    const password = String(accountPassword?.value || '');
+    if (!email || !password) {
+      showAuthMessage('Введи электронную почту и пароль.');
+      return;
+    }
+    if (password.length < 6) {
+      showAuthMessage('Пароль должен содержать не менее 6 символов.');
+      return;
+    }
+    const profile = getProfileFromForm();
+    if (!profile) return;
+
+    setAuthButtonsBusy(true);
+    showAuthMessage('Создаём аккаунт...', false);
+    try {
+      const client = getSupabaseClient();
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: { data: { ballomania_profile: profile } }
+      });
+      if (error) throw error;
+
+      if (data.session && data.user) {
+        applyAuthenticatedProfile(data.user, profile);
+      } else {
+        showAuthMessage('Аккаунт создан, но Supabase требует подтверждение почты. Чтобы вход работал без письма, отключи Confirm email в настройках Authentication → Sign In / Providers → Email в панели Supabase.', true);
+      }
+    } catch (error) {
+      console.error('Supabase sign-up error:', error);
+      showAuthMessage(error?.message || 'Не удалось создать аккаунт.');
+    } finally {
+      setAuthButtonsBusy(false);
+    }
+  }
+
+  async function restoreAuthSession() {
+    try {
+      const client = getSupabaseClient();
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      const user = data.session?.user;
+      if (!user) return;
+      const profile = user.user_metadata?.ballomania_profile;
+      if (profile?.nickname) {
+        applyAuthenticatedProfile(user, profile);
+      } else {
+        showAuthMessage('Сессия найдена, но профиль персонажа не заполнен. Введи никнейм и нажми «Войти в аккаунт» ещё раз.');
+      }
+    } catch (error) {
+      console.error('Supabase session restore error:', error);
+      showAuthMessage(error?.message || 'Не удалось проверить сессию аккаунта.');
+    }
+  }
+
+  accountSignIn?.addEventListener('click', signInToAccount);
+  accountSignUp?.addEventListener('click', signUpAccount);
+  accountPassword?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') signInToAccount();
+  });
+  accountEmail?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') accountPassword?.focus();
+  });
 
   let myCharacterId = '';
   try {
@@ -212,7 +369,7 @@
   }
 
   function sendPresence(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !playerNickname || !currentAuthUser) return;
     const now = Date.now();
     if (!force && now - presenceLastSent < 1500) return;
     presenceLastSent = now;
@@ -220,7 +377,7 @@
   }
 
   function sendMovement(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !playerNickname || !currentAuthUser) return;
     const now = Date.now();
     if (!force && now - movementLastSent < 100) return;
     movementLastSent = now;
@@ -273,7 +430,7 @@
       return;
     }
     try {
-      globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY);
+      globalSupabase = getSupabaseClient();
       globalChannel = globalSupabase.channel(GLOBAL_CHANNEL_NAME, {
         config: { presence: { key: myPresenceKey } }
       });
@@ -1530,6 +1687,7 @@
   // ЗАПУСК
   // =========================================================
   async function startGame() {
+    restoreAuthSession();
     await loadEditorLevel();
     makeWorld();
     spawnMobs();
