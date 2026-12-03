@@ -1,4 +1,3 @@
-
 (() => {
   'use strict';
 
@@ -3056,113 +3055,152 @@
   }
 
   // =========================================================
-  // МИНИ-КАРТА
+  // МИНИ-КАРТА — ИСПОЛЬЗУЕТ ТЕ ЖЕ PNG-СЕГМЕНТЫ, ЧТО И МИР
   // =========================================================
   let miniZoom = 1;
 
-  function drawMiniMap() {
-    if (!miniCtx || !miniCanvas) return;
+  function renderWorldMap(targetCtx, targetCanvas, zoom = 1) {
+    if (!targetCtx || !targetCanvas) return;
 
-    const w = miniCanvas.width;
-    const h = miniCanvas.height;
+    const w = targetCanvas.width;
+    const h = targetCanvas.height;
+    targetCtx.clearRect(0, 0, w, h);
+    targetCtx.fillStyle = '#496d3c';
+    targetCtx.fillRect(0, 0, w, h);
 
-    miniCtx.clearRect(0, 0, w, h);
+    const baseScale = Math.min(w / WORLD_W, h / WORLD_H);
+    const scale = baseScale * Math.max(0.5, Number(zoom) || 1);
 
-    miniCtx.fillStyle = '#547843';
-    miniCtx.fillRect(0, 0, w, h);
-
-    const scale =
-      Math.min(w / WORLD_W, h / WORLD_H) * miniZoom;
-
-    const ox = w / 2 - player.x * scale;
-    const oy = h / 2 - player.y * scale;
-
-    miniCtx.save();
-    miniCtx.translate(ox, oy);
-    miniCtx.scale(scale, scale);
-
-    miniCtx.fillStyle = '#477e9a';
-
-    for (const lake of lakes) {
-      miniCtx.beginPath();
-
-      miniCtx.ellipse(
-        lake.x,
-        lake.y,
-        lake.rx,
-        lake.ry,
-        -0.12,
-        0,
-        Math.PI * 2
-      );
-
-      miniCtx.fill();
+    // При масштабе 1 и меньше показываем весь мир целиком.
+    // При увеличении центрируем участок на текущем положении игрока.
+    let ox;
+    let oy;
+    if (zoom <= 1) {
+      ox = (w - WORLD_W * scale) / 2;
+      oy = (h - WORLD_H * scale) / 2;
+    } else {
+      ox = w / 2 - player.x * scale;
+      oy = h / 2 - player.y * scale;
     }
 
-    miniCtx.fillStyle = '#294f2b';
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(0, 0, w, h);
+    targetCtx.clip();
+    targetCtx.imageSmoothingEnabled = false;
 
-    for (const tree of trees) {
-      miniCtx.fillRect(
-        tree.x - 12,
-        tree.y - 12,
-        24,
-        24
-      );
+    let drewEditorMap = false;
+
+    // Основной слой: настоящие фрагменты карты, размещённые в редакторе уровней.
+    for (const obj of editorMapObjects) {
+      if (!obj?.src || obj.visible === false) continue;
+      const image = getEditorImage(obj.src);
+      if (!image || !image.complete || !image.naturalWidth) continue;
+
+      const x = ox + (Number(obj.x) || 0) * scale;
+      const y = oy + (Number(obj.y) || 0) * scale;
+      const width = Math.max(1, Number(obj.width) || image.naturalWidth) * scale;
+      const height = Math.max(1, Number(obj.height) || image.naturalHeight) * scale;
+
+      targetCtx.save();
+      targetCtx.globalAlpha = Number.isFinite(Number(obj.opacity)) ? Number(obj.opacity) : 1;
+      targetCtx.drawImage(image, x, y, width, height);
+      targetCtx.restore();
+      drewEditorMap = true;
     }
 
-    miniCtx.fillStyle = '#d34b3c';
+    // Запасной фон для обычного процедурного мира, если редакторская карта не загружена.
+    if (!drewEditorMap) {
+      targetCtx.fillStyle = '#668d4e';
+      targetCtx.fillRect(ox, oy, WORLD_W * scale, WORLD_H * scale);
 
-    for (const mob of mobs) {
-      if (mob.alive) {
-        miniCtx.fillRect(
-          mob.x - 22,
-          mob.y - 22,
-          44,
-          44
+      targetCtx.fillStyle = '#477e9a';
+      for (const lake of lakes) {
+        targetCtx.beginPath();
+        targetCtx.ellipse(
+          ox + lake.x * scale,
+          oy + lake.y * scale,
+          lake.rx * scale,
+          lake.ry * scale,
+          -0.12,
+          0,
+          Math.PI * 2
+        );
+        targetCtx.fill();
+      }
+
+      targetCtx.strokeStyle = '#b9a06b';
+      targetCtx.lineWidth = Math.max(1, scale * 62);
+      targetCtx.lineCap = 'round';
+      targetCtx.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        const x = ox + WORLD_W * (0.12 + 0.76 * t) * scale;
+        const y = oy + WORLD_H * (
+          0.56 + Math.sin(t * Math.PI * 2.15) * 0.19 + Math.sin(t * 9) * 0.035
+        ) * scale;
+        if (i === 0) targetCtx.moveTo(x, y);
+        else targetCtx.lineTo(x, y);
+      }
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = '#294f2b';
+      for (const tree of trees) {
+        targetCtx.fillRect(
+          ox + (tree.x - 12) * scale,
+          oy + (tree.y - 12) * scale,
+          Math.max(1, 24 * scale),
+          Math.max(1, 24 * scale)
         );
       }
     }
 
-    miniCtx.fillStyle = '#75d9ff';
+    // Мобы и другие игроки — маркеры фиксированного размера, чтобы их было видно.
+    for (const mob of mobs) {
+      if (!mob.alive) continue;
+      targetCtx.fillStyle = '#e85c4c';
+      targetCtx.beginPath();
+      targetCtx.arc(ox + mob.x * scale, oy + mob.y * scale, Math.max(1.8, Math.min(3.2, 2.3 * zoom)), 0, Math.PI * 2);
+      targetCtx.fill();
+    }
 
     for (const remote of otherPlayers.values()) {
-      miniCtx.fillRect(
-        remote.x - 22,
-        remote.y - 22,
-        44,
-        44
-      );
+      targetCtx.fillStyle = '#75d9ff';
+      targetCtx.beginPath();
+      targetCtx.arc(ox + remote.x * scale, oy + remote.y * scale, Math.max(1.8, Math.min(3.2, 2.3 * zoom)), 0, Math.PI * 2);
+      targetCtx.fill();
     }
 
-    miniCtx.fillStyle = '#ffe27b';
-    miniCtx.beginPath();
-
-    miniCtx.arc(
-      player.x,
-      player.y,
-      45,
-      0,
-      Math.PI * 2
+    // Прямоугольник показывает область, видимую на основном игровом экране.
+    targetCtx.strokeStyle = '#fff4bd';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.strokeRect(
+      ox + camera.x * scale,
+      oy + camera.y * scale,
+      Math.max(2, viewW * scale),
+      Math.max(2, viewH * scale)
     );
 
-    miniCtx.fill();
+    // Игрок — золотая точка.
+    targetCtx.fillStyle = '#ffe27b';
+    targetCtx.strokeStyle = '#3a2a16';
+    targetCtx.lineWidth = 1;
+    targetCtx.beginPath();
+    targetCtx.arc(ox + player.x * scale, oy + player.y * scale, Math.max(3, Math.min(5, 3.5 * zoom)), 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.stroke();
 
-    miniCtx.strokeStyle = '#fff4bd';
-    miniCtx.lineWidth = 8;
+    // Контур всего мира.
+    targetCtx.strokeStyle = '#e2d2a0';
+    targetCtx.lineWidth = 1;
+    targetCtx.strokeRect(ox, oy, WORLD_W * scale, WORLD_H * scale);
+    targetCtx.restore();
+  }
 
-    miniCtx.strokeRect(
-      camera.x,
-      camera.y,
-      viewW,
-      viewH
-    );
-
-    miniCtx.restore();
-
-    if (miniZoomLabel) {
-      miniZoomLabel.textContent =
-        `×${miniZoom.toFixed(1)}`;
-    }
+  function drawMiniMap() {
+    if (!miniCtx || !miniCanvas) return;
+    renderWorldMap(miniCtx, miniCanvas, miniZoom);
+    if (miniZoomLabel) miniZoomLabel.textContent = `×${miniZoom.toFixed(1)}`;
   }
 
   document.querySelectorAll('[data-mini-zoom]').forEach(button => {
@@ -3170,20 +3208,70 @@
       miniZoom = button.dataset.miniZoom === 'in'
         ? Math.min(4, miniZoom + 0.25)
         : Math.max(0.5, miniZoom - 0.25);
-
       drawMiniMap();
     });
   });
-
 
   // =========================================================
   // ПАНЕЛИ ИНВЕНТАРЯ И КАРТЫ
   // =========================================================
   const worldPanelOverlay = document.getElementById('worldPanelOverlay');
+  const worldPanelElement = worldPanelOverlay?.querySelector('.world-panel');
   const worldPanelTitle = document.getElementById('worldPanelTitle');
   const inventoryPanelContent = document.getElementById('inventoryPanelContent');
+  const inventoryAvatar = document.getElementById('inventoryAvatar');
+  const inventoryPlayerName = document.getElementById('inventoryPlayerName');
+  const inventoryPlayerRaceClass = document.getElementById('inventoryPlayerRaceClass');
+  const inventoryPlayerHp = document.getElementById('inventoryPlayerHp');
+  const inventoryPlayerHpText = document.getElementById('inventoryPlayerHpText');
+  const inventoryPlayerCoins = document.getElementById('inventoryPlayerCoins');
+  const inventoryGrid = document.getElementById('inventoryGrid');
   const mapPanelContent = document.getElementById('mapPanelContent');
   const largeMapCanvas = document.getElementById('largeMapCanvas');
+
+  function renderInventory() {
+    if (inventoryAvatar) inventoryAvatar.textContent = player.emoji || classIcons[playerClass] || '🧙';
+    if (inventoryPlayerName) inventoryPlayerName.textContent = playerNickname || 'Игрок';
+    if (inventoryPlayerRaceClass) {
+      inventoryPlayerRaceClass.textContent = `${raceNames[playerRace] || 'Человек'} · ${classNames[playerClass] || 'Волшебник'}`;
+    }
+    if (inventoryPlayerHp) {
+      const hpPercent = Math.max(0, Math.min(100, Number(playerHp) || 0));
+      inventoryPlayerHp.style.width = `${hpPercent}%`;
+    }
+    if (inventoryPlayerHpText) inventoryPlayerHpText.textContent = `${Math.max(0, Number(playerHp) || 0)} / ${PLAYER_MAX_HP}`;
+    if (inventoryPlayerCoins) inventoryPlayerCoins.textContent = String(Math.max(0, Number(coins) || 0));
+
+    if (!inventoryGrid) return;
+    inventoryGrid.replaceChildren();
+    const items = Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [];
+
+    // Ровно 8 столбцов × 10 строк = 80 ячеек.
+    for (let index = 0; index < 80; index++) {
+      const slot = document.createElement('div');
+      slot.className = 'inventory-slot';
+      slot.setAttribute('role', 'gridcell');
+      slot.setAttribute('aria-label', `Ячейка ${index + 1}`);
+
+      const item = items[index];
+      if (item != null) {
+        const icon = typeof item === 'string'
+          ? item
+          : String(item.icon || item.emoji || item.symbol || '📦');
+        const itemName = typeof item === 'string'
+          ? item
+          : String(item.name || item.title || 'Предмет');
+        slot.classList.add('has-item');
+        slot.textContent = icon;
+        slot.title = itemName;
+        slot.setAttribute('aria-label', `Ячейка ${index + 1}: ${itemName}`);
+      } else {
+        slot.textContent = '';
+      }
+
+      inventoryGrid.appendChild(slot);
+    }
+  }
 
   function openWorldPanel(type) {
     if (!worldPanelOverlay) return;
@@ -3191,12 +3279,13 @@
     worldPanelTitle.textContent = isMap ? 'Карта мира' : 'Инвентарь';
     inventoryPanelContent.hidden = isMap;
     mapPanelContent.hidden = !isMap;
+    worldPanelElement?.classList.toggle('inventory-mode', !isMap);
     worldPanelOverlay.classList.add('open');
-    if (isMap && largeMapCanvas && miniCanvas) {
-      const mapCtx = largeMapCanvas.getContext('2d');
-      mapCtx.clearRect(0, 0, largeMapCanvas.width, largeMapCanvas.height);
-      mapCtx.imageSmoothingEnabled = false;
-      mapCtx.drawImage(miniCanvas, 0, 0, largeMapCanvas.width, largeMapCanvas.height);
+
+    if (isMap && largeMapCanvas) {
+      renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1);
+    } else if (!isMap) {
+      renderInventory();
     }
   }
 
