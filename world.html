@@ -27,14 +27,10 @@
 
         <div class="hud-pill hud-right-stack">
           <div id="coords">X: 0 · Y: 0</div>
-
-          <div class="oge-currency">
-            🪙 ОГЭшки: <b id="ogeCoins">0</b>
-          </div>
+          <div class="oge-currency">🪙 ОГЭшки: <b id="ogeCoins">0</b></div>
 
           <div class="minimap-wrap">
             <canvas id="miniMapCanvas" width="260" height="100"></canvas>
-
             <div class="minimap-controls">
               <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
               <span id="miniZoomLabel">×1.0</span>
@@ -74,28 +70,37 @@
             <path d="M9 3v15m6-12v15"/>
           </svg>
         </button>
+
+        <button
+          class="world-action-button"
+          type="button"
+          id="questJournalButton"
+          aria-label="Журнал заданий"
+          title="Журнал заданий"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3.5h12a2 2 0 0 1 2 2v15H6a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3Z"/>
+            <path d="M6 3.5v17M9 8h7M9 12h7M9 16h5"/>
+          </svg>
+        </button>
       </div>
     </section>
 
     <!-- ОКНО БОЯ -->
     <section class="battle-overlay" id="battleOverlay" aria-modal="true" role="dialog">
       <div class="battle-window">
-
         <div class="battle-topline">
           <h2>Схватка!</h2>
           <button id="battleClose" class="battle-close" aria-label="Закрыть">×</button>
         </div>
 
         <div class="battle-scene">
-
           <div class="battle-side battle-hero">
             <div class="battle-unit">🧙</div>
             <strong id="battleHeroName">Игрок</strong>
-
             <div class="hp-track">
               <div id="battlePlayerHp" class="hp-fill player-hp"></div>
             </div>
-
             <small id="battlePlayerHpText">100/100</small>
           </div>
 
@@ -104,21 +109,16 @@
           <div class="battle-side battle-enemy">
             <div class="battle-unit" id="battleEnemyEmoji">🐺</div>
             <strong id="battleEnemyName">Противник</strong>
-
             <div class="hp-track">
               <div id="battleEnemyHp" class="hp-fill enemy-hp"></div>
             </div>
-
             <small id="battleEnemyHpText">0/0</small>
           </div>
-
         </div>
 
         <div class="battle-task">
           <h3>Задание ОГЭ</h3>
-
           <img id="battleTaskImage" alt="Случайное задание ОГЭ">
-
           <div id="battleTaskImageFallback"></div>
 
           <p class="battle-instruction">
@@ -135,16 +135,13 @@
             Реши задание и введи ответ.
           </div>
         </div>
-
       </div>
     </section>
 
-    <!-- НИЖНЯЯ ЧАСТЬ ИГРОВОЙ СТРАНИЦЫ -->
     <footer class="world-footer">
       <span>Движение: мышь · Персонаж пока временный символ 🧙</span>
       <span>Прототип карты — территория будет расширяться</span>
     </footer>
-
   </main>
 
   <!-- ОКНО АВТОРИЗАЦИИ -->
@@ -156,7 +153,6 @@
     aria-labelledby="nicknameTitle"
   >
     <div class="nickname-card">
-
       <h2 id="nicknameTitle">Вход в Ballomania</h2>
 
       <p>
@@ -167,7 +163,6 @@
       <label class="character-choice-label" for="accountEmail">
         Электронная почта
       </label>
-
       <input
         id="accountEmail"
         type="email"
@@ -178,7 +173,6 @@
       <label class="character-choice-label" for="accountPassword">
         Пароль
       </label>
-
       <input
         id="accountPassword"
         type="password"
@@ -187,11 +181,9 @@
       >
 
       <div class="account-character-fields">
-
         <label class="character-choice-label" for="characterNickname">
           Игровой никнейм (при регистрации)
         </label>
-
         <input
           id="characterNickname"
           maxlength="30"
@@ -202,7 +194,6 @@
         <label class="character-choice-label" for="characterRace">
           Раса
         </label>
-
         <select id="characterRace">
           <option value="human">🧑 Человек</option>
           <option value="elf">🧝 Эльф</option>
@@ -214,7 +205,6 @@
         <label class="character-choice-label" for="characterClass">
           Класс
         </label>
-
         <select id="characterClass">
           <option value="warrior">🛡️ Воин</option>
           <option value="mage" selected>🧙 Волшебник</option>
@@ -222,19 +212,14 @@
           <option value="cleric">✨ Жрец</option>
           <option value="rogue">🗡️ Разбойник</option>
         </select>
-
       </div>
 
-      <button id="accountSignIn" type="button">
-        Войти в аккаунт
-      </button>
-
+      <button id="accountSignIn" type="button">Войти в аккаунт</button>
       <button id="accountSignUp" class="account-secondary" type="button">
         Создать аккаунт и персонажа
       </button>
 
       <p id="nicknameError" class="nickname-error" aria-live="polite"></p>
-
     </div>
   </section>
 
@@ -246,24 +231,18 @@
     role="dialog"
   >
     <div class="world-panel">
-
       <div class="world-panel-header">
         <h2 id="worldPanelTitle">Инвентарь</h2>
         <button type="button" id="worldPanelClose" aria-label="Закрыть">×</button>
       </div>
 
-      <!-- ИНВЕНТАРЬ -->
       <div id="inventoryPanelContent" class="inventory-layout">
-
-        <!-- ЛЕВАЯ СТОРОНА: АВАТАР -->
         <aside class="inventory-avatar-panel" aria-label="Персонаж игрока">
-
           <div class="inventory-avatar-frame">
             <div id="inventoryAvatar" class="inventory-avatar">🧙</div>
           </div>
 
           <h3 id="inventoryPlayerName">Игрок</h3>
-
           <p id="inventoryPlayerRaceClass" class="inventory-player-class">
             Человек · Волшебник
           </p>
@@ -281,12 +260,9 @@
             <span>🪙 ОГЭшки</span>
             <b id="inventoryPlayerCoins">0</b>
           </div>
-
         </aside>
 
-        <!-- ПРАВАЯ СТОРОНА: 80 ЯЧЕЕК -->
         <section class="inventory-storage" aria-label="Ячейки инвентаря">
-
           <div class="inventory-storage-heading">
             <strong>Рюкзак</strong>
             <span>80 ячеек · 8 × 10</span>
@@ -298,22 +274,15 @@
             role="grid"
             aria-label="Инвентарь: 8 столбцов и 10 строк"
           ></div>
-
         </section>
-
       </div>
 
-      <!-- БОЛЬШАЯ КАРТА -->
       <div id="mapPanelContent" class="map-panel-content" hidden>
-
         <canvas id="largeMapCanvas" width="1200" height="400"></canvas>
-
         <p>
           Карта игрового мира · положение персонажа отмечено золотым маркером
         </p>
-
       </div>
-
     </div>
   </section>
 
@@ -321,7 +290,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=24"></script>
-
+  <script src="world.js?v=26"></script>
 </body>
 </html>
