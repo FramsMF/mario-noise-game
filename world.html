@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=5">
+  <link rel="stylesheet" href="world.css?v=6">
 </head>
 <body>
   <main class="world-shell">
@@ -19,13 +19,22 @@
 
     <section class="world-frame" aria-label="Игровое поле">
       <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
+
       <div class="world-hud">
-        <div class="hud-pill"><span class="status-dot"></span> Мир открыт</div>
+        <div class="hud-pill">
+          <span class="status-dot"></span> Мир открыт
+        </div>
+
         <div class="hud-pill hud-right-stack">
           <div id="coords">X: 0 · Y: 0</div>
-          <div class="oge-currency">🪙 ОГЭшки: <b id="ogeCoins">0</b></div>
+
+          <div class="oge-currency">
+            🪙 ОГЭшки: <b id="ogeCoins">0</b>
+          </div>
+
           <div class="minimap-wrap">
-            <canvas id="miniMapCanvas" width="220" height="160"></canvas>
+            <canvas id="miniMapCanvas" width="260" height="100"></canvas>
+
             <div class="minimap-controls">
               <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
               <span id="miniZoomLabel">×1.0</span>
@@ -34,44 +43,166 @@
           </div>
         </div>
       </div>
-      <div class="world-message" id="worldMessage">Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.</div>
-  <div class="world-action-buttons" aria-label="Игровое меню">
-    <button class="world-action-button" type="button" data-world-panel="inventory" aria-label="Инвентарь" title="Инвентарь">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16l1 13H3l1-13Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2M9 12v1m6-1v1"/></svg>
-    </button>
-    <button class="world-action-button" type="button" data-world-panel="map" aria-label="Карта" title="Карта">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg>
-    </button>
-  </div>
-    </section>
-    <section class="battle-overlay" id="battleOverlay" aria-modal="true" role="dialog">
-      <div class="battle-window">
-        <div class="battle-topline"><h2>Схватка!</h2><button id="battleClose" class="battle-close" aria-label="Закрыть">×</button></div>
-        <div class="battle-scene">
-          <div class="battle-side battle-hero"><div class="battle-unit">🧙</div><strong id="battleHeroName">Игрок</strong><div class="hp-track"><div id="battlePlayerHp" class="hp-fill player-hp"></div></div><small id="battlePlayerHpText">100/100</small></div>
-          <div class="battle-vs">VS</div>
-          <div class="battle-side battle-enemy"><div class="battle-unit" id="battleEnemyEmoji">🐺</div><strong id="battleEnemyName">Противник</strong><div class="hp-track"><div id="battleEnemyHp" class="hp-fill enemy-hp"></div></div><small id="battleEnemyHpText">0/0</small></div>
-        </div>
-        <div class="battle-task"><h3>Задание ОГЭ</h3><img id="battleTaskImage" alt="Случайное задание ОГЭ" /><div id="battleTaskImageFallback"></div><p class="battle-instruction">Введи ответ, чтобы атаковать противника. За правильный ответ снимается 30 HP.</p><div class="battle-answer-row"><input id="battleAnswer" autocomplete="off" placeholder="Твой ответ"><button id="battleSubmit">Ответить</button></div><div id="battleFeedback" class="battle-feedback" aria-live="polite">Реши задание и введи ответ.</div></div>
+
+      <div class="world-message" id="worldMessage">
+        Нажми левой кнопкой мыши на поле, чтобы персонаж пошёл туда.
+      </div>
+
+      <div class="world-action-buttons" aria-label="Игровое меню">
+        <button
+          class="world-action-button"
+          type="button"
+          data-world-panel="inventory"
+          aria-label="Инвентарь"
+          title="Инвентарь"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7.5h16l1 13H3l1-13Z"/>
+            <path d="M8 8V6a4 4 0 0 1 8 0v2M9 12v1m6-1v1"/>
+          </svg>
+        </button>
+
+        <button
+          class="world-action-button"
+          type="button"
+          data-world-panel="map"
+          aria-label="Карта"
+          title="Карта"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/>
+            <path d="M9 3v15m6-12v15"/>
+          </svg>
+        </button>
       </div>
     </section>
+
+    <!-- ОКНО БОЯ -->
+    <section class="battle-overlay" id="battleOverlay" aria-modal="true" role="dialog">
+      <div class="battle-window">
+
+        <div class="battle-topline">
+          <h2>Схватка!</h2>
+          <button id="battleClose" class="battle-close" aria-label="Закрыть">×</button>
+        </div>
+
+        <div class="battle-scene">
+
+          <div class="battle-side battle-hero">
+            <div class="battle-unit">🧙</div>
+            <strong id="battleHeroName">Игрок</strong>
+
+            <div class="hp-track">
+              <div id="battlePlayerHp" class="hp-fill player-hp"></div>
+            </div>
+
+            <small id="battlePlayerHpText">100/100</small>
+          </div>
+
+          <div class="battle-vs">VS</div>
+
+          <div class="battle-side battle-enemy">
+            <div class="battle-unit" id="battleEnemyEmoji">🐺</div>
+            <strong id="battleEnemyName">Противник</strong>
+
+            <div class="hp-track">
+              <div id="battleEnemyHp" class="hp-fill enemy-hp"></div>
+            </div>
+
+            <small id="battleEnemyHpText">0/0</small>
+          </div>
+
+        </div>
+
+        <div class="battle-task">
+          <h3>Задание ОГЭ</h3>
+
+          <img id="battleTaskImage" alt="Случайное задание ОГЭ">
+
+          <div id="battleTaskImageFallback"></div>
+
+          <p class="battle-instruction">
+            Введи ответ, чтобы атаковать противника.
+            За правильный ответ снимается 30 HP.
+          </p>
+
+          <div class="battle-answer-row">
+            <input id="battleAnswer" autocomplete="off" placeholder="Твой ответ">
+            <button id="battleSubmit">Ответить</button>
+          </div>
+
+          <div id="battleFeedback" class="battle-feedback" aria-live="polite">
+            Реши задание и введи ответ.
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- НИЖНЯЯ ЧАСТЬ ИГРОВОЙ СТРАНИЦЫ -->
     <footer class="world-footer">
       <span>Движение: мышь · Персонаж пока временный символ 🧙</span>
       <span>Прототип карты — территория будет расширяться</span>
     </footer>
+
   </main>
-  <section class="nickname-overlay open" id="nicknameOverlay" aria-modal="true" role="dialog" aria-labelledby="nicknameTitle">
+
+  <!-- ОКНО АВТОРИЗАЦИИ -->
+  <section
+    class="nickname-overlay open"
+    id="nicknameOverlay"
+    aria-modal="true"
+    role="dialog"
+    aria-labelledby="nicknameTitle"
+  >
     <div class="nickname-card">
+
       <h2 id="nicknameTitle">Вход в Ballomania</h2>
-      <p>Войди в аккаунт, чтобы продолжить игру с любого браузера. Если аккаунта ещё нет, создай его.</p>
-      <label class="character-choice-label" for="accountEmail">Электронная почта</label>
-      <input id="accountEmail" type="email" autocomplete="email" placeholder="name@example.com">
-      <label class="character-choice-label" for="accountPassword">Пароль</label>
-      <input id="accountPassword" type="password" autocomplete="current-password" placeholder="Не менее 6 символов">
+
+      <p>
+        Войди в аккаунт, чтобы продолжить игру с любого браузера.
+        Если аккаунта ещё нет, создай его.
+      </p>
+
+      <label class="character-choice-label" for="accountEmail">
+        Электронная почта
+      </label>
+
+      <input
+        id="accountEmail"
+        type="email"
+        autocomplete="email"
+        placeholder="name@example.com"
+      >
+
+      <label class="character-choice-label" for="accountPassword">
+        Пароль
+      </label>
+
+      <input
+        id="accountPassword"
+        type="password"
+        autocomplete="current-password"
+        placeholder="Не менее 6 символов"
+      >
+
       <div class="account-character-fields">
-        <label class="character-choice-label" for="characterNickname">Игровой никнейм (при регистрации)</label>
-        <input id="characterNickname" maxlength="30" autocomplete="off" placeholder="Игровой никнейм">
-        <label class="character-choice-label" for="characterRace">Раса</label>
+
+        <label class="character-choice-label" for="characterNickname">
+          Игровой никнейм (при регистрации)
+        </label>
+
+        <input
+          id="characterNickname"
+          maxlength="30"
+          autocomplete="off"
+          placeholder="Игровой никнейм"
+        >
+
+        <label class="character-choice-label" for="characterRace">
+          Раса
+        </label>
+
         <select id="characterRace">
           <option value="human">🧑 Человек</option>
           <option value="elf">🧝 Эльф</option>
@@ -79,7 +210,11 @@
           <option value="orc">👹 Орк</option>
           <option value="halfling">🧒 Полурослик</option>
         </select>
-        <label class="character-choice-label" for="characterClass">Класс</label>
+
+        <label class="character-choice-label" for="characterClass">
+          Класс
+        </label>
+
         <select id="characterClass">
           <option value="warrior">🛡️ Воин</option>
           <option value="mage" selected>🧙 Волшебник</option>
@@ -87,30 +222,106 @@
           <option value="cleric">✨ Жрец</option>
           <option value="rogue">🗡️ Разбойник</option>
         </select>
+
       </div>
-      <button id="accountSignIn" type="button">Войти в аккаунт</button>
-      <button id="accountSignUp" class="account-secondary" type="button">Создать аккаунт и персонажа</button>
+
+      <button id="accountSignIn" type="button">
+        Войти в аккаунт
+      </button>
+
+      <button id="accountSignUp" class="account-secondary" type="button">
+        Создать аккаунт и персонажа
+      </button>
+
       <p id="nicknameError" class="nickname-error" aria-live="polite"></p>
+
     </div>
   </section>
-  <section class="world-panel-overlay" id="worldPanelOverlay" aria-modal="true" role="dialog">
+
+  <!-- ИНВЕНТАРЬ И БОЛЬШАЯ КАРТА -->
+  <section
+    class="world-panel-overlay"
+    id="worldPanelOverlay"
+    aria-modal="true"
+    role="dialog"
+  >
     <div class="world-panel">
+
       <div class="world-panel-header">
         <h2 id="worldPanelTitle">Инвентарь</h2>
         <button type="button" id="worldPanelClose" aria-label="Закрыть">×</button>
       </div>
-      <div id="inventoryPanelContent" class="inventory-empty">
-        <div class="inventory-empty-icon">🎒</div>
-        <strong>Инвентарь пока пуст</strong>
-        <p>Предметы, которые персонаж будет получать в игре, появятся здесь.</p>
+
+      <!-- ИНВЕНТАРЬ -->
+      <div id="inventoryPanelContent" class="inventory-layout">
+
+        <!-- ЛЕВАЯ СТОРОНА: АВАТАР -->
+        <aside class="inventory-avatar-panel" aria-label="Персонаж игрока">
+
+          <div class="inventory-avatar-frame">
+            <div id="inventoryAvatar" class="inventory-avatar">🧙</div>
+          </div>
+
+          <h3 id="inventoryPlayerName">Игрок</h3>
+
+          <p id="inventoryPlayerRaceClass" class="inventory-player-class">
+            Человек · Волшебник
+          </p>
+
+          <div class="inventory-stat-row">
+            <span>Здоровье</span>
+            <b id="inventoryPlayerHpText">100 / 100</b>
+          </div>
+
+          <div class="inventory-hp-track">
+            <div id="inventoryPlayerHp" class="inventory-hp-fill"></div>
+          </div>
+
+          <div class="inventory-coins-row">
+            <span>🪙 ОГЭшки</span>
+            <b id="inventoryPlayerCoins">0</b>
+          </div>
+
+        </aside>
+
+        <!-- ПРАВАЯ СТОРОНА: 80 ЯЧЕЕК -->
+        <section class="inventory-storage" aria-label="Ячейки инвентаря">
+
+          <div class="inventory-storage-heading">
+            <strong>Рюкзак</strong>
+            <span>80 ячеек · 8 × 10</span>
+          </div>
+
+          <div
+            id="inventoryGrid"
+            class="inventory-grid"
+            role="grid"
+            aria-label="Инвентарь: 8 столбцов и 10 строк"
+          ></div>
+
+        </section>
+
       </div>
+
+      <!-- БОЛЬШАЯ КАРТА -->
       <div id="mapPanelContent" class="map-panel-content" hidden>
-        <canvas id="largeMapCanvas" width="880" height="620"></canvas>
-        <p>Карта игрового мира · положение персонажа отмечено золотым маркером</p>
+
+        <canvas id="largeMapCanvas" width="1200" height="400"></canvas>
+
+        <p>
+          Карта игрового мира · положение персонажа отмечено золотым маркером
+        </p>
+
       </div>
+
     </div>
   </section>
+
+  <!-- БИБЛИОТЕКА SUPABASE -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="world.js?v=19"></script>
+
+  <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
+  <script src="world.js?v=20"></script>
+
 </body>
 </html>
