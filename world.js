@@ -1720,7 +1720,7 @@
       ctx.save();
       ctx.globalAlpha = 1;
 
-      ctx.fillStyle = 'rgba(25,35,20,.30)';
+      ctx.fillStyle = 'rgba(25,35,20,1)';
       ctx.beginPath();
       ctx.ellipse(
         x,
