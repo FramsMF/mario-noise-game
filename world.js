@@ -2446,7 +2446,7 @@
 
     ctx.save();
 
-    ctx.fillStyle = 'rgba(35,50,30,.30)';
+    ctx.fillStyle = 'rgba(35,50,30,1)';
     ctx.beginPath();
 
     ctx.ellipse(
@@ -2541,7 +2541,7 @@
       ctx.measureText(name).width + 18
     );
 
-    ctx.fillStyle = 'rgba(24,39,28,.82)';
+    ctx.fillStyle = 'rgba(24,39,28,1)';
     ctx.strokeStyle = 'rgba(235,218,160,.9)';
     ctx.lineWidth = 1;
 
