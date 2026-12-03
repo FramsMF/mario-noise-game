@@ -521,9 +521,6 @@
     }
   }
 
-    }
-  }
-
   function makeWorld() {
     lakes = editorMapObjects.length
       ? []
