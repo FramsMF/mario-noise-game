@@ -114,7 +114,6 @@
   if (!playerNickname && nicknameOverlay) nicknameOverlay.classList.add('open');
 
   const TILE = 48;
-  // Размеры мира можно задать через редактор уровней.
   let WORLD_COLS = 100;
   let WORLD_ROWS = 80;
   let WORLD_W = WORLD_COLS * TILE;
@@ -301,9 +300,6 @@
           remote.race = payload.race || remote.race || 'human';
           remote.class = payload.class || remote.class || 'mage';
           remote.emoji = payload.emoji || remote.emoji || '🧙';
-
-          remote.class = payload.class || remote.class || 'mage';
-          remote.emoji = payload.emoji || remote.emoji || '🧙';
           remote.targetX = px;
           remote.targetY = py;
           remote.lastUpdate = Date.now();
@@ -372,39 +368,24 @@
   async function loadEditorLevel() {
     let level = null;
 
-    // ВАЖНО: сначала читаем сохранение редактора в этом браузере.
-    // Иначе старый level.json может перекрывать свежедобавленный портал.
+    // Сначала пробуем опубликованный level.json, затем локальное сохранение редактора.
     try {
-      const saved = localStorage.getItem('ballomania-world-editor');
-      if (saved) {
-        const localLevel = JSON.parse(saved);
-        if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world) {
-          level = localLevel;
-          console.info('[World] Загружен локальный уровень редактора.');
-        }
-      }
-    } catch (err) {
-      console.warn('[World] Не удалось прочитать локальное сохранение:', err);
+      const response = await fetch(`level.json?v=${Date.now()}`, { cache: 'no-store' });
+      if (response.ok) level = await response.json();
+    } catch (_) {
+      // Например, при запуске страницы без веб-сервера.
     }
 
-    // Если локального сохранения нет, загружаем опубликованный level.json.
-    if (!level) {
+    if (!level || level.format !== 'BallomaniaWorldLevel') {
       try {
-        const response = await fetch(`level.json?v=${Date.now()}`, { cache: 'no-store' });
-        if (response.ok) {
-          const fileLevel = await response.json();
-          if (fileLevel?.format === 'BallomaniaWorldLevel' && fileLevel.world) {
-            level = fileLevel;
-            console.info('[World] Загружен level.json.');
-          }
-        }
+        const saved = localStorage.getItem('ballomania-world-editor');
+        if (saved) level = JSON.parse(saved);
       } catch (err) {
-        console.warn('[World] Не удалось загрузить level.json:', err);
+        console.warn('Не удалось прочитать сохранение редактора:', err);
       }
     }
 
     if (!level || level.format !== 'BallomaniaWorldLevel' || !level.world) {
-      console.warn('[World] Уровень редактора не найден. Запущена обычная карта.');
       return false;
     }
 
@@ -418,18 +399,7 @@
       ? level.objects.filter(obj => obj && obj.visible !== false)
       : [];
     editorMapObjects = editorObjects.filter(obj => obj.type === 'map');
-    editorColliders = Array.isArray(level.colliders)
-      ? level.colliders.map(collider => ({
-          ...collider,
-          type: collider?.type === 'portal' || collider?.kind === 'portal' || collider?.action === 'teleport'
-            ? 'portal'
-            : (collider?.type || 'solid')
-        }))
-      : [];
-
-    const portalSpriteCount = editorObjects.filter(obj => obj.type === 'portal').length;
-    const portalColliderCount = editorColliders.filter(collider => collider.type === 'portal').length;
-    console.info(`[World] Порталов: ${portalSpriteCount}; портальных коллайдеров: ${portalColliderCount}.`);
+    editorColliders = Array.isArray(level.colliders) ? level.colliders : [];
 
     // Природная зона начинается с первого блока карты world_*.
     const firstNatureTile = editorMapObjects
@@ -551,6 +521,9 @@
     }
   }
 
+    }
+  }
+
   function makeWorld() {
     lakes = editorMapObjects.length
       ? []
@@ -560,8 +533,6 @@
     flowers = [];
     blockedGrid = new Uint8Array(WORLD_COLS * WORLD_ROWS);
 
-    // Если карта собрана в редакторе, её декорации уже нарисованы в PNG.
-    // Не добавляем поверх них случайные деревья и камни.
     if (editorMapObjects.length) {
       applyEditorSolidCollisions();
       const start = nearestWalkableCell(Math.floor(player.x / TILE), Math.floor(player.y / TILE));
@@ -572,7 +543,6 @@
       return;
     }
 
-    // Озеро блокирует клетки, в которые нельзя заходить.
     for (let r = 0; r < WORLD_ROWS; r++) {
       for (let c = 0; c < WORLD_COLS; c++) {
         const cx = (c + 0.5) * TILE;
@@ -603,14 +573,11 @@
       const x = rand() * WORLD_W;
       const y = rand() * WORLD_H;
       if (inLake(x, y)) continue;
-
-      if (inLake(x, y)) continue;
       flowers.push({ x, y, color: ['#e9d46c', '#e7b5d4', '#d8e7a4', '#f4e6cf'][Math.floor(rand() * 4)] });
     }
 
     applyEditorSolidCollisions();
 
-    // Персонаж гарантированно появляется на свободной клетке.
     const start = nearestWalkableCell(Math.floor(player.x / TILE), Math.floor(player.y / TILE));
     if (start) {
       player.x = (start.c + 0.5) * TILE;
@@ -745,29 +712,40 @@
   function drawMobs() {
     for (const mob of mobs) {
       if (!mob.alive || !visible(mob.x, mob.y, 55)) continue;
+
       const x = mob.x - camera.x;
       const y = mob.y - camera.y;
+
       ctx.save();
+      ctx.globalAlpha = 1;
+
       ctx.fillStyle = 'rgba(25,35,20,.30)';
       ctx.beginPath();
       ctx.ellipse(x, y + 13, 18, 7, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.globalAlpha = 1;
       ctx.font = '34px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(mob.emoji, x, y);
+
+      ctx.globalAlpha = 1;
       ctx.font = 'bold 11px Arial';
       ctx.fillStyle = '#fff5d5';
       ctx.strokeStyle = '#25351f';
       ctx.lineWidth = 3;
       ctx.strokeText(mob.name, x, y - 28);
       ctx.fillText(mob.name, x, y - 28);
+
       if (mob.hp < mob.maxHp) {
+        ctx.globalAlpha = 1;
         ctx.fillStyle = '#2c2925';
         ctx.fillRect(x - 18, y + 22, 36, 5);
         ctx.fillStyle = '#d34a3b';
         ctx.fillRect(x - 18, y + 22, 36 * Math.max(0, mob.hp / mob.maxHp), 5);
       }
+
       ctx.restore();
     }
   }
@@ -824,7 +802,6 @@
         if (battleTaskImageFallback) battleTaskImageFallback.style.display = 'none';
       };
       battleTaskImage.onerror = () => {
-
         battleTaskImage.style.display = 'none';
         if (battleTaskImageFallback) {
           battleTaskImageFallback.style.display = 'block';
@@ -895,7 +872,6 @@
     if (message) message.textContent = `Победа над противником! +10 ОГЭшек.`;
     window.setTimeout(() => {
       if (battleOverlay?.classList.contains('open') && currentBattleMob === defeatedMob) closeBattle();
-      // На месте побеждённого моба появляется новый противник.
       mobs.push(createMob());
     }, 1400);
   }
@@ -1045,7 +1021,6 @@
       ctx.stroke();
       ctx.beginPath();
       ctx.ellipse(x, y, lake.rx * 0.82, lake.ry * 0.78, -0.12, 0, Math.PI * 2);
-
       ctx.strokeStyle = '#7eafc2';
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -1082,6 +1057,7 @@
       ctx.fillStyle = '#53615a';
       ctx.beginPath();
       ctx.ellipse(x, y + 2, rock.size, rock.size * 0.68, 0.1, 0, Math.PI * 2);
+
       ctx.fill();
       ctx.fillStyle = '#8c9890';
       ctx.beginPath();
@@ -1130,6 +1106,7 @@
 
   function drawNameLabel(name, x, y, subline = '') {
     ctx.save();
+    ctx.globalAlpha = 1;
     ctx.font = 'bold 14px Arial';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1156,39 +1133,68 @@
     ctx.restore();
   }
 
+  // Игрок всегда рисуется с полной непрозрачностью.
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+
     ctx.fillStyle = '#1c301e66';
     ctx.beginPath();
     ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.save();
+
+    ctx.globalAlpha = 1;
     ctx.font = '32px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(player.emoji, x, y);
+
     ctx.restore();
+
     const race = raceNames[playerRace] || 'Человек';
     const cls = classNames[playerClass] || 'Волшебник';
-    drawNameLabel(playerNickname || 'Игрок', x, y - 31, `${race} · ${cls}`);
+
+    drawNameLabel(
+      playerNickname || 'Игрок',
+      x,
+      y - 31,
+      `${race} · ${cls}`
+    );
   }
 
+  // Другие игроки также всегда отображаются без прозрачности.
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
       if (!visible(remote.x, remote.y, 55)) continue;
+
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+
       ctx.fillStyle = '#1c301e66';
       ctx.beginPath();
       ctx.ellipse(x, y + 12, 15, 7, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.globalAlpha = 1;
       ctx.font = '32px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(remote.emoji || '🧙', x, y);
-      drawNameLabel(remote.nickname || 'Игрок', x, y - 31,
-        `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`);
+
+      ctx.restore();
+
+      drawNameLabel(
+        remote.nickname || 'Игрок',
+        x,
+        y - 31,
+        `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`
+      );
     }
   }
 
@@ -1266,7 +1272,185 @@
     document.body.appendChild(overlay);
     portalMenuElement = overlay;
     return overlay;
+  }
 
+  function getPortalDestinations(collider) {
+    if (Array.isArray(collider.destinations)) {
+      return collider.destinations
+        .map(item => ({
+          name: String(item?.name || '').trim(),
+          x: Number(item?.x),
+          y: Number(item?.y)
+        }))
+        .filter(item => item.name && Number.isFinite(item.x) && Number.isFinite(item.y));
+    }
+
+    if (typeof collider.destinations === 'string') {
+      return collider.destinations.split(/\r?\n/).map(line => {
+        const [name, x, y] = line.split('|');
+        return { name: String(name || '').trim(), x: Number(x), y: Number(y) };
+      }).filter(item => item.name && Number.isFinite(item.x) && Number.isFinite(item.y));
+    }
+
+    return [];
+  }
+
+  function openPortalMenu(collider) {
+    const overlay = ensurePortalMenu();
+    const title = overlay.querySelector('.portal-menu-title');
+    const subtitle = overlay.querySelector('.portal-menu-subtitle');
+    const list = overlay.querySelector('.portal-menu-list');
+    title.textContent = 'Куда отправиться?';
+    subtitle.textContent = collider.name || 'Выбери место назначения';
+    list.replaceChildren();
+
+    const destinations = getPortalDestinations(collider);
+    if (!destinations.length) {
+      const empty = document.createElement('div');
+      empty.textContent = 'Для этого портала пока не добавлены места назначения. Настрой их в редакторе уровней.';
+      empty.style.cssText = 'padding:14px;border:1px dashed #55758b;border-radius:8px;color:#b3c7d4;text-align:center;font-size:13px;';
+      list.appendChild(empty);
+    } else {
+      for (const destination of destinations) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = destination.name;
+        button.style.cssText = `
+          width:100%;padding:12px 14px;border:1px solid #416d8b;
+          border-radius:8px;background:#1a3852;color:#eefaff;
+          text-align:left;font-size:14px;cursor:pointer;
+        `;
+        button.addEventListener('mouseenter', () => { button.style.background = '#245778'; });
+        button.addEventListener('mouseleave', () => { button.style.background = '#1a3852'; });
+        button.addEventListener('click', () => teleportPlayer(destination));
+        list.appendChild(button);
+      }
+    }
+
+    overlay.style.display = 'flex';
+  }
+
+  function findPortalColliderAt(worldX, worldY) {
+    for (let i = editorColliders.length - 1; i >= 0; i--) {
+      const collider = editorColliders[i];
+      if (!collider || collider.type !== 'portal') continue;
+      const x = Number(collider.x) || 0;
+      const y = Number(collider.y) || 0;
+      const width = Math.max(1, Number(collider.width) || 1);
+      const height = Math.max(1, Number(collider.height) || 1);
+      if (worldX >= x && worldX <= x + width && worldY >= y && worldY <= y + height) {
+        return collider;
+      }
+    }
+    return null;
+  }
+
+  function teleportPlayer(destination) {
+    let x = Number(destination.x);
+    let y = Number(destination.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+    x = Math.max(0, Math.min(WORLD_W - 1, x));
+    y = Math.max(0, Math.min(WORLD_H - 1, y));
+
+    let col = Math.floor(x / TILE);
+    let row = Math.floor(y / TILE);
+    if (!isWalkable(col, row)) {
+      const nearest = nearestWalkableCell(col, row);
+      if (!nearest) {
+        if (message) message.textContent = 'Рядом с этой точкой нет свободного места для появления.';
+        return;
+      }
+      col = nearest.c;
+      row = nearest.r;
+      x = (col + 0.5) * TILE;
+      y = (row + 0.5) * TILE;
+    }
+
+    player.x = x;
+    player.y = y;
+    player.path = [];
+    player.target = null;
+    closePortalMenu();
+    updateCamera();
+    sendPresence(true);
+    sendMovement(true);
+    draw();
+    drawMiniMap();
+    if (message) message.textContent = `Ты переместился: ${destination.name}.`;
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && isPortalMenuOpen()) closePortalMenu();
+  });
+
+  // =========================================================
+  // УПРАВЛЕНИЕ ПЕРСОНАЖЕМ И КЛИК ПО МОБУ
+  // =========================================================
+  function canvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function findClickedMob(screenX, screenY) {
+    let found = null;
+    let bestDistance = 36;
+    for (const mob of mobs) {
+      if (!mob.alive) continue;
+      const mx = mob.x - camera.x;
+      const my = mob.y - camera.y;
+      const distance = Math.hypot(screenX - mx, screenY - my);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        found = mob;
+      }
+    }
+    return found;
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || battleOverlay?.classList.contains('open') || nicknameOverlay?.classList.contains('open') || isPortalMenuOpen()) return;
+    const point = canvasPoint(event);
+    const worldX = point.x + camera.x;
+    const worldY = point.y + camera.y;
+
+    const portalCollider = findPortalColliderAt(worldX, worldY);
+    if (portalCollider) {
+      player.path = [];
+      player.target = null;
+      openPortalMenu(portalCollider);
+      return;
+    }
+
+    const mob = findClickedMob(point.x, point.y);
+    if (mob) {
+      player.path = [];
+      player.target = null;
+      startBattle(mob);
+      return;
+    }
+    const targetX = Math.max(0, Math.min(WORLD_W, worldX));
+    const targetY = Math.max(0, Math.min(WORLD_H, worldY));
+    const path = findPath(player.x, player.y, targetX, targetY);
+    if (path.length) {
+      player.path = path;
+      player.target = path[path.length - 1];
+    }
+  });
+
+  function updatePlayer(dt) {
+    if (battleOverlay?.classList.contains('open') || nicknameOverlay?.classList.contains('open') || isPortalMenuOpen()) return;
+    let remaining = PLAYER_SPEED * dt;
+    while (remaining > 0 && player.path.length) {
+      const next = player.path[0];
+      const dx = next.x - player.x;
+      const dy = next.y - player.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= remaining + 0.5) {
+        player.x = next.x;
+        player.y = next.y;
+        player.path.shift();
+        remaining -= distance;
       } else {
         player.x += dx / distance * remaining;
         player.y += dy / distance * remaining;
