@@ -180,15 +180,16 @@
     const password = String(document.getElementById('accountPassword')?.value || '');
     const value = String(nicknameInput?.value || '').trim().slice(0, 30);
 
-    if (!email || !password) {
+    const reusingSignedInSession = mode === 'signup' && !!currentAccountId;
+    if ((!email || !password) && !reusingSignedInSession) {
       if (nicknameError) nicknameError.textContent = 'Введи электронную почту и пароль.';
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 6 && !reusingSignedInSession) {
       if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 6 символов.';
       return;
     }
-    if (mode === 'signup' && !value) {
+    if (mode === 'signup' && !value && !currentAccountId) {
       if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.';
       nicknameInput?.focus();
       return;
@@ -204,53 +205,61 @@
 
     try {
       let session = null;
+
+      // Если сессия уже существует, но профиль персонажа ещё не создан,
+      // используем текущий аккаунт, не пытаясь регистрировать его повторно.
       if (currentAccountId && mode === 'signup') {
-        const { data: sessionData } = await globalSupabase.auth.getSession();
+        const { data: sessionData, error: sessionError } = await globalSupabase.auth.getSession();
+        if (sessionError) throw sessionError;
         session = sessionData?.session || null;
+      } else if (mode === 'signup') {
+        const result = await globalSupabase.auth.signUp({ email, password });
+        if (result.error) throw result.error;
+        session = result.data?.session || null;
       } else {
-        let result;
-        if (mode === 'signup') {
-          result = await globalSupabase.auth.signUp({ email, password });
-        } else {
-          result = await globalSupabase.auth.signInWithPassword({ email, password });
-        }
+        const result = await globalSupabase.auth.signInWithPassword({ email, password });
         if (result.error) throw result.error;
         session = result.data?.session || null;
       }
-      if (!session) {
+
+      if (!session?.user) {
         if (nicknameError) nicknameError.textContent =
-          'Аккаунт создан. Подтверди электронную почту по письму, затем войди здесь.';
+          'Supabase не вернул активную сессию. Проверь, что Confirm email выключен в настройках Authentication → Providers → Email.';
         return;
       }
 
       currentAccountId = session.user.id;
-      const { data: existing, error: readError } = await globalSupabase
-        .from('bal_rpg_profiles').select('*').eq('user_id', session.user.id).maybeSingle();
-      if (readError) throw readError;
+      currentUserMetadata = { ...(session.user.user_metadata || {}) };
 
-      if (existing) {
-        applySavedProfile(existing);
+      const existingProfile = currentUserMetadata.ballomania_profile;
+      if (existingProfile && typeof existingProfile === 'object') {
+        applySavedProfile(existingProfile);
       } else {
-        if (!value) throw new Error('Для этого аккаунта персонаж ещё не создан. Введи игровой никнейм и нажми «Создать аккаунт и персонажа».');
-        playerNickname = value;
-        playerRace = raceSelect?.value || 'human';
-        playerClass = classSelect?.value || 'mage';
-        player.emoji = classIcons[playerClass] || '🧙';
+        const localCoins = (() => {
+          try { return Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0); }
+          catch (_) { return 0; }
+        })();
         const initialProfile = {
-          user_id: session.user.id,
-          nickname: playerNickname,
-          race: playerRace,
-          class: playerClass,
-          coins: 0,
+          version: 1,
+          nickname: value || String(savedCharacter?.nickname || 'Игрок').trim().slice(0, 30),
+          race: raceSelect?.value || savedCharacter?.race || 'human',
+          class: classSelect?.value || savedCharacter?.class || 'mage',
+          coins: localCoins,
           hp: PLAYER_MAX_HP,
-          x: player.x,
-          y: player.y,
-          inventory: []
+          x: Number(player.x) || WORLD_W / 2,
+          y: Number(player.y) || WORLD_H / 2,
+          inventory: [],
+          updated_at: new Date().toISOString()
         };
-        const { error: insertError } = await globalSupabase.from('bal_rpg_profiles').insert(initialProfile);
-        if (insertError) throw insertError;
-        coins = 0;
-        playerHp = PLAYER_MAX_HP;
+
+        // Игровой профиль хранится в user_metadata аккаунта Supabase Auth.
+        // Пароль в metadata или в localStorage не записывается.
+        const { data: updateData, error: updateError } = await globalSupabase.auth.updateUser({
+          data: { ...currentUserMetadata, ballomania_profile: initialProfile }
+        });
+        if (updateError) throw updateError;
+        currentUserMetadata = { ...(updateData?.user?.user_metadata || currentUserMetadata) };
+        applySavedProfile(initialProfile);
       }
 
       try {
@@ -261,7 +270,7 @@
 
       nicknameOverlay?.classList.remove('open');
       if (nicknameError) nicknameError.textContent = '';
-      lastProfileSave = 0;
+      lastProfileSave = Date.now();
       updateCoins();
       updateBattleBars();
       sendPresence(true);
@@ -281,7 +290,6 @@
   nicknameInput?.addEventListener('keydown', e => {
     if (e.key === 'Enter') acceptCharacterCreation('signup');
   });
-
 
   // =========================================================
   // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
@@ -332,60 +340,92 @@
   let movementLastSent = 0;
 
   let currentAccountId = '';
+  let currentUserMetadata = {};
   let loadedAccountProfile = null;
   let lastProfileSave = 0;
   let profileSaveInFlight = false;
   let profileSaveQueued = false;
+  let profileSaveTimer = null;
+
+  const PROFILE_SAVE_MIN_INTERVAL = 15000;
+  const PROFILE_AUTOSAVE_INTERVAL = 60000;
 
   function applySavedProfile(profile) {
-    if (!profile) return;
-    playerNickname = String(profile.nickname || 'Игрок').slice(0, 30);
+    if (!profile || typeof profile !== 'object') return;
+    playerNickname = String(profile.nickname || 'Игрок').trim().slice(0, 30);
     playerRace = String(profile.race || 'human');
     playerClass = String(profile.class || 'mage');
     player.emoji = classIcons[playerClass] || '🧙';
     coins = Math.max(0, Number(profile.coins) || 0);
-    playerHp = Math.max(0, Math.min(PLAYER_MAX_HP, Number(profile.hp) || PLAYER_MAX_HP));
+    const savedHp = Number(profile.hp);
+    playerHp = Number.isFinite(savedHp)
+      ? Math.max(0, Math.min(PLAYER_MAX_HP, savedHp))
+      : PLAYER_MAX_HP;
     if (Number.isFinite(Number(profile.x))) player.x = Number(profile.x);
     if (Number.isFinite(Number(profile.y))) player.y = Number(profile.y);
-    currentAccountId = profile.user_id || currentAccountId;
-    loadedAccountProfile = profile;
+    loadedAccountProfile = { ...profile };
     if (nicknameInput) nicknameInput.value = playerNickname;
     if (raceSelect) raceSelect.value = playerRace;
     if (classSelect) classSelect.value = playerClass;
   }
 
+  function scheduleProfileSave(delay = PROFILE_SAVE_MIN_INTERVAL) {
+    if (profileSaveTimer) return;
+    profileSaveTimer = setTimeout(() => {
+      profileSaveTimer = null;
+      savePlayerProfile(true);
+    }, Math.max(250, delay));
+  }
+
   async function savePlayerProfile(force = false) {
     if (!globalSupabase || !currentAccountId || nicknameOverlay?.classList.contains('open')) return;
+
     const now = Date.now();
-    if (!force && now - lastProfileSave < 5000) return;
+    const elapsed = now - lastProfileSave;
+    if (lastProfileSave && elapsed < PROFILE_SAVE_MIN_INTERVAL) {
+      if (force) {
+        profileSaveQueued = true;
+        scheduleProfileSave(PROFILE_SAVE_MIN_INTERVAL - elapsed);
+      }
+      return;
+    }
+    if (!force && lastProfileSave && elapsed < PROFILE_AUTOSAVE_INTERVAL) return;
     if (profileSaveInFlight) {
       profileSaveQueued = true;
       return;
     }
+
     profileSaveInFlight = true;
     lastProfileSave = now;
-    const payload = {
-      user_id: currentAccountId,
+    const profile = {
+      version: 1,
       nickname: playerNickname || 'Игрок',
       race: playerRace || 'human',
       class: playerClass || 'mage',
       coins: Math.max(0, Number(coins) || 0),
-      hp: Math.max(0, Math.min(PLAYER_MAX_HP, Number(playerHp) || PLAYER_MAX_HP)),
+      hp: Math.max(0, Math.min(PLAYER_MAX_HP, Number(playerHp) || 0)),
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
+      inventory: Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [],
       updated_at: new Date().toISOString()
     };
+
     try {
-      const { error } = await globalSupabase.from('bal_rpg_profiles').upsert(payload, { onConflict: 'user_id' });
+      const { data, error } = await globalSupabase.auth.updateUser({
+        data: { ...currentUserMetadata, ballomania_profile: profile }
+      });
       if (error) throw error;
+      currentUserMetadata = { ...(data?.user?.user_metadata || currentUserMetadata), ballomania_profile: profile };
+      loadedAccountProfile = profile;
     } catch (error) {
-      console.warn('Не удалось сохранить прогресс на сервере:', error);
-      lastProfileSave = 0;
+      console.warn('Не удалось сохранить прогресс в metadata аккаунта:', error);
+      // Не запускаем частые повторные запросы при сетевой ошибке.
     } finally {
       profileSaveInFlight = false;
       if (profileSaveQueued) {
         profileSaveQueued = false;
-        savePlayerProfile(true);
+        const timeSinceSave = Date.now() - lastProfileSave;
+        scheduleProfileSave(Math.max(250, PROFILE_SAVE_MIN_INTERVAL - timeSinceSave));
       }
     }
   }
@@ -395,21 +435,29 @@
       if (nicknameError) nicknameError.textContent = 'Не загрузилась библиотека Supabase.';
       return;
     }
+
     globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
-    const { data: { session } } = await globalSupabase.auth.getSession();
+
+    const { data, error } = await globalSupabase.auth.getSession();
+    if (error) throw error;
+    const session = data?.session;
+
     if (session?.user) {
       currentAccountId = session.user.id;
-      const { data: profile, error } = await globalSupabase
-        .from('bal_rpg_profiles').select('*').eq('user_id', currentAccountId).maybeSingle();
-      if (error) throw error;
-      if (profile) {
+      currentUserMetadata = { ...(session.user.user_metadata || {}) };
+      if (session.user.email && document.getElementById('accountEmail')) {
+        document.getElementById('accountEmail').value = session.user.email;
+      }
+
+      const profile = currentUserMetadata.ballomania_profile;
+      if (profile && typeof profile === 'object') {
         applySavedProfile(profile);
         nicknameOverlay?.classList.remove('open');
-        return;
+      } else if (nicknameError) {
+        nicknameError.textContent = 'Аккаунт уже авторизован. Создай персонажа, чтобы начать игру.';
       }
-      if (nicknameError) nicknameError.textContent = 'Аккаунт найден, но персонаж ещё не создан. Заполни никнейм и нажми «Создать аккаунт и персонажа».';
     }
   }
 
@@ -547,7 +595,9 @@
 
     try {
       if (!globalSupabase) {
-        globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY);
+        globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+        });
       }
 
       globalChannel = globalSupabase.channel(
@@ -1529,7 +1579,7 @@
       ctx.save();
       ctx.globalAlpha = 1;
 
-      ctx.fillStyle = 'rgba(25,35,20,1.0)';
+      ctx.fillStyle = 'rgba(25,35,20,.30)';
       ctx.beginPath();
       ctx.ellipse(
         x,
@@ -3175,7 +3225,7 @@
 
     updatePlayer(dt);
     updateOtherPlayers(dt);
-    if (timestamp - lastProfileSave > 5000) savePlayerProfile();
+    if (timestamp - lastProfileSave > PROFILE_AUTOSAVE_INTERVAL) savePlayerProfile();
     updateCamera();
     draw();
 
