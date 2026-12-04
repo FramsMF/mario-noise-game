@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=7">
+  <link rel="stylesheet" href="world.css?v=8">
 </head>
 <body>
   <main class="world-shell">
@@ -21,9 +21,15 @@
       <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
 
       <div class="world-hud">
-        <div class="hud-pill">
-          <span class="status-dot"></span> Мир открыт
-        </div>
+        <div class="hud-status-group">
+  <div class="hud-pill">
+    <span class="status-dot"></span> Мир открыт
+  </div>
+
+  <div class="hud-pill hud-online-counter" id="onlinePlayerCount">
+    Онлайн сервера: 0
+  </div>
+</div>
 
         <div class="hud-pill hud-right-stack">
           <div id="coords">X: 0 · Y: 0</div>
@@ -290,6 +296,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=27"></script>
+  <script src="world.js?v=28"></script>
 </body>
 </html>
