@@ -1214,15 +1214,21 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  function isCurrentAreaObject(obj) {
+    if (!natureStartX || !editorMapObjects.length) return true;
+    const centerX = (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) / 2;
+    return player.x < natureStartX ? centerX < natureStartX : centerX >= natureStartX;
+  }
+
   function drawEditorMaps() {
     for (const obj of editorMapObjects) {
-      drawEditorObject(obj);
+      if (isCurrentAreaObject(obj)) drawEditorObject(obj);
     }
   }
 
   function drawEditorObjects() {
     const objects = editorObjects
-      .filter(obj => obj.type !== 'map')
+      .filter(obj => obj.type !== 'map' && isCurrentAreaObject(obj))
       .slice()
       .sort((a, b) =>
         (Number(a.y) + Number(a.height)) -
@@ -1360,7 +1366,7 @@ function updateOnlinePlayerCount() {
 
   function applyEditorSolidCollisions() {
     for (const collider of editorColliders) {
-      if (!collider || collider.type === 'portal') {
+      if (!collider || collider.type === 'portal' || collider.type === 'mobSpawn') {
         continue;
       }
 
@@ -1868,20 +1874,9 @@ function updateOnlinePlayerCount() {
       ctx.globalCompositeOperation = 'source-over';
       ctx.filter = 'none';
 
-      // Непрозрачная подложка не даёт эмодзи моба сливаться с картой.
-      ctx.fillStyle = 'rgba(25,35,20,1)';
-      ctx.beginPath();
-      ctx.ellipse(x, y + 13, 18, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(x, y, 20, 0, Math.PI * 2);
-      ctx.fillStyle = '#263a2b';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#b9a16a';
-      ctx.stroke();
-
+      ctx.shadowColor = 'rgba(0,0,0,.75)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
       ctx.font = '34px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -2350,22 +2345,44 @@ function updateOnlinePlayerCount() {
   }
 
   function updateCamera() {
-    camera.x = Math.max(
-      0,
-      Math.min(
-        WORLD_W - viewW,
-        player.x - viewW / 2
-      )
-    );
-
-    camera.y = Math.max(
-      0,
-      Math.min(
-        WORLD_H - viewH,
-        player.y - viewH / 2
-      )
-    );
+    const maxWorldCameraX = Math.max(0, WORLD_W - viewW);
+    const forestSide = natureStartX > 0 && player.x >= natureStartX;
+    const minCameraX = forestSide ? Math.min(natureStartX, maxWorldCameraX) : 0;
+    const maxCameraX = forestSide ? maxWorldCameraX : Math.min(maxWorldCameraX, Math.max(0, natureStartX - viewW));
+    camera.x = Math.max(minCameraX, Math.min(maxCameraX, player.x - viewW / 2));
+    camera.y = Math.max(0, Math.min(Math.max(0, WORLD_H - viewH), player.y - viewH / 2));
   }
+
+  const areaTransitionButton = document.createElement('button');
+  areaTransitionButton.type = 'button';
+  areaTransitionButton.id = 'areaTransitionButton';
+  areaTransitionButton.textContent = '➜';
+  areaTransitionButton.hidden = true;
+  areaTransitionButton.setAttribute('aria-label', 'Перейти в соседнюю область');
+  areaTransitionButton.style.cssText = 'position:absolute;z-index:80;top:50%;transform:translateY(-50%);width:58px;height:76px;border:2px solid #d8bd79;border-radius:12px;background:linear-gradient(145deg,#344c3b,#17271e);color:#fff0c6;font:44px/1 Arial,sans-serif;box-shadow:0 5px 16px #0009;cursor:pointer;display:none;';
+  canvas.parentElement?.appendChild(areaTransitionButton);
+  function hideAreaTransition(){areaTransitionButton.hidden=true;areaTransitionButton.style.display='none';}
+  function showAreaTransition(side){
+    areaTransitionButton.textContent=side==='right'?'➜':'⬅';
+    areaTransitionButton.style.left=side==='left'?'10px':'auto';
+    areaTransitionButton.style.right=side==='right'?'10px':'auto';
+    areaTransitionButton.hidden=false;areaTransitionButton.style.display='block';
+  }
+  function moveToNeighbourArea(){
+    if(!natureStartX)return;
+    const citySide=player.x<natureStartX;
+    teleportPlayer({name:citySide?'Лес':'Столица',x:citySide?Math.min(WORLD_W-player.radius-1,natureStartX+72):Math.max(player.radius+1,natureStartX-72),y:player.y});
+    hideAreaTransition();
+  }
+  areaTransitionButton.addEventListener('click',moveToNeighbourArea);
+  canvas.addEventListener('pointermove',event=>{
+    if(!natureStartX||battleOverlay?.classList.contains('open')||nicknameOverlay?.classList.contains('open')){hideAreaTransition();return;}
+    const point=canvasPoint(event),citySide=player.x<natureStartX;
+    const nearBorder=citySide?player.x>=natureStartX-190:player.x<=natureStartX+190;
+    const atEdge=citySide?point.x>=viewW-70:point.x<=70;
+    if(nearBorder&&atEdge)showAreaTransition(citySide?'right':'left');else hideAreaTransition();
+  });
+  canvas.addEventListener('pointerleave',hideAreaTransition);
 
   function tileVariation(col, row) {
     const n =
@@ -2746,20 +2763,9 @@ function updateOnlinePlayerCount() {
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
 
-    ctx.fillStyle = 'rgba(28,48,30,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 13, 16, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Сплошной жетон под символом персонажа делает его визуально непрозрачным.
-    ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.fillStyle = '#263a2b';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#e0c77d';
-    ctx.stroke();
-
+    ctx.shadowColor = 'rgba(0,0,0,.75)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -3954,10 +3960,8 @@ function updateOnlinePlayerCount() {
       return;
     }
 
-    const targetX = Math.max(
-      0,
-      Math.min(WORLD_W, worldX)
-    );
+    const citySide = natureStartX > 0 && player.x < natureStartX;
+    const targetX = Math.max(citySide ? 0 : natureStartX + player.radius, Math.min(citySide ? natureStartX - player.radius : WORLD_W - player.radius, worldX));
 
     const targetY = Math.max(
       0,
