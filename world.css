@@ -1084,3 +1084,49 @@ body {
   text-shadow: none;
   z-index: 2;
 }
+/* =========================================================
+   HUD: СТАТУС МИРА И КОЛИЧЕСТВО ИГРОКОВ
+   ========================================================= */
+
+.world-hud {
+  align-items: flex-start;
+}
+
+.hud-status-group {
+  display: flex;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.hud-status-group .hud-pill {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  height: fit-content;
+  min-height: 0;
+  white-space: nowrap;
+}
+
+.hud-online-counter {
+  color: #bde8a1;
+  border-color: #8da96d;
+  background: #1b3024e8;
+  font-weight: bold;
+}
+
+.hud-right-stack {
+  align-self: flex-start;
+}
+
+@media (max-width: 650px) {
+  .hud-status-group {
+    gap: 5px;
+  }
+
+  .hud-status-group .hud-pill {
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+}
