@@ -550,7 +550,7 @@ function drawSpawn() {
 }
 
 function drawPreview() {
-  if(!state.pointer || !['map','object','portal','npc','collider'].includes(state.tool)) return;
+  if(!state.pointer || !['map','object','portal','npc','collider','mobSpawn'].includes(state.tool)) return;
   const size=state.selectedAsset?defaultSize(state.selectedAsset,state.tool):{w:100,h:100};
   const w=state.drag?.previewW || size.w;
   const h=state.drag?.previewH || size.h;
@@ -1144,7 +1144,7 @@ canvas.addEventListener('pointerup',e=>{
   if(d.mode==='draw'){
     const dx=world.x-d.start.x,dy=world.y-d.start.y;
     const dragged=Math.abs(dx)>5/state.zoom||Math.abs(dy)>5/state.zoom;
-    if(d.tool==='collider'){
+    if(d.tool==='collider'||d.tool==='mobSpawn'){
       if(dragged)addCollider(d.start.x,d.start.y,dx,dy);
       else addCollider(world.x-50,world.y-50,100,100);
     }else{
