@@ -4114,9 +4114,11 @@ function updateOnlinePlayerCount() {
       return;
     }
 
-    const citySide = natureStartX > 0 && player.x < natureStartX;
-    const areaMinX = citySide ? 0 : natureStartX + player.radius;
-    const areaMaxX = citySide ? natureStartX - player.radius : WORLD_W - player.radius;
+    // Ограничиваем движение текущей территорией, используя все границы,
+    // заданные в редакторе (включая новые участки после леса).
+    const areaBounds = getCurrentAreaBounds();
+    const areaMinX = Math.max(player.radius, areaBounds.left + player.radius);
+    const areaMaxX = Math.min(WORLD_W - player.radius, areaBounds.right - player.radius);
     let remaining = PLAYER_SPEED * dt;
 
     while (
