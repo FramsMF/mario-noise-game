@@ -610,7 +610,7 @@ function updateOnlinePlayerCount() {
       // Если есть очередь сохранения, следующий запрос запишет уже новое состояние.
       refreshQuestJournalIfOpen();
     } catch (error) {
-      console.warn('Не удалось сохранить прогресс в metadata аккаунта:', error);
+      console.warn('Не удалось сохранить игровой профиль:', error);
       // Не запускаем частые повторные запросы при сетевой ошибке.
     } finally {
       profileSaveInFlight = false;
