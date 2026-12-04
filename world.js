@@ -379,7 +379,36 @@
   let globalOnlineReady = false;
 
   const otherPlayers = new Map();
+// =========================================================
+// СЧЁТЧИК ИГРОКОВ НА СЕРВЕРЕ
+// =========================================================
 
+const onlineCountLabel = document.getElementById('onlinePlayerCount');
+
+function updateOnlinePlayerCount() {
+  if (!onlineCountLabel) return;
+
+  if (!globalChannel || !globalOnlineReady) {
+    onlineCountLabel.textContent = 'Онлайн сервера: 0';
+    return;
+  }
+
+  const state = globalChannel.presenceState();
+  const uniquePlayers = new Set();
+
+  for (const entries of Object.values(state)) {
+    if (!Array.isArray(entries)) continue;
+
+    for (const info of entries) {
+      if (info?.characterId) {
+        uniquePlayers.add(String(info.characterId));
+      }
+    }
+  }
+
+  onlineCountLabel.textContent =
+    `Онлайн сервера: ${uniquePlayers.size}`;
+}
   const myPresenceKey =
     (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
