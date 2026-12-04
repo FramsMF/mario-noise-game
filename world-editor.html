@@ -156,6 +156,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
                 <label for="npcRequiredMob">Кого нужно убить</label>
                 <select id="npcRequiredMob">
                   <option value="slime">Слайм</option>
+                  <option value="wolf">Волк</option>
                   <option value="boar">Кабан</option>
                   <option value="golem">Каменный голем</option>
                   <option value="any">Любой моб (включая големов)</option>
@@ -1175,7 +1176,7 @@ $('applyWorldSize').addEventListener('click',()=>{
   snapshot();state.world.width=clamp(Number($('worldWidth').value)||100,100,100000);state.world.height=clamp(Number($('worldHeight').value)||100,100,100000);setDirty();fitWorld();syncUI();
 });
 $('applyWorldBoundaries').addEventListener('click',()=>{
-  const values=[...new Set(String($('worldBoundaries').value||'').split(/[,;\s]+)/).map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<state.world.width))].sort((a,b)=>a-b);
+  const values=[...new Set(String($('worldBoundaries').value||'').split(/[,;\s]+/).map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<state.world.width))].sort((a,b)=>a-b);
   snapshot();state.world.boundaries=values;setDirty();syncUI();draw();
 });
 $('worldSelect').addEventListener('change',e=>switchEditorWorld(e.target.value));
