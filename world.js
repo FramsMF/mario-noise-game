@@ -1037,6 +1037,49 @@ function updateOnlinePlayerCount() {
     return data?.format === 'BallomaniaWorldLevel' && data.world ? data : null;
   }
 
+  async function applyPublishedWorldSettings(level, worldId) {
+    if (!level || worldId !== 'main') return level;
+    try {
+      const settingsUrl = new URL('world-settings.json', window.location.href);
+      settingsUrl.searchParams.set('v', String(Date.now()));
+      const response = await fetch(settingsUrl.toString(), {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      if (!response.ok) return level;
+      const settings = await response.json();
+      if (settings?.format !== 'BallomaniaWorldSettings' || settings.worldId !== 'main') return level;
+
+      level.world = {
+        ...(level.world || {}),
+        boundaries: Array.isArray(settings.boundaries)
+          ? settings.boundaries.map(Number).filter(value =>
+              Number.isFinite(value) && value > 0 && value < Number(level.world?.width || WORLD_W)
+            )
+          : (level.world?.boundaries || [])
+      };
+
+      if (settings.portalDestinations && Array.isArray(level.colliders)) {
+        for (const [colliderId, destinations] of Object.entries(settings.portalDestinations)) {
+          const collider = level.colliders.find(item => item?.id === colliderId);
+          if (!collider || !Array.isArray(destinations)) continue;
+          const existing = Array.isArray(collider.destinations) ? collider.destinations : [];
+          const merged = existing.filter(item =>
+            !destinations.some(next =>
+              (next.worldId || '') === (item?.worldId || '') &&
+              String(next.name || '') === String(item?.name || '')
+            )
+          );
+          collider.destinations = [...merged, ...destinations];
+        }
+      }
+      console.info('[World] Загружены настройки территорий и порталов.');
+    } catch (error) {
+      console.warn('[World] Не удалось загрузить world-settings.json:', error);
+    }
+    return level;
+  }
+
   async function loadEditorLevel(worldId = currentWorldId) {
     let level = null;
     const safeWorldId = /^[a-z0-9_-]{1,60}$/i.test(String(worldId)) ? String(worldId) : 'main';
@@ -1086,6 +1129,10 @@ function updateOnlinePlayerCount() {
           console.warn('[World] Не удалось загрузить отдельный мир:', safeWorldId, err);
         }
       }
+    }
+
+    if (level && safeWorldId === 'main') {
+      level = await applyPublishedWorldSettings(level, safeWorldId);
     }
 
     if (!level || level.format !== 'BallomaniaWorldLevel' || !level.world) {
