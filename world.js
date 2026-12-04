@@ -1018,12 +1018,22 @@ function updateOnlinePlayerCount() {
     // Опубликованный level.json имеет приоритет над локальными копиями,
     // иначе старый кэш браузера может перекрыть новую карту из репозитория.
     try {
-      const response = await fetch(`level.json?v=${Date.now()}`, { cache: 'no-store' });
+      const publishedLevelUrl = new URL('level.json', window.location.href);
+      publishedLevelUrl.searchParams.set('v', String(Date.now()));
+      const response = await fetch(publishedLevelUrl.toString(), {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
       if (response.ok) {
         const fileLevel = await response.json();
         if (fileLevel?.format === 'BallomaniaWorldLevel' && fileLevel.world) {
           level = fileLevel;
-          console.info('[World] Загружен опубликованный level.json.');
+          console.info(
+            '[World] Загружен опубликованный level.json:',
+            publishedLevelUrl.pathname,
+            'объектов:', Array.isArray(fileLevel.objects) ? fileLevel.objects.length : 0,
+            'коллайдеров:', Array.isArray(fileLevel.colliders) ? fileLevel.colliders.length : 0
+          );
         }
       } else {
         console.warn('[World] level.json недоступен:', response.status);
