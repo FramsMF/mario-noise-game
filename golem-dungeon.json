@@ -1,0 +1,118 @@
+{
+  "format": "BallomaniaWorldLevel",
+  "version": 3,
+  "worldId": "golem-dungeon",
+  "name": "Подземелье големов",
+  "world": {
+    "width": 2400,
+    "height": 1600,
+    "boundaries": []
+  },
+  "spawn": {
+    "x": 340,
+    "y": 800
+  },
+  "camera": {
+    "zoom": 0.68,
+    "focusX": 0.5,
+    "focusY": 0.72
+  },
+  "editorSettings": {
+    "mapsLocked": false
+  },
+  "objects": [
+    {
+      "id": "dungeon_map_1",
+      "type": "map",
+      "name": "golem-dungeon-background.svg",
+      "src": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%222400%22%20height%3D%221600%22%20viewBox%3D%220%200%202400%201600%22%3E%0A%3Cdefs%3E%0A%20%20%3ClinearGradient%20id%3D%22floor%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%234b4a45%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2324292a%22%2F%3E%3C%2FlinearGradient%3E%0A%20%20%3CradialGradient%20id%3D%22light%22%3E%3Cstop%20stop-color%3D%22%23a17a4c%22%20stop-opacity%3D%22.24%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b1014%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%0A%20%20%3ClinearGradient%20id%3D%22rock%22%20x2%3D%22.4%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%2372716a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23303536%22%2F%3E%3C%2FlinearGradient%3E%0A%20%20%3ClinearGradient%20id%3D%22crystal%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23c9f5ff%22%2F%3E%3Cstop%20offset%3D%22.45%22%20stop-color%3D%22%2354bed1%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23246079%22%2F%3E%3C%2FlinearGradient%3E%0A%20%20%3Cpattern%20id%3D%22stone%22%20width%3D%22150%22%20height%3D%22112%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M4%2019l28-12%2043%207%209%2025-24%2022-48-4zM92%2065l28-17%2024%2011-4%2034-39%2012-21-17z%22%20fill%3D%22none%22%20stroke%3D%22%23a9a69a%22%20stroke-opacity%3D%22.13%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M65%200l-9%2024m79%2062l-16%2013M17%2084l30-8%22%20stroke%3D%22%23151b1d%22%20stroke-opacity%3D%22.3%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%3C%2Fpattern%3E%0A%20%20%3Cfilter%20id%3D%22shadow%22%3E%3CfeGaussianBlur%20stdDeviation%3D%2212%22%2F%3E%3C%2Ffilter%3E%0A%3C%2Fdefs%3E%0A%3Crect%20width%3D%222400%22%20height%3D%221600%22%20fill%3D%22url(%23floor)%22%2F%3E%0A%3Crect%20width%3D%222400%22%20height%3D%221600%22%20fill%3D%22url(%23stone)%22%2F%3E%0A%3Crect%20width%3D%222400%22%20height%3D%221600%22%20fill%3D%22url(%23light)%22%2F%3E%0A%3Cpath%20d%3D%22M0%200H2400V115L2320%20145%202190%20130%202060%20170%201910%20135%201790%20180%201650%20145%201510%20185%201360%20145%201210%20190%201060%20145%20920%20185%20760%20145%20610%20185%20460%20140%20300%20180%20150%20135%200%20170Z%22%20fill%3D%22%23171d20%22%2F%3E%0A%3Cpath%20d%3D%22M0%201600V1460l100-35%20130%2028%20110-52%20140%2028%20135-44%20140%2035%20130-53%20150%2038%20145-45%20150%2037%20155-55%20145%2034%20150-45%20150%2033%20135-35%20155%2048%20120-36v157Z%22%20fill%3D%22%23171d20%22%2F%3E%0A%3Cg%20fill%3D%22url(%23rock)%22%20stroke%3D%22%23242a2b%22%20stroke-width%3D%228%22%3E%0A%20%20%3Cpath%20d%3D%22M0%20245l110-70%2085%2038%2072%20147-43%20120H0Z%22%2F%3E%3Cpath%20d%3D%22M2400%20220l-130-67-93%2052-62%20145%2046%20132h239Z%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%201260l100-80%20120%2040%2082%20160-45%20220H0Z%22%2F%3E%3Cpath%20d%3D%22M2400%201285l-112-95-135%2048-87%20155%2044%20197h290Z%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M510%20390l78-34%2056%2056-15%2095-85%2013-55-56z%22%2F%3E%3Cpath%20d%3D%22M1780%20300l90-52%2077%2043-10%20111-90%2030-79-70z%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M890%201230l66-43%2087%2031%2027%2082-77%2057-92-38z%22%2F%3E%3Cpath%20d%3D%22M1490%201080l78-35%2072%2055-24%2092-95%2017-48-67z%22%2F%3E%0A%3C%2Fg%3E%0A%3Cg%20fill%3D%22%23161c1f%22%20opacity%3D%22.85%22%3E%0A%20%20%3Cpath%20d%3D%22M90%200l20%20160%2024%2085%2031-95%2018-150zM380%200l13%20118%2032%2078%2022-82%204-114zM780%200l28%20132%2039%2065%2014-112%201-85zM1190%200l23%20150%2035%2060%2024-94%202-116zM1600%200l18%20128%2038%2088%2020-104%204-112zM2070%200l17%20134%2039%2058%2022-96%202-96z%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%201600l18-140%2037-74%2024%20102%206%20112zM720%201600l18-120%2044-90%2024%20112%205%2098zM1280%201600l18-140%2042-74%2022%2099%205%20115zM1880%201600l20-135%2040-80%2025%20112%205%20103z%22%2F%3E%0A%3C%2Fg%3E%0A%3Cg%20opacity%3D%22.95%22%3E%0A%20%20%3Cg%20transform%3D%22translate(360%20420)%22%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128-38%2012z%22%20fill%3D%22url(%23crystal)%22%2F%3E%3Cpath%20d%3D%22M38-12l50-90%2016%20115-66%2016z%22%20fill%3D%22%233c91ad%22%2F%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128%22%20fill%3D%22none%22%20stroke%3D%22%23e0fbff%22%20stroke-width%3D%225%22%2F%3E%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate(1960%20760)%20scale(1.2)%22%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128-38%2012z%22%20fill%3D%22url(%23crystal)%22%2F%3E%3Cpath%20d%3D%22M38-12l50-90%2016%20115-66%2016z%22%20fill%3D%22%233c91ad%22%2F%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128%22%20fill%3D%22none%22%20stroke%3D%22%23e0fbff%22%20stroke-width%3D%225%22%2F%3E%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate(790%201340)%20scale(.8)%22%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128-38%2012z%22%20fill%3D%22url(%23crystal)%22%2F%3E%3Cpath%20d%3D%22M38-12l50-90%2016%20115-66%2016z%22%20fill%3D%22%233c91ad%22%2F%3E%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate(1510%20280)%20scale(.8)%22%3E%3Cpath%20d%3D%22M0%200l40-128%2038%20128-38%2012z%22%20fill%3D%22url(%23crystal)%22%2F%3E%3Cpath%20d%3D%22M38-12l50-90%2016%20115-66%2016z%22%20fill%3D%22%233c91ad%22%2F%3E%3C%2Fg%3E%0A%3C%2Fg%3E%0A%3Cg%20fill%3D%22%23daa15c%22%20opacity%3D%22.8%22%3E%0A%20%3Ccircle%20cx%3D%22230%22%20cy%3D%22650%22%20r%3D%226%22%2F%3E%3Ccircle%20cx%3D%22238%22%20cy%3D%22650%22%20r%3D%2234%22%20opacity%3D%22.12%22%2F%3E%0A%20%3Ccircle%20cx%3D%222180%22%20cy%3D%22470%22%20r%3D%226%22%2F%3E%3Ccircle%20cx%3D%222180%22%20cy%3D%22470%22%20r%3D%2234%22%20opacity%3D%22.12%22%2F%3E%0A%20%3Ccircle%20cx%3D%221170%22%20cy%3D%221450%22%20r%3D%226%22%2F%3E%3Ccircle%20cx%3D%221170%22%20cy%3D%221450%22%20r%3D%2234%22%20opacity%3D%22.12%22%2F%3E%0A%20%3Ccircle%20cx%3D%221380%22%20cy%3D%22200%22%20r%3D%226%22%2F%3E%3Ccircle%20cx%3D%221380%22%20cy%3D%22200%22%20r%3D%2234%22%20opacity%3D%22.12%22%2F%3E%0A%3C%2Fg%3E%0A%3Cg%20fill%3D%22%23d7c39b%22%20font-family%3D%22Georgia%2Cserif%22%20text-anchor%3D%22middle%22%3E%0A%20%3Ctext%20x%3D%221200%22%20y%3D%22115%22%20font-size%3D%2244%22%20letter-spacing%3D%2214%22%20opacity%3D%22.72%22%3E%D0%9F%D0%9E%D0%94%D0%97%D0%95%D0%9C%D0%95%D0%9B%D0%AC%D0%95%20%D0%93%D0%9E%D0%9B%D0%95%D0%9C%D0%9E%D0%92%3C%2Ftext%3E%0A%20%3Ctext%20x%3D%221200%22%20y%3D%22153%22%20font-size%3D%2218%22%20letter-spacing%3D%226%22%20opacity%3D%22.38%22%3E%D0%97%D0%90%D0%91%D0%AB%D0%A2%D0%AB%D0%95%20%D0%9A%D0%90%D0%A2%D0%90%D0%9A%D0%9E%D0%9C%D0%91%D0%AB%3C%2Ftext%3E%0A%3C%2Fg%3E%0A%3Cpath%20d%3D%22M0%200H2400V1600H0Z%22%20fill%3D%22none%22%20stroke%3D%22%23111719%22%20stroke-width%3D%2240%22%2F%3E%0A%3C%2Fsvg%3E",
+      "x": 0,
+      "y": 0,
+      "width": 2400,
+      "height": 1600,
+      "visible": true,
+      "solid": false,
+      "opacity": 1
+    },
+    {
+      "id": "dungeon_exit_portal",
+      "type": "portal",
+      "name": "Выход из подземелья",
+      "src": "portal.png",
+      "x": 140,
+      "y": 735,
+      "width": 115,
+      "height": 130,
+      "visible": true,
+      "solid": false,
+      "opacity": 1
+    }
+  ],
+  "colliders": [
+    {
+      "id": "dungeon_exit_collider",
+      "type": "portal",
+      "name": "Выход из подземелья",
+      "portalId": "dungeon_exit_portal",
+      "x": 140,
+      "y": 735,
+      "width": 115,
+      "height": 130,
+      "destinations": [
+        {
+          "name": "Вернуться на Хребет",
+          "worldId": "main",
+          "x": 8300,
+          "y": 360
+        }
+      ]
+    },
+    {
+      "id": "golem_spawn_main",
+      "type": "mobSpawn",
+      "name": "Логово каменных големов",
+      "x": 500,
+      "y": 150,
+      "width": 1750,
+      "height": 1320,
+      "destinations": [],
+      "mobType": "golem"
+    },
+    {
+      "id": "dungeon_rock_1",
+      "type": "solid",
+      "name": "Каменная глыба",
+      "x": 760,
+      "y": 460,
+      "width": 170,
+      "height": 120
+    },
+    {
+      "id": "dungeon_rock_2",
+      "type": "solid",
+      "name": "Каменная глыба",
+      "x": 1290,
+      "y": 880,
+      "width": 210,
+      "height": 150
+    },
+    {
+      "id": "dungeon_rock_3",
+      "type": "solid",
+      "name": "Каменная глыба",
+      "x": 1830,
+      "y": 390,
+      "width": 180,
+      "height": 145
+    },
+    {
+      "id": "dungeon_rock_4",
+      "type": "solid",
+      "name": "Каменная глыба",
+      "x": 1740,
+      "y": 1210,
+      "width": 220,
+      "height": 130
+    }
+  ]
+}
