@@ -114,7 +114,8 @@
     { id: 'healing_herb', name: 'Лечебная трава', icon: '🌿' },
     { id: 'health_potion', name: 'Зелье здоровья', icon: '🧪' },
     { id: 'mana_potion', name: 'Зелье маны', icon: '🔮' },
-    { id: 'magic_crystal', name: 'Магический кристалл', icon: '💎' }
+    { id: 'magic_crystal', name: 'Магический кристалл', icon: '💎' },
+    { id: 'stone_core', name: 'Ядро голема', icon: '🪨' }
   ];
 
   function getQuestItem(itemId) {
@@ -162,6 +163,12 @@
   if (nicknameOverlay) nicknameOverlay.classList.add('open');
 
   const TILE = 48;
+  const worldRouteParams = new URLSearchParams(window.location.search);
+  const hasWorldRouteOverride = worldRouteParams.has('world');
+  const requestedWorldId = String(worldRouteParams.get('world') || 'main').trim();
+  let currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(requestedWorldId) ? requestedWorldId : 'main';
+  const requestedWorldX = Number(worldRouteParams.get('x'));
+  const requestedWorldY = Number(worldRouteParams.get('y'));
 
   // Размеры мира можно задать через редактор уровней.
   let WORLD_COLS = 100;
@@ -177,6 +184,7 @@
   let editorMapObjects = [];
   let editorColliders = [];
   let natureStartX = 0;
+  let regionBoundaries = [];
 
   const editorImageCache = new Map();
   let portalMenuElement = null;
@@ -295,7 +303,7 @@
           x: Number(player.x) || WORLD_W / 2,
           y: Number(player.y) || WORLD_H / 2,
           inventory: [],
-          mobKills: { slime: 0, wolf: 0, boar: 0 },
+          mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
           completedQuests: [],
           activeQuest: null,
           updated_at: new Date().toISOString()
@@ -447,7 +455,8 @@ function updateOnlinePlayerCount() {
       mobKills: {
         slime: Math.max(0, Number(profile.mobKills?.slime) || 0),
         wolf: Math.max(0, Number(profile.mobKills?.wolf) || 0),
-        boar: Math.max(0, Number(profile.mobKills?.boar) || 0)
+        boar: Math.max(0, Number(profile.mobKills?.boar) || 0),
+        golem: Math.max(0, Number(profile.mobKills?.golem) || 0)
       },
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
       activeQuest: profile.activeQuest && typeof profile.activeQuest === 'object' ? profile.activeQuest : null
@@ -462,9 +471,9 @@ function updateOnlinePlayerCount() {
     if (!Array.isArray(loadedAccountProfile.inventory)) loadedAccountProfile.inventory = [];
     if (!Array.isArray(loadedAccountProfile.completedQuests)) loadedAccountProfile.completedQuests = [];
     if (!loadedAccountProfile.mobKills || typeof loadedAccountProfile.mobKills !== 'object') {
-      loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0 };
+      loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0, golem: 0 };
     }
-    for (const kind of ['slime', 'wolf', 'boar']) {
+    for (const kind of ['slime', 'wolf', 'boar', 'golem']) {
       loadedAccountProfile.mobKills[kind] = Math.max(0, Number(loadedAccountProfile.mobKills[kind]) || 0);
     }
     if (loadedAccountProfile.activeQuest === undefined) loadedAccountProfile.activeQuest = null;
@@ -545,7 +554,7 @@ function updateOnlinePlayerCount() {
 
   function getMobKillSnapshot() {
     const kills = ensurePlayerProfile().mobKills;
-    return { slime: kills.slime || 0, wolf: kills.wolf || 0, boar: kills.boar || 0 };
+    return { slime: kills.slime || 0, wolf: kills.wolf || 0, boar: kills.boar || 0, golem: kills.golem || 0 };
   }
 
   function getQuestRequirementProgress(quest) {
@@ -556,10 +565,10 @@ function updateOnlinePlayerCount() {
       return { current, required, complete: current >= required, label: getQuestItem(req.itemId).name };
     }
     const now = getMobKillSnapshot();
-    const baseline = quest.killBaseline || { slime: 0, wolf: 0, boar: 0 };
-    const types = req.mobType === 'any' ? ['slime', 'wolf', 'boar'] : [req.mobType || 'slime'];
+    const baseline = quest.killBaseline || { slime: 0, wolf: 0, boar: 0, golem: 0 };
+    const types = req.mobType === 'any' ? ['slime', 'wolf', 'boar', 'golem'] : [req.mobType || 'slime'];
     const current = types.reduce((sum, kind) => sum + Math.max(0, (now[kind] || 0) - (Number(baseline[kind]) || 0)), 0);
-    const labels = { slime: 'слаймов', wolf: 'волков', boar: 'кабанов', any: 'любых мобов' };
+    const labels = { slime: 'слаймов', wolf: 'волков', boar: 'кабанов', golem: 'големов', any: 'любых мобов' };
     const label = labels[req.mobType] || labels.any;
     return { current, required, complete: current >= required, label };
   }
@@ -601,8 +610,9 @@ function updateOnlinePlayerCount() {
       hp: Math.max(0, Math.min(PLAYER_MAX_HP, Number(playerHp) || 0)),
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
+      worldId: currentWorldId,
       inventory: Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [],
-      mobKills: loadedAccountProfile?.mobKills || { slime: 0, wolf: 0, boar: 0 },
+      mobKills: loadedAccountProfile?.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
       completedQuests: Array.isArray(loadedAccountProfile?.completedQuests) ? loadedAccountProfile.completedQuests : [],
       activeQuest: loadedAccountProfile?.activeQuest || null,
       updated_at: new Date().toISOString()
@@ -671,6 +681,7 @@ function updateOnlinePlayerCount() {
       emoji: player.emoji || '🧙',
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
+      worldId: currentWorldId,
       updatedAt: Date.now()
     };
   }
@@ -808,7 +819,7 @@ function updateOnlinePlayerCount() {
       }
 
       globalChannel = globalSupabase.channel(
-        GLOBAL_CHANNEL_NAME,
+        `${GLOBAL_CHANNEL_NAME}:${currentWorldId}`,
         {
           config: {
             presence: { key: myPresenceKey }
@@ -986,7 +997,7 @@ function updateOnlinePlayerCount() {
   // =========================================================
   // ЗАГРУЗКА УРОВНЯ ИЗ РЕДАКТОРА
   // =========================================================
-  async function readSavedEditorLevelFromDatabase() {
+  async function readSavedEditorLevelFromDatabase(key = 'current') {
     if (!('indexedDB' in window)) return null;
     return new Promise(resolve => {
       let request;
@@ -1001,9 +1012,10 @@ function updateOnlinePlayerCount() {
         const db = request.result;
         try {
           const tx = db.transaction('levels', 'readonly');
-          const get = tx.objectStore('levels').get('current');
+          const get = tx.objectStore('levels').get(key);
           get.onsuccess = () => {
-            const value = get.result; db.close();
+            const value = get.result;
+            db.close();
             resolve(value?.format === 'BallomaniaWorldLevel' && value.world ? value : null);
           };
           get.onerror = () => { db.close(); resolve(null); };
@@ -1012,105 +1024,87 @@ function updateOnlinePlayerCount() {
     });
   }
 
-  async function loadEditorLevel() {
+  async function fetchPublishedWorld(worldId) {
+    const fileName = worldId === 'main' ? 'level.json' : `${worldId}.json`;
+    const publishedUrl = new URL(fileName, window.location.href);
+    publishedUrl.searchParams.set('v', String(Date.now()));
+    const response = await fetch(publishedUrl.toString(), {
+      cache: 'no-store',
+      credentials: 'same-origin'
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data?.format === 'BallomaniaWorldLevel' && data.world ? data : null;
+  }
+
+  async function loadEditorLevel(worldId = currentWorldId) {
     let level = null;
+    const safeWorldId = /^[a-z0-9_-]{1,60}$/i.test(String(worldId)) ? String(worldId) : 'main';
 
-    // Опубликованный level.json имеет приоритет над локальными копиями,
-    // иначе старый кэш браузера может перекрыть новую карту из репозитория.
-    try {
-      const publishedLevelUrl = new URL('level.json', window.location.href);
-      publishedLevelUrl.searchParams.set('v', String(Date.now()));
-      const response = await fetch(publishedLevelUrl.toString(), {
-        cache: 'no-store',
-        credentials: 'same-origin'
-      });
-      if (response.ok) {
-        const fileLevel = await response.json();
-        if (fileLevel?.format === 'BallomaniaWorldLevel' && fileLevel.world) {
-          level = fileLevel;
-          console.info(
-            '[World] Загружен опубликованный level.json:',
-            publishedLevelUrl.pathname,
-            'объектов:', Array.isArray(fileLevel.objects) ? fileLevel.objects.length : 0,
-            'коллайдеров:', Array.isArray(fileLevel.colliders) ? fileLevel.colliders.length : 0
-          );
-        }
-      } else {
-        console.warn('[World] level.json недоступен:', response.status);
-      }
-    } catch (err) {
-      console.warn('[World] Не удалось загрузить level.json:', err);
-    }
-
-    // Локальная копия IndexedDB используется только если опубликованного файла нет.
-    if (!level) {
+    if (safeWorldId === 'main') {
+      // Основная опубликованная карта приоритетнее локальной копии редактора.
       try {
-        level = await readSavedEditorLevelFromDatabase();
-        if (level) console.info('[World] Загружен локальный уровень из IndexedDB.');
+        level = await fetchPublishedWorld('main');
+        if (level) console.info('[World] Загружен опубликованный level.json.');
       } catch (err) {
-        console.warn('[World] Не удалось прочитать IndexedDB:', err);
+        console.warn('[World] Не удалось загрузить level.json:', err);
       }
-    }
-
-    // Совместимость со старыми сохранениями до перехода на IndexedDB.
-    if (!level) {
-      try {
-        const saved = localStorage.getItem('ballomania-world-editor');
-        if (saved) {
-          const localLevel = JSON.parse(saved);
-          if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world) {
-            level = localLevel;
-            console.info('[World] Загружен старый локальный уровень.');
+      if (!level) {
+        try {
+          level = await readSavedEditorLevelFromDatabase('current');
+          if (level) console.info('[World] Загружен основной мир из IndexedDB.');
+        } catch (err) {
+          console.warn('[World] Не удалось прочитать основной мир из IndexedDB:', err);
+        }
+      }
+      if (!level) {
+        try {
+          const saved = localStorage.getItem('ballomania-world-editor');
+          if (saved) {
+            const localLevel = JSON.parse(saved);
+            if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world) {
+              level = localLevel;
+              console.info('[World] Загружен старый локальный уровень.');
+            }
           }
+        } catch (err) {
+          console.warn('[World] Не удалось прочитать старое локальное сохранение:', err);
         }
+      }
+    } else {
+      try {
+        level = await readSavedEditorLevelFromDatabase(`world:${safeWorldId}`);
+        if (level) console.info('[World] Загружен отдельный мир из IndexedDB:', safeWorldId);
       } catch (err) {
-        console.warn('[World] Не удалось прочитать старое локальное сохранение:', err);
+        console.warn('[World] Не удалось прочитать отдельный мир из IndexedDB:', err);
+      }
+      if (!level) {
+        try {
+          level = await fetchPublishedWorld(safeWorldId);
+          if (level) console.info('[World] Загружен отдельный опубликованный мир:', safeWorldId);
+        } catch (err) {
+          console.warn('[World] Не удалось загрузить отдельный мир:', safeWorldId, err);
+        }
       }
     }
 
-    if (
-      !level ||
-      level.format !== 'BallomaniaWorldLevel' ||
-      !level.world
-    ) {
-      console.warn(
-        '[World] Уровень редактора не найден. Запущена обычная карта.'
-      );
-
+    if (!level || level.format !== 'BallomaniaWorldLevel' || !level.world) {
+      console.warn('[World] Уровень не найден:', safeWorldId);
+      if (message) message.textContent = `Карта «${safeWorldId}» не найдена. Вернись на основной мир.`;
       return false;
     }
 
     editorLevel = level;
-
-    WORLD_W = Math.max(
-      TILE,
-      Number(level.world.width) || WORLD_W
-    );
-
-    WORLD_H = Math.max(
-      TILE,
-      Number(level.world.height) || WORLD_H
-    );
-
-    WORLD_COLS = Math.max(
-      1,
-      Math.ceil(WORLD_W / TILE)
-    );
-
-    WORLD_ROWS = Math.max(
-      1,
-      Math.ceil(WORLD_H / TILE)
-    );
+    WORLD_W = Math.max(TILE, Number(level.world.width) || WORLD_W);
+    WORLD_H = Math.max(TILE, Number(level.world.height) || WORLD_H);
+    WORLD_COLS = Math.max(1, Math.ceil(WORLD_W / TILE));
+    WORLD_ROWS = Math.max(1, Math.ceil(WORLD_H / TILE));
 
     editorObjects = Array.isArray(level.objects)
       ? level.objects.filter(obj => obj && obj.visible !== false)
       : [];
+    editorMapObjects = editorObjects.filter(obj => obj.type === 'map');
 
-    editorMapObjects = editorObjects.filter(
-      obj => obj.type === 'map'
-    );
-
-    // Приводим старые и новые обозначения порталов к единому типу.
     editorColliders = Array.isArray(level.colliders)
       ? level.colliders.map(collider => ({
           ...collider,
@@ -1123,66 +1117,36 @@ function updateOnlinePlayerCount() {
         }))
       : [];
 
-    const portalSpriteCount = editorObjects.filter(
-      obj => obj.type === 'portal'
-    ).length;
-
-    const portalColliderCount = editorColliders.filter(
-      collider => collider.type === 'portal'
-    ).length;
-
-    console.info(
-      `[World] Порталов: ${portalSpriteCount}; портальных коллайдеров: ${portalColliderCount}.`
-    );
-
-    // Природная зона начинается с первого блока карты world_*.
     const firstNatureTile = editorMapObjects
-      .filter(obj =>
-        /^world_(top|bottom)_1\.png$/i.test(
-          String(obj.name || '')
-        )
-      )
+      .filter(obj => /^world_(top|bottom)_1\.png$/i.test(String(obj.name || '')))
       .sort((a, b) => a.x - b.x)[0];
 
-    if (firstNatureTile) {
-      natureStartX = Number(firstNatureTile.x) || 0;
-    } else if (editorMapObjects.length) {
-      // Запасной вариант: правую половину мира считаем природной зоной.
-      natureStartX = WORLD_W * 0.48;
-    } else {
-      natureStartX = 0;
-    }
+    natureStartX = firstNatureTile
+      ? (Number(firstNatureTile.x) || 0)
+      : (safeWorldId === 'main' && editorMapObjects.length ? WORLD_W * 0.48 : 0);
+
+    const explicitBoundaries = Array.isArray(level.world.boundaries)
+      ? level.world.boundaries.map(Number).filter(x => Number.isFinite(x) && x > 0 && x < WORLD_W)
+      : [];
+    regionBoundaries = [...new Set([...(natureStartX > 0 ? [natureStartX] : []), ...explicitBoundaries])]
+      .sort((a, b) => a - b);
+    console.info('[World] Границы областей:', regionBoundaries);
 
     for (const obj of editorObjects) {
-      if (obj.src) {
-        getEditorImage(obj.src);
-      }
+      if (obj.src) getEditorImage(obj.src);
     }
 
     const spawn = level.spawn || {};
-
-    if (Number.isFinite(Number(spawn.x))) {
-      player.x = Number(spawn.x);
-    }
-
-    if (Number.isFinite(Number(spawn.y))) {
-      player.y = Number(spawn.y);
-    }
-
-    player.x = Math.max(
-      0,
-      Math.min(WORLD_W - 1, player.x)
-    );
-
-    player.y = Math.max(
-      0,
-      Math.min(WORLD_H - 1, player.y)
-    );
+    if (Number.isFinite(Number(spawn.x))) player.x = Number(spawn.x);
+    if (Number.isFinite(Number(spawn.y))) player.y = Number(spawn.y);
+    player.x = Math.max(0, Math.min(WORLD_W - 1, player.x));
+    player.y = Math.max(0, Math.min(WORLD_H - 1, player.y));
 
     if (message) {
-      message.textContent = 'Уровень загружен из редактора.';
+      message.textContent = safeWorldId === 'main'
+        ? 'Основной мир загружен.'
+        : `Загружена отдельная локация: ${level.name || safeWorldId}.`;
     }
-
     return true;
   }
 
@@ -1238,10 +1202,21 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  function getCurrentAreaBounds() {
+    let left = 0;
+    let right = WORLD_W;
+    for (const boundary of regionBoundaries) {
+      if (player.x >= boundary) left = boundary;
+      else { right = boundary; break; }
+    }
+    return { left, right };
+  }
+
   function isCurrentAreaObject(obj) {
-    if (!natureStartX || !editorMapObjects.length) return true;
+    if (!editorMapObjects.length) return true;
     const centerX = (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) / 2;
-    return player.x < natureStartX ? centerX < natureStartX : centerX >= natureStartX;
+    const bounds = getCurrentAreaBounds();
+    return centerX >= bounds.left && centerX < bounds.right;
   }
 
   function drawEditorMaps() {
@@ -1270,10 +1245,9 @@ function updateOnlinePlayerCount() {
   }
 
   function isInNatureZone(x) {
-    return (
-      !editorMapObjects.length ||
-      x >= natureStartX
-    );
+    return currentWorldId === 'main'
+      ? (!editorMapObjects.length || x >= natureStartX)
+      : true;
   }
 
   // =========================================================
@@ -1716,6 +1690,12 @@ function updateOnlinePlayerCount() {
       name: 'Дикий кабан',
       emoji: '🐗',
       hp: 100
+    },
+    {
+      id: 'golem',
+      name: 'Каменный голем',
+      emoji: '🗿',
+      hp: 180
     }
   ];
 
@@ -1810,9 +1790,10 @@ function updateOnlinePlayerCount() {
   }
 
   function createMob(kind = null, forcedArea = null) {
+    const availableMobTypes = currentWorldId === 'main' ? mobTypes.filter(item => item.id !== 'golem') : mobTypes;
     const type = kind
       ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
-      : mobTypes[Math.floor(rand() * mobTypes.length)];
+      : availableMobTypes[Math.floor(rand() * availableMobTypes.length)];
     const spawnArea = forcedArea || findMobSpawnArea(type.id);
     const pos = randomPointInMobArea(spawnArea);
     if (!pos) return null;
@@ -1830,7 +1811,7 @@ function updateOnlinePlayerCount() {
       spawnArea: spawnArea ? { x:Number(spawnArea.x), y:Number(spawnArea.y), width:Number(spawnArea.width), height:Number(spawnArea.height) } : null,
       wanderTarget: null,
       wanderTimer: rand() * 2,
-      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : 28)
+      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : (type.id === 'golem' ? 22 : 28))
     };
   }
 
@@ -2161,11 +2142,11 @@ function updateOnlinePlayerCount() {
 
     // Учитываем победу для квестов. Счётчик хранится в профиле игрока.
     const profile = ensurePlayerProfile();
-    const mobKind = ['slime', 'wolf', 'boar'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
+    const mobKind = ['slime', 'wolf', 'boar', 'golem'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
     profile.mobKills[mobKind] = (Number(profile.mobKills[mobKind]) || 0) + 1;
 
     // Трофеи позволяют выполнять предметные задания у НПС.
-    const dropByMob = { slime: 'slime_gel', wolf: 'wolf_pelt', boar: 'boar_tusk' };
+    const dropByMob = { slime: 'slime_gel', wolf: 'wolf_pelt', boar: 'boar_tusk', golem: 'stone_core' };
     const droppedItemId = dropByMob[mobKind];
     addInventoryItem(droppedItemId, 1, false);
 
@@ -2173,7 +2154,8 @@ function updateOnlinePlayerCount() {
     const bonusDrops = {
       slime: ['magic_crystal'],
       wolf: ['mana_potion'],
-      boar: ['healing_herb', 'health_potion']
+      boar: ['healing_herb', 'health_potion'],
+      golem: ['magic_crystal']
     };
     const possibleBonusDrops = bonusDrops[mobKind] || [];
     if (possibleBonusDrops.length && Math.random() < 0.2) {
@@ -2388,10 +2370,9 @@ function updateOnlinePlayerCount() {
   }
 
   function updateCamera() {
-    const maxWorldCameraX = Math.max(0, WORLD_W - viewW);
-    const forestSide = natureStartX > 0 && player.x >= natureStartX;
-    const minCameraX = forestSide ? Math.min(natureStartX, maxWorldCameraX) : 0;
-    const maxCameraX = forestSide ? maxWorldCameraX : Math.min(maxWorldCameraX, Math.max(0, natureStartX - viewW));
+    const bounds = getCurrentAreaBounds();
+    const minCameraX = bounds.left;
+    const maxCameraX = Math.max(minCameraX, bounds.right - viewW);
     camera.x = Math.max(minCameraX, Math.min(maxCameraX, player.x - viewW / 2));
     camera.y = Math.max(0, Math.min(Math.max(0, WORLD_H - viewH), player.y - viewH / 2));
   }
@@ -2404,28 +2385,55 @@ function updateOnlinePlayerCount() {
   areaTransitionButton.setAttribute('aria-label', 'Перейти в соседнюю область');
   areaTransitionButton.style.cssText = 'position:absolute;z-index:80;top:50%;transform:translateY(-50%);width:58px;height:76px;border:2px solid #d8bd79;border-radius:12px;background:linear-gradient(145deg,#344c3b,#17271e);color:#fff0c6;font:44px/1 Arial,sans-serif;box-shadow:0 5px 16px #0009;cursor:pointer;display:none;';
   canvas.parentElement?.appendChild(areaTransitionButton);
-  function hideAreaTransition(){areaTransitionButton.hidden=true;areaTransitionButton.style.display='none';}
+  let areaTransitionTarget = null;
+  function hideAreaTransition(){
+    areaTransitionButton.hidden=true;
+    areaTransitionButton.style.display='none';
+    areaTransitionTarget=null;
+  }
   function showAreaTransition(side){
     areaTransitionButton.textContent=side==='right'?'➜':'⬅';
     areaTransitionButton.style.left=side==='left'?'10px':'auto';
     areaTransitionButton.style.right=side==='right'?'10px':'auto';
-    areaTransitionButton.hidden=false;areaTransitionButton.style.display='block';
+    areaTransitionButton.hidden=false;
+    areaTransitionButton.style.display='block';
   }
   function moveToNeighbourArea(){
-    if(!natureStartX)return;
-    const citySide=player.x<natureStartX;
-    teleportPlayer({name:citySide?'Лес':'Столица',x:citySide?Math.min(WORLD_W-player.radius-1,natureStartX+72):Math.max(player.radius+1,natureStartX-72),y:player.y});
+    if(!areaTransitionTarget) return;
+    const boundary=areaTransitionTarget.boundary;
+    const side=areaTransitionTarget.side;
+    teleportPlayer({
+      name:'Соседняя территория',
+      x:side==='right'?Math.min(WORLD_W-player.radius-1,boundary+72):Math.max(player.radius+1,boundary-72),
+      y:player.y
+    });
     hideAreaTransition();
   }
   areaTransitionButton.addEventListener('click',moveToNeighbourArea);
   canvas.addEventListener('pointermove',event=>{
-    if(!natureStartX||battleOverlay?.classList.contains('open')||nicknameOverlay?.classList.contains('open')){hideAreaTransition();return;}
-    const point=canvasPoint(event),citySide=player.x<natureStartX;
-    const nearBorder=citySide?player.x>=natureStartX-190:player.x<=natureStartX+190;
-    const atEdge=citySide?point.x>=viewW-70:point.x<=70;
-    if(nearBorder&&atEdge)showAreaTransition(citySide?'right':'left');else hideAreaTransition();
+    if(!regionBoundaries.length||battleOverlay?.classList.contains('open')||nicknameOverlay?.classList.contains('open')){
+      hideAreaTransition();
+      return;
+    }
+    const point=canvasPoint(event);
+    const bounds=getCurrentAreaBounds();
+    const candidates=[];
+    if(bounds.left>0) candidates.push({boundary:bounds.left,side:'left'});
+    if(bounds.right<WORLD_W) candidates.push({boundary:bounds.right,side:'right'});
+    const nearest=candidates.sort((a,b)=>Math.abs(player.x-a.boundary)-Math.abs(player.x-b.boundary))[0];
+    if(!nearest||Math.abs(player.x-nearest.boundary)>190){
+      hideAreaTransition();
+      return;
+    }
+    const atEdge=nearest.side==='right'?point.x>=viewW-70:point.x<=70;
+    if(atEdge){
+      areaTransitionTarget=nearest;
+      showAreaTransition(nearest.side);
+    } else hideAreaTransition();
   });
-  canvas.addEventListener('pointerleave',event=>{if(event.relatedTarget!==areaTransitionButton)hideAreaTransition();});
+  canvas.addEventListener('pointerleave',event=>{
+    if(event.relatedTarget!==areaTransitionButton) hideAreaTransition();
+  });
 
   function tileVariation(col, row) {
     const n =
@@ -3013,36 +3021,39 @@ function updateOnlinePlayerCount() {
       return collider.destinations
         .map(item => ({
           name: String(item?.name || '').trim(),
+          worldId: String(item?.worldId || '').trim(),
           x: Number(item?.x),
           y: Number(item?.y)
         }))
         .filter(item =>
           item.name &&
           Number.isFinite(item.x) &&
-          Number.isFinite(item.y)
+          Number.isFinite(item.y) &&
+          (!item.worldId || /^[a-z0-9_-]{1,60}$/i.test(item.worldId))
         );
     }
 
-    // Поддержка старого текстового формата Название|X|Y.
+    // Старый формат: Название|X|Y. Новый: Название|ID_мира|X|Y.
     if (typeof collider.destinations === 'string') {
       return collider.destinations
         .split(/\r?\n/)
         .map(line => {
-          const [name, x, y] = line.split('|');
-
+          const parts = line.split('|');
+          const hasWorldId = parts.length >= 4;
           return {
-            name: String(name || '').trim(),
-            x: Number(x),
-            y: Number(y)
+            name: String(parts[0] || '').trim(),
+            worldId: hasWorldId ? String(parts[1] || '').trim() : '',
+            x: Number(hasWorldId ? parts[2] : parts[1]),
+            y: Number(hasWorldId ? parts[3] : parts[2])
           };
         })
         .filter(item =>
           item.name &&
           Number.isFinite(item.x) &&
-          Number.isFinite(item.y)
+          Number.isFinite(item.y) &&
+          (!item.worldId || /^[a-z0-9_-]{1,60}$/i.test(item.worldId))
         );
     }
-
     return [];
   }
 
@@ -3216,11 +3227,20 @@ function updateOnlinePlayerCount() {
   function teleportPlayer(destination) {
     let x = Number(destination.x);
     let y = Number(destination.y);
+    const targetWorldId = String(destination.worldId || currentWorldId).trim();
 
-    if (
-      !Number.isFinite(x) ||
-      !Number.isFinite(y)
-    ) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!/^[a-z0-9_-]{1,60}$/i.test(targetWorldId)) {
+      if (message) message.textContent = 'У портала указан некорректный ID мира.';
+      return;
+    }
+    if (targetWorldId !== currentWorldId) {
+      const targetUrl = new URL('world.html', window.location.href);
+      targetUrl.searchParams.set('world', targetWorldId);
+      targetUrl.searchParams.set('x', String(x));
+      targetUrl.searchParams.set('y', String(y));
+      closePortalMenu();
+      window.location.assign(targetUrl.toString());
       return;
     }
 
@@ -4003,8 +4023,8 @@ function updateOnlinePlayerCount() {
       return;
     }
 
-    const citySide = natureStartX > 0 && player.x < natureStartX;
-    const targetX = Math.max(citySide ? 0 : natureStartX + player.radius, Math.min(citySide ? natureStartX - player.radius : WORLD_W - player.radius, worldX));
+    const areaBounds = getCurrentAreaBounds();
+    const targetX = Math.max(areaBounds.left + player.radius, Math.min(areaBounds.right - player.radius, worldX));
 
     const targetY = Math.max(
       0,
@@ -4596,19 +4616,24 @@ function updateOnlinePlayerCount() {
     // Инициализируем Supabase.
     await initializeAccount();
 
-    // Загружаем карту из редактора.
-    await loadEditorLevel();
-
-    // Восстанавливаем сохранённую позицию персонажа.
-    if (loadedAccountProfile) {
-      if (Number.isFinite(Number(loadedAccountProfile.x))) {
-        player.x = Number(loadedAccountProfile.x);
-      }
-
-      if (Number.isFinite(Number(loadedAccountProfile.y))) {
-        player.y = Number(loadedAccountProfile.y);
-      }
+    // Если портал не передал карту, продолжаем в последнем сохранённом мире.
+    if (!hasWorldRouteOverride) {
+      const profileWorldId = String(loadedAccountProfile?.worldId || 'main');
+      currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(profileWorldId) ? profileWorldId : 'main';
     }
+
+    // Загружаем именно выбранную карту, а не основной уровень поверх неё.
+    const worldLoaded = await loadEditorLevel(currentWorldId);
+    if (!worldLoaded && currentWorldId !== 'main') {
+      currentWorldId = 'main';
+      await loadEditorLevel('main');
+    }
+
+    // Координаты из URL имеют приоритет при входе/выходе через портал.
+    if (hasWorldRouteOverride && Number.isFinite(requestedWorldX)) player.x = requestedWorldX;
+    else if (String(loadedAccountProfile?.worldId || 'main') === currentWorldId && Number.isFinite(Number(loadedAccountProfile?.x))) player.x = Number(loadedAccountProfile.x);
+    if (hasWorldRouteOverride && Number.isFinite(requestedWorldY)) player.y = requestedWorldY;
+    else if (String(loadedAccountProfile?.worldId || 'main') === currentWorldId && Number.isFinite(Number(loadedAccountProfile?.y))) player.y = Number(loadedAccountProfile.y);
 
     // Подготавливаем мир.
     makeWorld();
