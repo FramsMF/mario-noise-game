@@ -843,7 +843,6 @@ function applyInspector() {
       const portalObj=state.objects.find(o=>o.id===obj.portalId);
       if(portalObj){portalObj.x=obj.x;portalObj.y=obj.y;portalObj.width=obj.width;portalObj.height=obj.height;}
     }
-    if(obj.type==='mobSpawn') obj.mobType=$('mobSpawnKind').value;
   } else {
     obj.visible=$('objVisible').checked;
     obj.solid=$('objSolid').checked;
