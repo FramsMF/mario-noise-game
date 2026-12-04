@@ -2398,7 +2398,7 @@ function updateOnlinePlayerCount() {
     const atEdge=citySide?point.x>=viewW-70:point.x<=70;
     if(nearBorder&&atEdge)showAreaTransition(citySide?'right':'left');else hideAreaTransition();
   });
-  canvas.addEventListener('pointerleave',hideAreaTransition);
+  canvas.addEventListener('pointerleave',event=>{if(event.relatedTarget!==areaTransitionButton)hideAreaTransition();});
 
   function tileVariation(col, row) {
     const n =
