@@ -1066,16 +1066,36 @@ $('saveBtn').addEventListener('click',async()=>{
     state.dirty=false;$('statusSave').textContent='Сохранено в браузере (IndexedDB)';
   }catch(err){
     console.error('Не удалось сохранить уровень в IndexedDB:',err);
-    $('statusSave').textContent='Не удалось сохранить — используй экспорт JSON';
-    alert('Не удалось сохранить проект в браузере. Используй «Экспорт JSON». '+(err?.message||err));
+    $('statusSave').textContent='Локальное сохранение недоступно — создана резервная копия JSON';
+    // Не пытаемся записывать большой проект в localStorage: это снова
+    // приведёт к QuotaExceededError. Вместо этого сразу скачиваем резервную копию.
+    try{
+      const backup=JSON.stringify(buildExport(),null,2);
+      downloadBlob('ballomania-level-backup.json',new Blob([backup],{type:'application/json'}));
+      alert('Браузер не смог сохранить проект в IndexedDB. Резервная копия JSON скачана автоматически. Причина: '+(err?.message||err));
+    }catch(exportError){
+      console.error('Не удалось создать резервную копию:',exportError);
+      alert('Не удалось сохранить проект. Сразу используй «Экспорт JSON». '+(err?.message||err));
+    }
   }finally{button.disabled=false;}
 });
 $('exportBtn').addEventListener('click',exportJSON);
 $('importBtn').addEventListener('click',()=>$('jsonFile').click());
 $('jsonFile').addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file)return;
-  try{const data=JSON.parse(await file.text());importData(data);}
-  catch(err){alert('Ошибка импорта: '+err.message);}
+  try{
+    const data=JSON.parse(await file.text());
+    importData(data);
+    // Импортированный проект сразу фиксируем в IndexedDB, чтобы после
+    // перезагрузки редактор открыл именно эту версию, а не старый черновик.
+    await saveLevelToDatabase(buildExport());
+    state.dirty=false;
+    $('statusSave').textContent='Импортировано и сохранено в IndexedDB';
+  }
+  catch(err){
+    console.error('Ошибка импорта или сохранения проекта:',err);
+    alert('Не удалось импортировать или сохранить проект: '+(err?.message||err));
+  }
   e.target.value='';
 });
 $('closeModalBtn').addEventListener('click',()=>$('jsonModal').classList.remove('open'));
