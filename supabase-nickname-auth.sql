@@ -83,3 +83,6 @@ revoke all on function public.bal_save_player_profile(text,text,jsonb) from publ
 grant execute on function public.bal_register_player(text,text,text,jsonb) to anon, authenticated;
 grant execute on function public.bal_login_player(text,text) to anon, authenticated;
 grant execute on function public.bal_save_player_profile(text,text,jsonb) to anon, authenticated;
+
+-- Обновляем кэш схемы PostgREST, чтобы RPC-функции стали доступны клиенту.
+notify pgrst, 'reload schema';
