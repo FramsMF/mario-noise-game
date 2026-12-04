@@ -1050,13 +1050,14 @@ function updateOnlinePlayerCount() {
       const settings = await response.json();
       if (settings?.format !== 'BallomaniaWorldSettings' || settings.worldId !== 'main') return level;
 
+      const existingBoundaries = Array.isArray(level.world?.boundaries) ? level.world.boundaries : [];
+      const configuredBoundaries = Array.isArray(settings.boundaries) ? settings.boundaries : [];
       level.world = {
         ...(level.world || {}),
-        boundaries: Array.isArray(settings.boundaries)
-          ? settings.boundaries.map(Number).filter(value =>
-              Number.isFinite(value) && value > 0 && value < Number(level.world?.width || WORLD_W)
-            )
-          : (level.world?.boundaries || [])
+        boundaries: [...new Set([...existingBoundaries, ...configuredBoundaries]
+          .map(Number)
+          .filter(value => Number.isFinite(value) && value > 0 && value < Number(level.world?.width || WORLD_W)))]
+          .sort((a, b) => a - b)
       };
 
       if (settings.portalDestinations && Array.isArray(level.colliders)) {
@@ -1428,6 +1429,17 @@ function updateOnlinePlayerCount() {
       }
 
       blockRectGrid(obj);
+    }
+
+    // Заполняем границы стеной в сетке поиска пути.
+    // Переход между соседними территориями остаётся через стрелку у края экрана.
+    for (const boundary of regionBoundaries) {
+      blockRectGrid({
+        x: boundary - TILE / 2,
+        y: 0,
+        width: TILE,
+        height: WORLD_H
+      });
     }
   }
 
