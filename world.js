@@ -1234,7 +1234,7 @@ function updateOnlinePlayerCount() {
       if (obj.type === 'npc' && obj.visible !== false && visible(Number(obj.x) + Number(obj.width) / 2, Number(obj.y), 100)) {
         const labelX = Number(obj.x) + Number(obj.width) / 2 - camera.x;
         const labelY = Number(obj.y) - camera.y - 12;
-        drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, 'Задание');
+        drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, obj.shop?.enabled ? 'Торговец' : 'Задание');
       }
     }
   }
@@ -1856,7 +1856,7 @@ function updateOnlinePlayerCount() {
 
   function drawMobs() {
     for (const mob of mobs) {
-      if (!mob.alive || !visible(mob.x, mob.y, 55)) {
+      if (!mob.alive || !isCurrentAreaObject({x:mob.x,y:mob.y,width:1,height:1}) || !visible(mob.x, mob.y, 55)) {
         continue;
       }
 
@@ -2785,7 +2785,7 @@ function updateOnlinePlayerCount() {
 
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
-      if (!visible(remote.x, remote.y, 55)) continue;
+      if (!isCurrentAreaObject({x:remote.x,y:remote.y,width:1,height:1}) || !visible(remote.x, remote.y, 55)) continue;
 
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
@@ -3404,6 +3404,63 @@ function updateOnlinePlayerCount() {
     currentNpcObject = npc;
     renderNpcQuestDialog(npc);
   }
+  let npcShopOverlay = null;
+
+  function openNpcShop(npc) {
+    if (!npc?.shop?.enabled) return;
+    npcShopOverlay?.remove();
+    if (!document.getElementById('ballomaniaNpcShopStyles')) {
+      const style = document.createElement('style');
+      style.id = 'ballomaniaNpcShopStyles';
+      style.textContent = `.npc-shop-overlay{position:fixed;inset:0;z-index:14500;display:flex;align-items:center;justify-content:center;padding:16px;background:#04090ecc;backdrop-filter:blur(3px);font-family:Arial,sans-serif}.npc-shop-card{width:min(760px,96vw);max-height:88vh;overflow:auto;padding:20px;border:2px solid #c5a96a;border-radius:13px;background:linear-gradient(155deg,#344b42,#17271f);color:#f4ead2;box-shadow:0 18px 55px #000b}.npc-shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.npc-shop-head h2{margin:0;color:#f0d48e;font-size:22px}.npc-shop-close{width:36px;height:36px;border:1px solid #b69a5e;border-radius:8px;background:#405d3d;color:#fff;font-size:23px;cursor:pointer}.npc-shop-coins{color:#ffe39a;font-weight:bold;margin-bottom:12px}.npc-shop-section{margin:12px 0;padding:12px;border:1px solid #647b61;border-radius:9px;background:#14231bd9}.npc-shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.npc-shop-item{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #667b5e;border-radius:7px;background:#293d30}.npc-shop-item .info{flex:1;min-width:0}.npc-shop-item small{display:block;color:#c1d0b7}.npc-shop-item button{border:1px solid #c5a96a;border-radius:6px;padding:6px 9px;background:#718d48;color:white;cursor:pointer}.npc-shop-item button:disabled{opacity:.45;cursor:not-allowed}.npc-shop-empty{color:#bdcbb6;font-size:13px}`;
+      document.head.appendChild(style);
+    }
+    const overlay=document.createElement('div');overlay.className='npc-shop-overlay';
+    const card=document.createElement('div');card.className='npc-shop-card';
+    const head=document.createElement('div');head.className='npc-shop-head';
+    const title=document.createElement('h2');title.textContent='Торговец: '+String(npc.name||'Продавец');
+    const close=document.createElement('button');close.className='npc-shop-close';close.type='button';close.textContent='×';close.addEventListener('click',()=>overlay.remove());
+    head.append(title,close);
+    const balance=document.createElement('div');balance.className='npc-shop-coins';
+    const goods=document.createElement('section');goods.className='npc-shop-section';
+    const goodsTitle=document.createElement('h3');goodsTitle.textContent='Товары продавца';
+    const grid=document.createElement('div');grid.className='npc-shop-grid';goods.append(goodsTitle,grid);
+    const selling=document.createElement('section');selling.className='npc-shop-section';
+    const sellingTitle=document.createElement('h3');sellingTitle.textContent='Продать предметы';
+    const sellingGrid=document.createElement('div');sellingGrid.className='npc-shop-grid';selling.append(sellingTitle,sellingGrid);
+    card.append(head,balance,goods,selling);overlay.appendChild(card);
+    overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
+    document.body.appendChild(overlay);npcShopOverlay=overlay;
+    const categories=Array.isArray(npc.shop.categories)?npc.shop.categories:[];
+    const available=QUEST_ITEMS.filter(item=>categories.includes(item.category));
+    function refresh(){
+      balance.textContent='Баланс: '+Math.max(0,Number(coins)||0)+' ОГЭшек 🪙';grid.replaceChildren();
+      if(!available.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Товары не выбраны. Настрой категории в редакторе.';grid.appendChild(empty);}
+      for(const item of available){
+        const row=document.createElement('div');row.className='npc-shop-item';
+        const info=document.createElement('div');info.className='info';info.textContent=item.icon+' '+item.name;
+        const price=document.createElement('small');price.textContent=item.price+' ОГЭшек';info.appendChild(price);
+        const buy=document.createElement('button');buy.type='button';buy.textContent='Купить';buy.disabled=coins<item.price;
+        buy.addEventListener('click',()=>{if(coins<item.price)return;coins-=item.price;addInventoryItem(item.id,1,false);savePlayerProfile(true);updateCoins();refresh();renderInventory();});
+        row.append(info,buy);grid.appendChild(row);
+      }
+      sellingGrid.replaceChildren();const inventory=ensurePlayerProfile().inventory;
+      if(!inventory.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='В инвентаре пока нет предметов для продажи.';sellingGrid.appendChild(empty);}
+      inventory.forEach(entry=>{
+        const itemId=typeof entry==='string'?entry:String(entry.itemId||entry.id||'unknown_item');
+        const itemInfo=getQuestItem(itemId);const count=typeof entry==='string'?1:Math.max(1,Number(entry.quantity??entry.count??1)||1);
+        const unitPrice=Math.max(1,Math.floor((Number(itemInfo.price)||2)/2));
+        const row=document.createElement('div');row.className='npc-shop-item';
+        const info=document.createElement('div');info.className='info';info.textContent=(typeof entry==='string'?itemInfo.icon:(entry.icon||itemInfo.icon))+' '+(typeof entry==='string'?itemInfo.name:(entry.name||itemInfo.name));
+        const price=document.createElement('small');price.textContent='×'+count+' · '+unitPrice+' ОГЭшек за штуку';info.appendChild(price);
+        const sell=document.createElement('button');sell.type='button';sell.textContent='Продать 1';
+        sell.addEventListener('click',()=>{if(!removeInventoryItem(itemId,1))return;coins+=unitPrice;savePlayerProfile(true);updateCoins();refresh();renderInventory();});
+        row.append(info,sell);sellingGrid.appendChild(row);
+      });
+    }
+    refresh();
+  }
+
 
   function acceptNpcQuest(npc) {
     const quest = npc?.quest || {};
@@ -3882,7 +3939,8 @@ function updateOnlinePlayerCount() {
     if (npc) {
       player.path = [];
       player.target = null;
-      openNpcQuest(npc);
+      if (npc.shop?.enabled) openNpcShop(npc);
+      else openNpcQuest(npc);
       return;
     }
 
@@ -3924,11 +3982,15 @@ function updateOnlinePlayerCount() {
       battleOverlay?.classList.contains('open') ||
       nicknameOverlay?.classList.contains('open') ||
       isPortalMenuOpen() ||
-      isNpcQuestDialogOpen()
+      isNpcQuestDialogOpen() ||
+      npcShopOverlay?.isConnected
     ) {
       return;
     }
 
+    const citySide = natureStartX > 0 && player.x < natureStartX;
+    const areaMinX = citySide ? 0 : natureStartX + player.radius;
+    const areaMaxX = citySide ? natureStartX - player.radius : WORLD_W - player.radius;
     let remaining = PLAYER_SPEED * dt;
 
     while (
@@ -3943,13 +4005,13 @@ function updateOnlinePlayerCount() {
       const distance = Math.hypot(dx, dy);
 
       if (distance <= remaining + 0.5) {
-        player.x = next.x;
+        player.x = Math.max(areaMinX, Math.min(areaMaxX, next.x));
         player.y = next.y;
 
         player.path.shift();
         remaining -= distance;
       } else {
-        player.x += dx / distance * remaining;
+        player.x = Math.max(areaMinX, Math.min(areaMaxX, player.x + dx / distance * remaining));
         player.y += dy / distance * remaining;
 
         remaining = 0;
@@ -4230,6 +4292,7 @@ function updateOnlinePlayerCount() {
     lastTime = timestamp;
 
     updatePlayer(dt);
+    updateMobs(dt);
     updateOtherPlayers(dt);
     if (timestamp - lastProfileSave > PROFILE_AUTOSAVE_INTERVAL) savePlayerProfile();
     updateCamera();
