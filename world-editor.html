@@ -658,7 +658,7 @@ function formatDestinations(destinations) {
     .map(d=>{
       const name=String(d.name||'Локация').replace(/[|\r\n]/g,' ');
       const x=Number(d.x)||0, y=Number(d.y)||0;
-      return d.worldId && d.worldId!=='main'
+      return d.worldId && d.worldId!==activeWorldId
         ? `${name}|${String(d.worldId).replace(/[|\r\n]/g,'')}|${x}|${y}`
         : `${name}|${x}|${y}`;
     })
