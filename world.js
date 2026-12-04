@@ -203,119 +203,66 @@
     const email = String(document.getElementById('accountEmail')?.value || '').trim();
     const password = String(document.getElementById('accountPassword')?.value || '');
     const value = String(nicknameInput?.value || '').trim().slice(0, 30);
+    const nickname = mode === 'signup' ? value : String(nicknameInput?.value || '').trim().slice(0, 30);
 
-    const reusingSignedInSession = mode === 'signup' && !!currentAccountId;
-    if ((!email || !password) && !reusingSignedInSession) {
-      if (nicknameError) nicknameError.textContent = 'Введи электронную почту и пароль.';
-      return;
-    }
-    if (password.length < 6 && !reusingSignedInSession) {
-      if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 6 символов.';
-      return;
-    }
-    if (mode === 'signup' && !value && !currentAccountId) {
-      if (nicknameError) nicknameError.textContent = 'Придумай игровой никнейм.';
+    if (!nickname) {
+      if (nicknameError) nicknameError.textContent = 'Введи игровой никнейм.';
       nicknameInput?.focus();
       return;
     }
+    if (password.length < 8) {
+      if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 8 символов.';
+      document.getElementById('accountPassword')?.focus();
+      return;
+    }
+    if (mode === 'signup' && !email) {
+      if (nicknameError) nicknameError.textContent = 'Введи почту для контактной информации профиля.';
+      document.getElementById('accountEmail')?.focus();
+      return;
+    }
     if (!globalSupabase) {
-  try {
-    if (!window.supabase?.createClient) {
-      throw new Error(
-        'Библиотека Supabase не загружена. Проверь world.html.'
-      );
+      if (nicknameError) nicknameError.textContent = 'Нет подключения к Supabase.';
+      return;
     }
-
-    globalSupabase = window.supabase.createClient(
-      SUPABASE_URL,
-      SUPABASE_PUBLIC_KEY,
-      {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true
-        }
-      }
-    );
-
-  } catch (error) {
-    console.error(
-      'Supabase client initialization error:',
-      error
-    );
-
-    if (nicknameError) {
-      nicknameError.textContent =
-        `Ошибка подключения: ${error.message}`;
-    }
-
-    return;
-  }
-}
 
     const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
     buttons.forEach(button => { if (button) button.disabled = true; });
     if (nicknameError) nicknameError.textContent = mode === 'signup' ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
 
     try {
-      let session = null;
+      const initialProfile = {
+        version: 1,
+        nickname,
+        email: email || '',
+        race: raceSelect?.value || savedCharacter?.race || 'human',
+        class: classSelect?.value || savedCharacter?.class || 'mage',
+        coins: Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0),
+        hp: PLAYER_MAX_HP,
+        x: Number(player.x) || WORLD_W / 2,
+        y: Number(player.y) || WORLD_H / 2,
+        inventory: [],
+        mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
+        completedQuests: [],
+        activeQuest: null,
+        updated_at: new Date().toISOString()
+      };
 
-      // Если сессия уже существует, но профиль персонажа ещё не создан,
-      // используем текущий аккаунт, не пытаясь регистрировать его повторно.
-      if (currentAccountId && mode === 'signup') {
-        const { data: sessionData, error: sessionError } = await globalSupabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        session = sessionData?.session || null;
-      } else if (mode === 'signup') {
-        const result = await globalSupabase.auth.signUp({ email, password });
-        if (result.error) throw result.error;
-        session = result.data?.session || null;
+      const { data, error } = await globalSupabase.rpc(
+        mode === 'signup' ? 'bal_register_player' : 'bal_login_player',
+        mode === 'signup'
+          ? { p_nickname: nickname, p_password: password, p_email: email, p_profile: initialProfile }
+          : { p_nickname: nickname, p_password: password }
+      );
+      if (error) throw error;
+      if (!data?.account_id) throw new Error('Сервер не вернул данные аккаунта.');
+
+      currentAccountId = String(data.account_id);
+      accountNickname = nickname;
+      accountPassword = password;
+      currentUserMetadata = {};
+      if (data.profile && typeof data.profile === 'object') {
+        applySavedProfile(data.profile);
       } else {
-        const result = await globalSupabase.auth.signInWithPassword({ email, password });
-        if (result.error) throw result.error;
-        session = result.data?.session || null;
-      }
-
-      if (!session?.user) {
-        if (nicknameError) nicknameError.textContent =
-          'Supabase не вернул активную сессию. Проверь, что Confirm email выключен в настройках Authentication → Providers → Email.';
-        return;
-      }
-
-      currentAccountId = session.user.id;
-      currentUserMetadata = { ...(session.user.user_metadata || {}) };
-
-      const existingProfile = currentUserMetadata.ballomania_profile;
-      if (existingProfile && typeof existingProfile === 'object') {
-        applySavedProfile(existingProfile);
-      } else {
-        const localCoins = (() => {
-          try { return Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0); }
-          catch (_) { return 0; }
-        })();
-        const initialProfile = {
-          version: 1,
-          nickname: value || String(savedCharacter?.nickname || 'Игрок').trim().slice(0, 30),
-          race: raceSelect?.value || savedCharacter?.race || 'human',
-          class: classSelect?.value || savedCharacter?.class || 'mage',
-          coins: localCoins,
-          hp: PLAYER_MAX_HP,
-          x: Number(player.x) || WORLD_W / 2,
-          y: Number(player.y) || WORLD_H / 2,
-          inventory: [],
-          mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
-          completedQuests: [],
-          activeQuest: null,
-          updated_at: new Date().toISOString()
-        };
-
-        // Игровой профиль хранится в user_metadata аккаунта Supabase Auth.
-        // Пароль в metadata или в localStorage не записывается.
-        const { data: updateData, error: updateError } = await globalSupabase.auth.updateUser({
-          data: { ...currentUserMetadata, ballomania_profile: initialProfile }
-        });
-        if (updateError) throw updateError;
-        currentUserMetadata = { ...(updateData?.user?.user_metadata || currentUserMetadata) };
         applySavedProfile(initialProfile);
       }
 
@@ -336,7 +283,7 @@
     } catch (error) {
       console.error('Account sign-in error:', error);
       if (nicknameError) nicknameError.textContent =
-        error.message || 'Не удалось выполнить вход. Проверь данные и попробуй снова.';
+        error.message || 'Не удалось выполнить вход. Проверь никнейм и пароль.';
     } finally {
       buttons.forEach(button => { if (button) button.disabled = false; });
     }
@@ -348,6 +295,36 @@
     if (e.key === 'Enter') acceptCharacterCreation('signup');
   });
 
+  const SUPABASE_URL =
+    'https://juchryyubxkuapnaqelj.supabase.co';
+
+  const SUPABASE_PUBLIC_KEY =
+    'sb_publishable_l75mr1kAzXwX6aPUEvruEA_GfmLKIE-';
+
+  const GLOBAL_CHANNEL_NAME = 'bal-open-world-global-v1';
+
+  let myCharacterId = '';
+
+  try {
+    myCharacterId = localStorage.getItem(
+      'bal-rpg-character-id'
+    ) || '';
+
+    if (!myCharacterId) {
+      myCharacterId =
+        (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      localStorage.setItem('bal-rpg-character-id', myCharacterId);
+    }
+  } catch (_) {
+    myCharacterId = `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  let globalSupabase = null;
+  let globalChannel = null;
+  let globalOnlineReady = false;
   // =========================================================
   // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
   // =========================================================
@@ -427,6 +404,8 @@ function updateOnlinePlayerCount() {
 
   let currentAccountId = '';
   let currentUserMetadata = {};
+  let accountNickname = '';
+  let accountPassword = '';
   let loadedAccountProfile = null;
   let lastProfileSave = 0;
   let profileSaveInFlight = false;
@@ -619,11 +598,13 @@ function updateOnlinePlayerCount() {
     };
 
     try {
-      const { data, error } = await globalSupabase.auth.updateUser({
-        data: { ...currentUserMetadata, ballomania_profile: profile }
+      const { data, error } = await globalSupabase.rpc('bal_save_player_profile', {
+        p_nickname: accountNickname,
+        p_password: accountPassword,
+        p_profile: profile
       });
       if (error) throw error;
-      currentUserMetadata = { ...(data?.user?.user_metadata || currentUserMetadata), ballomania_profile: profile };
+      if (data?.profile) loadedAccountProfile = data.profile;
       // Не заменяем актуальный локальный профиль снимком, созданным до await.
       // За время запроса игрок мог сдать квест или изменить инвентарь.
       // Если есть очередь сохранения, следующий запрос запишет уже новое состояние.
@@ -646,30 +627,11 @@ function updateOnlinePlayerCount() {
       if (nicknameError) nicknameError.textContent = 'Не загрузилась библиотека Supabase.';
       return;
     }
-
     globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
     });
-
-    const { data, error } = await globalSupabase.auth.getSession();
-    if (error) throw error;
-    const session = data?.session;
-
-    if (session?.user) {
-      currentAccountId = session.user.id;
-      currentUserMetadata = { ...(session.user.user_metadata || {}) };
-      if (session.user.email && document.getElementById('accountEmail')) {
-        document.getElementById('accountEmail').value = session.user.email;
-      }
-
-      const profile = currentUserMetadata.ballomania_profile;
-      if (profile && typeof profile === 'object') {
-        applySavedProfile(profile);
-        nicknameOverlay?.classList.remove('open');
-      } else if (nicknameError) {
-        nicknameError.textContent = 'Аккаунт уже авторизован. Создай персонажа, чтобы начать игру.';
-      }
-    }
+    // Вход выполняется по игровому никнейму и паролю через SQL RPC.
+    // Почта не участвует в аутентификации и хранится только в профиле.
   }
 
   function multiplayerPayload() {
