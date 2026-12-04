@@ -1219,7 +1219,7 @@
         "requirement": {
           "type": "kill",
           "mobType": "slime",
-          "count": 10
+          "count": 5
         },
         "reward": {
           "type": "coins",
@@ -1227,6 +1227,10 @@
           "itemId": "health_potion",
           "count": 1
         }
+      },
+      "shop": {
+        "enabled": false,
+        "categories": []
       }
     },
     {
