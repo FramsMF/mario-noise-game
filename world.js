@@ -679,8 +679,13 @@ function updateOnlinePlayerCount() {
     presenceLastSent = now;
 
     globalChannel
-      .track(multiplayerPayload())
-      .catch(err => console.warn('Presence track failed:', err));
+  .track(multiplayerPayload())
+  .then(() => {
+    updateOnlinePlayerCount();
+  })
+  .catch(err => {
+    console.warn('Presence track failed:', err);
+  });
   }
 
   function sendMovement(force = false) {
@@ -772,6 +777,7 @@ function updateOnlinePlayerCount() {
         otherPlayers.delete(id);
       }
     }
+        updateOnlinePlayerCount();
   }
 
   function initGlobalWorld() {
@@ -868,6 +874,7 @@ function updateOnlinePlayerCount() {
 
             sendPresence(true);
             sendMovement(true);
+            updateOnlinePlayerCount();
 
             if (message) {
               message.textContent =
@@ -2650,6 +2657,10 @@ function updateOnlinePlayerCount() {
     const y = player.y - camera.y;
 
     ctx.save();
+
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#1c301e66';
     ctx.beginPath();
