@@ -672,7 +672,7 @@ function syncInspector() {
   $('objSolid').checked=!!obj.solid;
   $('objVisible').parentElement.classList.toggle('hidden',isCollider);
   $('objSolid').parentElement.classList.toggle('hidden',isCollider);
-  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':'Обычный коллайдер'):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС с квестом':'Объект')));
+  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':'Объект')));
   $('objSource').textContent=obj.src?`PNG: ${obj.src}`:(isCollider?'Отдельная область взаимодействия':'');
   $('colliderInspector').classList.toggle('hidden',!isCollider);
   $('portalColliderInspector').classList.toggle('hidden',!isCollider || obj.type!=='portal');
@@ -836,8 +836,9 @@ function applyInspector() {
   obj.width=Math.max(1,Number($('objW').value)||1);
   obj.height=Math.max(1,Number($('objH').value)||1);
   if(state.selected.kind==='collider'){
-    obj.type=$('colliderKind').value==='portal'?'portal':'solid';
+    obj.type=$('colliderKind').value==='portal'?'portal':($('colliderKind').value==='mobSpawn'?'mobSpawn':'solid');
     obj.destinations=obj.type==='portal'?parseDestinations($('colliderDestinations').value):[];
+    if(obj.type==='mobSpawn') obj.mobType=$('mobSpawnKind').value;
     if(obj.type==='portal' && obj.portalId){
       const portalObj=state.objects.find(o=>o.id===obj.portalId);
       if(portalObj){portalObj.x=obj.x;portalObj.y=obj.y;portalObj.width=obj.width;portalObj.height=obj.height;}
@@ -999,7 +1000,7 @@ $('deleteBtn').addEventListener('click',()=>{
 $('duplicateBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
   snapshot();
-  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined};
+  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,shop:o.shop?JSON.parse(JSON.stringify(o.shop)):undefined};
   if(copy.quest){copy.quest.name=uniqueNpcQuestTitle(`${copy.quest.name||'Квест'} (копия)`);}
   state.objects.push(copy);
   if(o.type==='portal'){
