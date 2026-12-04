@@ -999,6 +999,28 @@ async function loadPublishedWorld(worldId) {
   const data=await response.json();
   return data?.format==='BallomaniaWorldLevel'&&data.world?data:null;
 }
+async function applyWorldSettingsToEditor(data,worldId='main') {
+  if(!data||worldId!=='main') return data;
+  try {
+    const url=new URL('world-settings.json',window.location.href);
+    url.searchParams.set('v',String(Date.now()));
+    const response=await fetch(url.toString(),{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok) return data;
+    const settings=await response.json();
+    if(settings?.format!=='BallomaniaWorldSettings'||settings.worldId!=='main') return data;
+    data.world={...(data.world||{}),boundaries:Array.isArray(settings.boundaries)?settings.boundaries.map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<Number(data.world?.width||0)):[]};
+    if(settings.portalDestinations&&Array.isArray(data.colliders)) {
+      for(const [colliderId,destinations] of Object.entries(settings.portalDestinations)) {
+        const collider=data.colliders.find(item=>item?.id===colliderId);
+        if(!collider||!Array.isArray(destinations)) continue;
+        const old=Array.isArray(collider.destinations)?collider.destinations:[];
+        const preserved=old.filter(item=>!destinations.some(next=>(next.worldId||'')===(item?.worldId||'')&&String(next.name||'')===String(item?.name||'')));
+        collider.destinations=[...preserved,...destinations];
+      }
+    }
+  } catch(err) { console.warn('Не удалось загрузить настройки границ:',err); }
+  return data;
+}
 function syncWorldControls() {
   const select=$('worldSelect');
   select.replaceChildren();
@@ -1033,6 +1055,7 @@ async function switchEditorWorld(worldId) {
   activeWorldId=worldId;
   activeWorldName=target.name;
   if(data) {
+    data=await applyWorldSettingsToEditor(data,worldId);
     importData(data);
     state.dirty=false;
     $('statusSave').textContent='Мир загружен';
@@ -1466,6 +1489,7 @@ fitWorld();
       catch(err) { console.warn('Не удалось загрузить опубликованную карту:',err); }
     }
     if(data?.format==='BallomaniaWorldLevel'){
+      data=await applyWorldSettingsToEditor(data,'main');
       activeWorldId='main';activeWorldName='Основной мир';
       importData(data);state.dirty=false;$('statusSave').textContent='Основной мир загружен';
     }
