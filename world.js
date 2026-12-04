@@ -1781,15 +1781,17 @@ function updateOnlinePlayerCount() {
       if (mobs.some(m => m.alive && Math.hypot(x - m.x, y - m.y) < 70)) continue;
       return { x, y };
     }
-    return randomFreePosition(0);
+    // Не переносим моба за пределы назначенной зоны, если в ней нет свободной клетки.
+    return null;
   }
 
-  function createMob(kind = null) {
+  function createMob(kind = null, forcedArea = null) {
     const type = kind
       ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
       : mobTypes[Math.floor(rand() * mobTypes.length)];
-    const spawnArea = findMobSpawnArea(type.id);
+    const spawnArea = forcedArea || findMobSpawnArea(type.id);
     const pos = randomPointInMobArea(spawnArea);
+    if (!pos) return null;
     return {
       id: nextMobId++,
       kind: type.id,
@@ -1854,9 +1856,23 @@ function updateOnlinePlayerCount() {
 
   function spawnMobs() {
     mobs = [];
+    const spawnAreas = editorColliders.filter(area => area && area.type === 'mobSpawn');
+
+    if (spawnAreas.length) {
+      // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
+      for (const area of spawnAreas) {
+        const kind = mobTypes.some(type => type.id === area.mobType) ? area.mobType : 'slime';
+        for (let i = 0; i < 6; i++) {
+          const mob = createMob(kind, area);
+          if (mob) mobs.push(mob);
+        }
+      }
+      return;
+    }
 
     for (let i = 0; i < 18; i++) {
-      mobs.push(createMob());
+      const mob = createMob();
+      if (mob) mobs.push(mob);
     }
   }
 
