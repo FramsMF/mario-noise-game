@@ -4083,44 +4083,324 @@
     requestAnimationFrame(loop);
   }
 
+    // =========================================================
+  // ЗАГРУЗОЧНЫЙ ЭКРАН
   // =========================================================
-  // ЗАПУСК
-  // =========================================================
-  async function startGame() {
-    ensureQuestJournalButton();
-    await initializeAccount();
-    await loadEditorLevel();
-    if (loadedAccountProfile) {
-      if (Number.isFinite(Number(loadedAccountProfile.x))) player.x = Number(loadedAccountProfile.x);
-      if (Number.isFinite(Number(loadedAccountProfile.y))) player.y = Number(loadedAccountProfile.y);
+  const loadingStyle = document.createElement('style');
+
+  loadingStyle.textContent = `
+    #ballomaniaLoadingScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      overflow: hidden;
+      background: #101923;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity .45s ease, visibility .45s ease;
+      font-family: Arial, sans-serif;
     }
 
-    makeWorld();
-    spawnMobs();
+    #ballomaniaLoadingScreen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
 
-    updateCoins();
-    updateBattleBars();
-    initGlobalWorld();
+    #ballomaniaLoadingBackground {
+      position: absolute;
+      inset: 0;
+      background-image: url("background.png");
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: cover;
+    }
 
-    window.addEventListener('pagehide', () => {
-      savePlayerProfile(true);
-      disconnectGlobalWorld();
-    });
+    #ballomaniaLoadingBottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 22px 24px 25px;
+      background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, .88),
+        rgba(0, 0, 0, .48),
+        transparent
+      );
+    }
 
-    window.addEventListener('resize', resize);
+    #ballomaniaLoadingText {
+      margin: 0 auto 12px;
+      max-width: 700px;
+      color: #fff;
+      text-align: center;
+      font-size: 14px;
+      font-weight: bold;
+      text-shadow: 0 2px 5px #000;
+    }
 
-    resize();
-    drawMiniMap();
+    #ballomaniaLoadingTrack {
+      width: min(700px, 90vw);
+      height: 13px;
+      margin: 0 auto;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.65);
+      border-radius: 10px;
+      background: rgba(0,0,0,.65);
+      box-shadow: 0 2px 8px #000;
+    }
 
-    requestAnimationFrame(loop);
+    #ballomaniaLoadingFill {
+      width: 0%;
+      height: 100%;
+      border-radius: 10px;
+      background: linear-gradient(
+        90deg,
+        #4b9bd1,
+        #8bd6ff,
+        #d5f4ff
+      );
+      box-shadow: 0 0 12px rgba(100,190,255,.75);
+      transition: width .2s ease;
+    }
+
+    @media(max-width:600px) {
+      #ballomaniaLoadingBottom {
+        padding: 16px 12px 20px;
+      }
+
+      #ballomaniaLoadingText {
+        font-size: 12px;
+      }
+    }
+  `;
+
+  document.head.appendChild(loadingStyle);
+
+  const loadingScreen = document.createElement('div');
+  loadingScreen.id = 'ballomaniaLoadingScreen';
+
+  const loadingBackground = document.createElement('div');
+  loadingBackground.id = 'ballomaniaLoadingBackground';
+
+  const loadingBottom = document.createElement('div');
+  loadingBottom.id = 'ballomaniaLoadingBottom';
+
+  const loadingText = document.createElement('div');
+  loadingText.id = 'ballomaniaLoadingText';
+  loadingText.textContent = 'Загрузка мира...';
+
+  const loadingTrack = document.createElement('div');
+  loadingTrack.id = 'ballomaniaLoadingTrack';
+
+  const loadingFill = document.createElement('div');
+  loadingFill.id = 'ballomaniaLoadingFill';
+
+  loadingTrack.appendChild(loadingFill);
+  loadingBottom.append(loadingText, loadingTrack);
+  loadingScreen.append(loadingBackground, loadingBottom);
+
+  document.body.appendChild(loadingScreen);
+
+  let loadingProgress = 0;
+
+  function setLoadingProgress(value, text) {
+    loadingProgress = Math.max(
+      0,
+      Math.min(100, Number(value) || 0)
+    );
+
+    loadingFill.style.width = `${loadingProgress}%`;
+
+    if (text) {
+      loadingText.textContent = text;
+    }
   }
 
-  startGame().catch(error => {
-    console.error('Ошибка запуска игрового мира:', error);
+  // Пока игра загружается, плавно увеличиваем индикатор.
+  // До завершения инициализации он не доходит до 100%.
+  const loadingProgressTimer = window.setInterval(() => {
+    if (loadingProgress < 90) {
+      const difference = 90 - loadingProgress;
+      const increase = Math.max(0.25, difference * 0.035);
 
-    if (message) {
-      message.textContent =
-        'Не удалось загрузить мир. Проверь консоль браузера.';
+      setLoadingProgress(
+        Math.min(90, loadingProgress + increase),
+        'Загрузка мира...'
+      );
     }
+  }, 120);
+
+  function finishLoadingScreen(text = 'Мир загружен!') {
+    window.clearInterval(loadingProgressTimer);
+
+    setLoadingProgress(100, text);
+
+    window.setTimeout(() => {
+      loadingScreen.classList.add('hidden');
+
+      window.setTimeout(() => {
+        loadingScreen.remove();
+        loadingStyle.remove();
+      }, 500);
+    }, 300);
+  }
+
+  // =========================================================
+  // МУЗЫКА В ЗАВИСИМОСТИ ОТ МЕСТОПОЛОЖЕНИЯ
+  // =========================================================
+
+  const WORLD_MUSIC = {
+    forest: 'music/03 - Crossroad at Dawn.mp3',
+    capital: 'music/05 - Merchant Ships From The East.mp3'
+  };
+
+  const worldMusic = new Audio();
+
+  worldMusic.loop = true;
+  worldMusic.volume = 0.35;
+  worldMusic.preload = 'auto';
+
+  let activeMusicLocation = '';
+  let musicUnlocked = false;
+
+  function getMusicLocation() {
+    // В редакторской карте природная зона начинается
+    // с координаты natureStartX.
+    //
+    // Слева от неё находится столица.
+    // Справа от неё находится лес.
+
+    return player.x >= natureStartX
+      ? 'forest'
+      : 'capital';
+  }
+
+  function updateWorldMusic(force = false) {
+    const location = getMusicLocation();
+
+    if (
+      !force &&
+      location === activeMusicLocation
+    ) {
+      return;
+    }
+
+    activeMusicLocation = location;
+
+    const musicFile = WORLD_MUSIC[location];
+
+    if (!musicFile) return;
+
+    worldMusic.pause();
+
+    worldMusic.src = musicFile;
+    worldMusic.load();
+
+    // Браузеры могут запрещать автоматический запуск звука.
+    // Поэтому музыка начинает играть после первого действия игрока.
+    if (musicUnlocked) {
+      const playback = worldMusic.play();
+
+      if (playback && typeof playback.catch === 'function') {
+        playback.catch(error => {
+          console.warn(
+            '[World Music] Не удалось запустить музыку:',
+            error
+          );
+        });
+      }
+    }
+
+    console.info(
+      `[World Music] Местность: ${location}; трек: ${musicFile}`
+    );
+  }
+
+  function unlockWorldMusic() {
+    if (musicUnlocked) return;
+
+    musicUnlocked = true;
+
+    // Проверяем местоположение ещё раз перед запуском.
+    updateWorldMusic(true);
+
+    const playback = worldMusic.play();
+
+    if (playback && typeof playback.catch === 'function') {
+      playback.catch(error => {
+        console.warn(
+          '[World Music] Браузер заблокировал воспроизведение:',
+          error
+        );
+      });
+    }
+  }
+
+  // Первое взаимодействие с игрой разрешает воспроизведение музыки.
+  document.addEventListener(
+    'pointerdown',
+    unlockWorldMusic
+  );
+
+  document.addEventListener(
+    'keydown',
+    unlockWorldMusic
+  );
+
+  worldMusic.addEventListener('error', () => {
+    console.warn(
+      '[World Music] Не удалось загрузить музыкальный файл:',
+      worldMusic.src
+    );
   });
+
+  // Проверяем местоположение игрока.
+  // При переходе из столицы в лес или обратно музыка меняется.
+  const musicLocationTimer = window.setInterval(() => {
+    updateWorldMusic();
+  }, 250);
+
+  window.addEventListener('pagehide', () => {
+    worldMusic.pause();
+    window.clearInterval(musicLocationTimer);
+  });
+
+  // =========================================================
+  // ЗАПУСК ИГРЫ
+  // =========================================================
+
+  async function launchBallomania() {
+    try {
+      setLoadingProgress(5, 'Подготовка игры...');
+
+      await startGame();
+
+      setLoadingProgress(95, 'Подготавливаем игровой мир...');
+
+      // Определяем музыку по фактическому положению игрока
+      // после загрузки сохранённого персонажа и карты.
+      updateWorldMusic(true);
+
+      setLoadingProgress(100, 'Мир загружен!');
+
+      finishLoadingScreen('Мир загружен!');
+
+    } catch (error) {
+      console.error(
+        'Ошибка запуска игрового мира:',
+        error
+      );
+
+      if (message) {
+        message.textContent =
+          'Не удалось загрузить мир. Проверь консоль браузера.';
+      }
+
+      finishLoadingScreen('Ошибка загрузки мира');
+    }
+  }
+
+  launchBallomania();
 })();
