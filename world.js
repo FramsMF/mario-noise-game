@@ -325,44 +325,6 @@
   let globalSupabase = null;
   let globalChannel = null;
   let globalOnlineReady = false;
-  // =========================================================
-  // ГЛОБАЛЬНЫЙ ОНЛАЙН — SUPABASE PRESENCE
-  // =========================================================
-  const SUPABASE_URL =
-    'https://juchryyubxkuapnaqelj.supabase.co';
-
-  const SUPABASE_PUBLIC_KEY =
-    'sb_publishable_l75mr1kAzXwX6aPUEvruEA_GfmLKIE-';
-
-  const GLOBAL_CHANNEL_NAME = 'bal-open-world-global-v1';
-
-  let myCharacterId = '';
-
-  try {
-    myCharacterId = localStorage.getItem(
-      'bal-rpg-character-id'
-    ) || '';
-
-    if (!myCharacterId) {
-      myCharacterId =
-        (typeof crypto !== 'undefined' && crypto.randomUUID)
-          ? crypto.randomUUID()
-          : `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-      localStorage.setItem(
-        'bal-rpg-character-id',
-        myCharacterId
-      );
-    }
-  } catch (_) {
-    myCharacterId =
-      `character-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  }
-
-  let globalSupabase = null;
-  let globalChannel = null;
-  let globalOnlineReady = false;
-
   const otherPlayers = new Map();
 // =========================================================
 // СЧЁТЧИК ИГРОКОВ НА СЕРВЕРЕ
