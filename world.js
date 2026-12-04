@@ -211,9 +211,39 @@
       return;
     }
     if (!globalSupabase) {
-      if (nicknameError) nicknameError.textContent = 'Не удалось подключиться к серверу. Обнови страницу.';
-      return;
+  try {
+    if (!window.supabase?.createClient) {
+      throw new Error(
+        'Библиотека Supabase не загружена. Проверь world.html.'
+      );
     }
+
+    globalSupabase = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_PUBLIC_KEY,
+      {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true
+        }
+      }
+    );
+
+  } catch (error) {
+    console.error(
+      'Supabase client initialization error:',
+      error
+    );
+
+    if (nicknameError) {
+      nicknameError.textContent =
+        `Ошибка подключения: ${error.message}`;
+    }
+
+    return;
+  }
+}
 
     const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
     buttons.forEach(button => { if (button) button.disabled = true; });
