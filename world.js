@@ -986,61 +986,86 @@ function updateOnlinePlayerCount() {
   // =========================================================
   // ЗАГРУЗКА УРОВНЯ ИЗ РЕДАКТОРА
   // =========================================================
+  async function readSavedEditorLevelFromDatabase() {
+    if (!('indexedDB' in window)) return null;
+    return new Promise(resolve => {
+      let request;
+      try {
+        request = indexedDB.open('ballomania-world-editor-db', 1);
+      } catch (_) {
+        resolve(null);
+        return;
+      }
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('levels')) db.createObjectStore('levels');
+      };
+      request.onerror = () => resolve(null);
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const tx = db.transaction('levels', 'readonly');
+          const get = tx.objectStore('levels').get('current');
+          get.onsuccess = () => {
+            const value = get.result;
+            db.close();
+            resolve(value?.format === 'BallomaniaWorldLevel' && value.world ? value : null);
+          };
+          get.onerror = () => {
+            db.close();
+            resolve(null);
+          };
+        } catch (_) {
+          db.close();
+          resolve(null);
+        }
+      };
+    });
+  }
+
   async function loadEditorLevel() {
     let level = null;
 
-    // Сначала проверяем локальное сохранение редактора.
-    // Оно может содержать более свежие изменения, чем level.json.
+    // Опубликованный level.json всегда имеет приоритет над локальными копиями.
+    // Иначе старое сохранение браузера может перекрыть новый файл из репозитория.
     try {
-      const saved = localStorage.getItem(
-        'ballomania-world-editor'
-      );
-
-      if (saved) {
-        const localLevel = JSON.parse(saved);
-
-        if (
-          localLevel?.format === 'BallomaniaWorldLevel' &&
-          localLevel.world
-        ) {
-          level = localLevel;
-          console.info(
-            '[World] Загружен локальный уровень редактора.'
-          );
+      const response = await fetch(`level.json?v=${Date.now()}`, { cache: 'no-store' });
+      if (response.ok) {
+        const fileLevel = await response.json();
+        if (fileLevel?.format === 'BallomaniaWorldLevel' && fileLevel.world) {
+          level = fileLevel;
+          console.info('[World] Загружен опубликованный level.json.');
         }
+      } else {
+        console.warn('[World] level.json недоступен:', response.status);
       }
     } catch (err) {
-      console.warn(
-        '[World] Не удалось прочитать локальное сохранение:',
-        err
-      );
+      console.warn('[World] Не удалось загрузить level.json:', err);
     }
 
-    // Если локального сохранения нет, загружаем опубликованный level.json.
+    // Если опубликованного файла нет, используем локальное сохранение IndexedDB.
     if (!level) {
       try {
-        const response = await fetch(
-          `level.json?v=${Date.now()}`,
-          { cache: 'no-store' }
-        );
+        level = await readSavedEditorLevelFromDatabase();
+        if (level) console.info('[World] Загружен локальный уровень из IndexedDB.');
+      } catch (err) {
+        console.warn('[World] Не удалось прочитать IndexedDB:', err);
+      }
+    }
 
-        if (response.ok) {
-          const fileLevel = await response.json();
-
-          if (
-            fileLevel?.format === 'BallomaniaWorldLevel' &&
-            fileLevel.world
-          ) {
-            level = fileLevel;
-
-            console.info('[World] Загружен level.json.');
+    // Поддержка старых проектов, сохранённых до перехода на IndexedDB.
+    if (!level) {
+      try {
+        const saved = localStorage.getItem('ballomania-world-editor');
+        if (saved) {
+          const localLevel = JSON.parse(saved);
+          if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world) {
+            level = localLevel;
+            console.info('[World] Загружен старый локальный уровень.');
           }
         }
       } catch (err) {
-        console.warn(
-          '[World] Не удалось загрузить level.json:',
-          err
-        );
+        console.warn('[World] Не удалось прочитать старое локальное сохранение:', err);
       }
     }
 
