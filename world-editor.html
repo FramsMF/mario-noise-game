@@ -655,16 +655,16 @@ function selectItem(sel) {
 function formatDestinations(destinations) {
   return (Array.isArray(destinations)?destinations:[])
     .map(d=>{
-      const name=String(d.name||'Локация').replace(/[|\\r\\n]/g,' ');
+      const name=String(d.name||'Локация').replace(/[|\r\n]/g,' ');
       const x=Number(d.x)||0, y=Number(d.y)||0;
       return d.worldId && d.worldId!=='main'
-        ? `${name}|${String(d.worldId).replace(/[|\\r\\n]/g,'')}|${x}|${y}`
+        ? `${name}|${String(d.worldId).replace(/[|\r\n]/g,'')}|${x}|${y}`
         : `${name}|${x}|${y}`;
     })
-    .join('\\n');
+    .join('\n');
 }
 function parseDestinations(text) {
-  return String(text||'').split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  return String(text||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const parts=line.split('|');
     const name=(parts[0]||'').trim();
     const hasWorldId=parts.length>=4;
@@ -725,7 +725,7 @@ function syncInspector() {
     $('npcRequirementType').value=requirement.type==='item'?'item':'kill';
     $('npcRequiredItem').value=requirement.itemId||'slime_gel';
     $('npcRequiredItemCount').value=Math.max(1,Number(requirement.count)||1);
-    $('npcRequiredMob').value=['slime','boar','any'].includes(requirement.mobType)?requirement.mobType:'any';
+    $('npcRequiredMob').value=['slime','wolf','boar','golem','any'].includes(requirement.mobType)?requirement.mobType:'any';
     $('npcRequiredMobCount').value=Math.max(1,Number(requirement.count)||1);
     $('npcRewardType').value=reward.type==='item'?'item':'coins';
     $('npcRewardItem').value=reward.itemId||'health_potion';
@@ -1175,7 +1175,7 @@ $('applyWorldSize').addEventListener('click',()=>{
   snapshot();state.world.width=clamp(Number($('worldWidth').value)||100,100,100000);state.world.height=clamp(Number($('worldHeight').value)||100,100,100000);setDirty();fitWorld();syncUI();
 });
 $('applyWorldBoundaries').addEventListener('click',()=>{
-  const values=[...new Set(String($('worldBoundaries').value||'').split(/[,;\\s]+/).map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<state.world.width))].sort((a,b)=>a-b);
+  const values=[...new Set(String($('worldBoundaries').value||'').split(/[,;\s]+)/).map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<state.world.width))].sort((a,b)=>a-b);
   snapshot();state.world.boundaries=values;setDirty();syncUI();draw();
 });
 $('worldSelect').addEventListener('change',e=>switchEditorWorld(e.target.value));
