@@ -162,12 +162,11 @@
       <h2 id="nicknameTitle">Вход в Ballomania</h2>
 
       <p>
-        Войди в аккаунт, чтобы продолжить игру с любого браузера.
-        Если аккаунта ещё нет, создай его.
+        Войди по игровому никнейму и паролю. Почта нужна только для контактной информации профиля.
       </p>
 
       <label class="character-choice-label" for="accountEmail">
-        Электронная почта
+        Электронная почта (только в профиле)
       </label>
       <input
         id="accountEmail"
@@ -182,19 +181,19 @@
       <input
         id="accountPassword"
         type="password"
-        autocomplete="current-password"
-        placeholder="Не менее 6 символов"
+        autocomplete="new-password"
+        placeholder="Не менее 8 символов"
       >
 
       <div class="account-character-fields">
         <label class="character-choice-label" for="characterNickname">
-          Игровой никнейм (при регистрации)
+          Игровой никнейм
         </label>
         <input
           id="characterNickname"
           maxlength="30"
-          autocomplete="off"
-          placeholder="Игровой никнейм"
+          autocomplete="username"
+          placeholder="Никнейм для входа и регистрации"
         >
 
         <label class="character-choice-label" for="characterRace">
