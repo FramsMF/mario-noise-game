@@ -468,6 +468,14 @@ function updateOnlinePlayerCount() {
       loadedAccountProfile.mobKills[kind] = Math.max(0, Number(loadedAccountProfile.mobKills[kind]) || 0);
     }
     if (loadedAccountProfile.activeQuest === undefined) loadedAccountProfile.activeQuest = null;
+
+    // Защита от старого сохранения: завершённый квест не может оставаться активным
+    // и блокировать получение поручений у других НПС.
+    const activeKey = loadedAccountProfile.activeQuest?.questKey;
+    if (activeKey && isQuestCompleted(loadedAccountProfile, activeKey)) {
+      loadedAccountProfile.activeQuest = null;
+    }
+
     return loadedAccountProfile;
   }
 
@@ -606,7 +614,9 @@ function updateOnlinePlayerCount() {
       });
       if (error) throw error;
       currentUserMetadata = { ...(data?.user?.user_metadata || currentUserMetadata), ballomania_profile: profile };
-      loadedAccountProfile = profile;
+      // Не заменяем актуальный локальный профиль снимком, созданным до await.
+      // За время запроса игрок мог сдать квест или изменить инвентарь.
+      // Если есть очередь сохранения, следующий запрос запишет уже новое состояние.
       refreshQuestJournalIfOpen();
     } catch (error) {
       console.warn('Не удалось сохранить прогресс в metadata аккаунта:', error);
@@ -1785,19 +1795,22 @@ function updateOnlinePlayerCount() {
 
       ctx.save();
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.filter = 'none';
 
+      // Непрозрачная подложка не даёт эмодзи моба сливаться с картой.
       ctx.fillStyle = 'rgba(25,35,20,1)';
       ctx.beginPath();
-      ctx.ellipse(
-        x,
-        y + 13,
-        18,
-        7,
-        0,
-        0,
-        Math.PI * 2
-      );
+      ctx.ellipse(x, y + 13, 18, 7, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x, y, 20, 0, Math.PI * 2);
+      ctx.fillStyle = '#263a2b';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#b9a16a';
+      ctx.stroke();
 
       ctx.font = '34px serif';
       ctx.textAlign = 'center';
@@ -2658,27 +2671,29 @@ function updateOnlinePlayerCount() {
 
     ctx.save();
 
+    // Явно сбрасываем состояние Canvas перед рисованием персонажа.
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#1c301e66';
+
+    ctx.fillStyle = 'rgba(28,48,30,0.55)';
     ctx.beginPath();
-
-    ctx.ellipse(
-      x,
-      y + 12,
-      15,
-      7,
-      0,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.ellipse(x, y + 13, 16, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Сплошной жетон под символом персонажа делает его визуально непрозрачным.
+    ctx.beginPath();
+    ctx.arc(x, y, 20, 0, Math.PI * 2);
+    ctx.fillStyle = '#263a2b';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#e0c77d';
+    ctx.stroke();
 
     ctx.save();
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
     ctx.font = '32px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2741,6 +2756,11 @@ function updateOnlinePlayerCount() {
   function draw() {
     if (!ctx || !viewW || !viewH) return;
 
+    // Возвращаем базовое состояние контекста перед каждым полным кадром.
+    // Это защищает все игровые спрайты от случайно оставленной прозрачности.
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
     ctx.clearRect(0, 0, viewW, viewH);
 
     drawGround();
