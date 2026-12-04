@@ -1967,17 +1967,18 @@
     {
       "id": "collider_204",
       "name": "Коллайдер",
-      "x": 5917,
-      "y": 265,
-      "width": 565,
-      "height": 219,
-      "type": "solid",
-      "destinations": []
+      "x": 5685,
+      "y": -2,
+      "width": 2000,
+      "height": 1000,
+      "type": "mobSpawn",
+      "destinations": [],
+      "mobType": "slime"
     },
     {
       "id": "collider_205",
       "name": "Коллайдер",
-      "x": 6228,
+      "x": 6309,
       "y": 363,
       "width": 368,
       "height": 184,
@@ -1987,8 +1988,8 @@
     {
       "id": "collider_206",
       "name": "Коллайдер",
-      "x": 6466,
-      "y": 462,
+      "x": 6505,
+      "y": 495,
       "width": 368,
       "height": 200,
       "type": "solid",
@@ -2083,39 +2084,6 @@
       "height": 254,
       "type": "solid",
       "destinations": []
-    },
-    {
-      "id": "collider_69",
-      "name": "Коллайдер",
-      "x": 4481,
-      "y": 180,
-      "width": 240,
-      "height": 109,
-      "type": "mobSpawn",
-      "destinations": [],
-      "mobType": "wolf"
-    },
-    {
-      "id": "collider_70",
-      "name": "Коллайдер",
-      "x": 5414,
-      "y": 333,
-      "width": 53,
-      "height": 39,
-      "type": "mobSpawn",
-      "destinations": [],
-      "mobType": "boar"
-    },
-    {
-      "id": "collider_71",
-      "name": "Коллайдер",
-      "x": 5795,
-      "y": 294,
-      "width": 61,
-      "height": 39,
-      "type": "mobSpawn",
-      "destinations": [],
-      "mobType": "wolf"
     },
     {
       "id": "collider_72",
@@ -2238,24 +2206,15 @@
       "destinations": []
     },
     {
-      "id": "collider_84",
-      "name": "Коллайдер",
-      "x": 4896,
-      "y": 1297,
-      "width": 40,
-      "height": 28,
-      "type": "solid",
-      "destinations": []
-    },
-    {
       "id": "collider_85",
       "name": "Коллайдер",
-      "x": 4923,
-      "y": 1414,
-      "width": 69,
-      "height": 42,
-      "type": "solid",
-      "destinations": []
+      "x": 7875,
+      "y": 1395,
+      "width": 1000,
+      "height": 1000,
+      "type": "mobSpawn",
+      "destinations": [],
+      "mobType": "boar"
     },
     {
       "id": "collider_86",
@@ -2340,12 +2299,13 @@
     {
       "id": "collider_94",
       "name": "Коллайдер",
-      "x": 4647,
-      "y": 1890,
-      "width": 69,
-      "height": 39,
-      "type": "solid",
-      "destinations": []
+      "x": 4107,
+      "y": 10,
+      "width": 1300,
+      "height": 800,
+      "type": "mobSpawn",
+      "destinations": [],
+      "mobType": "wolf"
     },
     {
       "id": "collider_95",
@@ -2360,22 +2320,24 @@
     {
       "id": "collider_96",
       "name": "Коллайдер",
-      "x": 5259,
-      "y": 1712,
-      "width": 66,
-      "height": 32,
-      "type": "solid",
-      "destinations": []
+      "x": 6046,
+      "y": 1450,
+      "width": 1000,
+      "height": 800,
+      "type": "mobSpawn",
+      "destinations": [],
+      "mobType": "wolf"
     },
     {
       "id": "collider_97",
       "name": "Коллайдер",
-      "x": 5371,
-      "y": 1708,
-      "width": 74,
-      "height": 51,
-      "type": "solid",
-      "destinations": []
+      "x": 3844,
+      "y": 1409,
+      "width": 500,
+      "height": 1000,
+      "type": "mobSpawn",
+      "destinations": [],
+      "mobType": "slime"
     },
     {
       "id": "collider_98",
@@ -3143,61 +3105,6 @@
       "mobType": "slime"
     },
     {
-      "id": "collider_67",
-      "type": "mobSpawn",
-      "name": "Коллайдер",
-      "x": 9345,
-      "y": 1735,
-      "width": 282,
-      "height": 368,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_68",
-      "type": "mobSpawn",
-      "name": "Коллайдер",
-      "x": 9267,
-      "y": 1986,
-      "width": 312,
-      "height": 206,
-      "destinations": [],
-      "mobType": "wolf"
-    },
-    {
-      "id": "collider_69",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 9303,
-      "y": 1512,
-      "width": 360,
-      "height": 310,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_70",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 9624,
-      "y": 1484,
-      "width": 287,
-      "height": 195,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_71",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 9708,
-      "y": 1266,
-      "width": 326,
-      "height": 296,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
       "id": "collider_72",
       "type": "solid",
       "name": "Коллайдер",
@@ -3352,61 +3259,6 @@
       ]
     },
     {
-      "id": "collider_67",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 5450,
-      "y": 5,
-      "width": 2235,
-      "height": 1032,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_68",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 6752,
-      "y": 1502,
-      "width": 920,
-      "height": 878,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_69",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 3946,
-      "y": 23,
-      "width": 1494,
-      "height": 549,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_70",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 7801,
-      "y": 1058,
-      "width": 1305,
-      "height": 1291,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
-      "id": "collider_71",
-      "type": "solid",
-      "name": "Коллайдер",
-      "x": 3939,
-      "y": 1789,
-      "width": 1158,
-      "height": 574,
-      "destinations": [],
-      "mobType": "slime"
-    },
-    {
       "id": "collider_72",
       "type": "solid",
       "name": "Коллайдер",
@@ -3447,6 +3299,193 @@
       "y": 164,
       "width": 362,
       "height": 272,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_77",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 9237,
+      "y": 1700,
+      "width": 412,
+      "height": 319,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_78",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 9474,
+      "y": 1488,
+      "width": 231,
+      "height": 290,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_79",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 9652,
+      "y": 1288,
+      "width": 459,
+      "height": 403,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_81",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 4518,
+      "y": 151,
+      "width": 162,
+      "height": 141,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_82",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 5427,
+      "y": 338,
+      "width": 35,
+      "height": 39,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_83",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 5814,
+      "y": 302,
+      "width": 43,
+      "height": 35,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_85",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 8570,
+      "y": 2354,
+      "width": 100,
+      "height": 109,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_86",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 9601,
+      "y": 1621,
+      "width": 1540,
+      "height": 934,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_87",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 10113,
+      "y": 1199,
+      "width": 1280,
+      "height": 887,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_88",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 10434,
+      "y": 106,
+      "width": 637,
+      "height": 1396,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_89",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 10306,
+      "y": 1124,
+      "width": 250,
+      "height": 166,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_90",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 9969,
+      "y": -38,
+      "width": 556,
+      "height": 287,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_91",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 10256,
+      "y": 231,
+      "width": 365,
+      "height": 228,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_92",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 10403,
+      "y": -25,
+      "width": 734,
+      "height": 372,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_94",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 4913,
+      "y": 40,
+      "width": 100,
+      "height": 50,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_96",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 6421,
+      "y": 2354,
+      "width": 69,
+      "height": 56,
+      "destinations": [],
+      "mobType": "slime"
+    },
+    {
+      "id": "collider_97",
+      "type": "solid",
+      "name": "Коллайдер",
+      "x": 4107,
+      "y": 2373,
+      "width": 41,
+      "height": 53,
       "destinations": [],
       "mobType": "slime"
     }
