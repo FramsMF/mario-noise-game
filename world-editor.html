@@ -745,7 +745,7 @@ function syncInspector() {
 function syncUI() {
   $('worldWidth').value=state.world.width;
   $('worldHeight').value=state.world.height;
-  $('worldBoundaries').value=(Array.isArray(state.world.boundaries)?state.world.boundaries:[]).join('\\n');
+  $('worldBoundaries').value=(Array.isArray(state.world.boundaries)?state.world.boundaries:[]).join('\n');
   $('spawnX').value=Math.round(state.spawn.x);
   $('spawnY').value=Math.round(state.spawn.y);
   $('showGrid').checked=state.showGrid;
