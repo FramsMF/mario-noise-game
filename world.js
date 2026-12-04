@@ -4113,9 +4113,10 @@
     requestAnimationFrame(loop);
   }
 
-    // =========================================================
+     // =========================================================
   // ЗАГРУЗОЧНЫЙ ЭКРАН
   // =========================================================
+
   const loadingStyle = document.createElement('style');
 
   loadingStyle.textContent = `
@@ -4194,16 +4195,6 @@
       box-shadow: 0 0 12px rgba(100,190,255,.75);
       transition: width .2s ease;
     }
-
-    @media(max-width:600px) {
-      #ballomaniaLoadingBottom {
-        padding: 16px 12px 20px;
-      }
-
-      #ballomaniaLoadingText {
-        font-size: 12px;
-      }
-    }
   `;
 
   document.head.appendChild(loadingStyle);
@@ -4248,8 +4239,6 @@
     }
   }
 
-  // Пока игра загружается, плавно увеличиваем индикатор.
-  // До завершения инициализации он не доходит до 100%.
   const loadingProgressTimer = window.setInterval(() => {
     if (loadingProgress < 90) {
       const difference = 90 - loadingProgress;
@@ -4296,12 +4285,6 @@
   let musicUnlocked = false;
 
   function getMusicLocation() {
-    // В редакторской карте природная зона начинается
-    // с координаты natureStartX.
-    //
-    // Слева от неё находится столица.
-    // Справа от неё находится лес.
-
     return player.x >= natureStartX
       ? 'forest'
       : 'capital';
@@ -4310,10 +4293,7 @@
   function updateWorldMusic(force = false) {
     const location = getMusicLocation();
 
-    if (
-      !force &&
-      location === activeMusicLocation
-    ) {
+    if (!force && location === activeMusicLocation) {
       return;
     }
 
@@ -4324,12 +4304,9 @@
     if (!musicFile) return;
 
     worldMusic.pause();
-
     worldMusic.src = musicFile;
     worldMusic.load();
 
-    // Браузеры могут запрещать автоматический запуск звука.
-    // Поэтому музыка начинает играть после первого действия игрока.
     if (musicUnlocked) {
       const playback = worldMusic.play();
 
@@ -4352,32 +4329,11 @@
     if (musicUnlocked) return;
 
     musicUnlocked = true;
-
-    // Проверяем местоположение ещё раз перед запуском.
     updateWorldMusic(true);
-
-    const playback = worldMusic.play();
-
-    if (playback && typeof playback.catch === 'function') {
-      playback.catch(error => {
-        console.warn(
-          '[World Music] Браузер заблокировал воспроизведение:',
-          error
-        );
-      });
-    }
   }
 
-  // Первое взаимодействие с игрой разрешает воспроизведение музыки.
-  document.addEventListener(
-    'pointerdown',
-    unlockWorldMusic
-  );
-
-  document.addEventListener(
-    'keydown',
-    unlockWorldMusic
-  );
+  document.addEventListener('pointerdown', unlockWorldMusic);
+  document.addEventListener('keydown', unlockWorldMusic);
 
   worldMusic.addEventListener('error', () => {
     console.warn(
@@ -4386,19 +4342,62 @@
     );
   });
 
-  // Проверяем местоположение игрока.
-  // При переходе из столицы в лес или обратно музыка меняется.
   const musicLocationTimer = window.setInterval(() => {
     updateWorldMusic();
   }, 250);
 
-  window.addEventListener('pagehide', () => {
-    worldMusic.pause();
-    window.clearInterval(musicLocationTimer);
-  });
+  // =========================================================
+  // ИСХОДНАЯ ФУНКЦИЯ ЗАПУСКА ИГРЫ
+  // =========================================================
+
+  async function startGame() {
+    ensureQuestJournalButton();
+
+    // Инициализируем Supabase.
+    await initializeAccount();
+
+    // Загружаем карту из редактора.
+    await loadEditorLevel();
+
+    // Восстанавливаем сохранённую позицию персонажа.
+    if (loadedAccountProfile) {
+      if (Number.isFinite(Number(loadedAccountProfile.x))) {
+        player.x = Number(loadedAccountProfile.x);
+      }
+
+      if (Number.isFinite(Number(loadedAccountProfile.y))) {
+        player.y = Number(loadedAccountProfile.y);
+      }
+    }
+
+    // Подготавливаем мир.
+    makeWorld();
+    spawnMobs();
+
+    updateCoins();
+    updateBattleBars();
+
+    // Подключаем онлайн.
+    initGlobalWorld();
+
+    // Сохраняем прогресс и отключаем онлайн при выходе.
+    window.addEventListener('pagehide', () => {
+      savePlayerProfile(true);
+      disconnectGlobalWorld();
+    });
+
+    window.addEventListener('resize', resize);
+
+    // Настраиваем игровой экран.
+    resize();
+    drawMiniMap();
+
+    // Запускаем игровой цикл.
+    requestAnimationFrame(loop);
+  }
 
   // =========================================================
-  // ЗАПУСК ИГРЫ
+  // ЗАПУСК ИГРЫ И ЗАКРЫТИЕ ЗАГРУЗОЧНОГО ЭКРАНА
   // =========================================================
 
   async function launchBallomania() {
@@ -4409,11 +4408,8 @@
 
       setLoadingProgress(95, 'Подготавливаем игровой мир...');
 
-      // Определяем музыку по фактическому положению игрока
-      // после загрузки сохранённого персонажа и карты.
+      // Музыка выбирается по координатам персонажа.
       updateWorldMusic(true);
-
-      setLoadingProgress(100, 'Мир загружен!');
 
       finishLoadingScreen('Мир загружен!');
 
@@ -4431,6 +4427,15 @@
       finishLoadingScreen('Ошибка загрузки мира');
     }
   }
+
+  // =========================================================
+  // ЗАВЕРШЕНИЕ РАБОТЫ
+  // =========================================================
+
+  window.addEventListener('pagehide', () => {
+    worldMusic.pause();
+    window.clearInterval(musicLocationTimer);
+  });
 
   launchBallomania();
 })();
