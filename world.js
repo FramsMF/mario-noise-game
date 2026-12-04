@@ -1755,13 +1755,35 @@ function updateOnlinePlayerCount() {
     };
   }
 
-  function createMob() {
-    const type = mobTypes[
-      Math.floor(rand() * mobTypes.length)
-    ];
+  function findMobSpawnArea(kind) {
+    const areas = editorColliders.filter(area =>
+      area && area.type === 'mobSpawn' && (area.mobType || 'slime') === kind
+    );
+    return areas.length ? areas[Math.floor(rand() * areas.length)] : null;
+  }
 
-    const pos = randomFreePosition();
+  function randomPointInMobArea(area) {
+    if (!area) return randomFreePosition();
+    const left = Math.max(0, Number(area.x) || 0);
+    const top = Math.max(0, Number(area.y) || 0);
+    const right = Math.min(WORLD_W, left + Math.max(TILE, Number(area.width) || TILE));
+    const bottom = Math.min(WORLD_H, top + Math.max(TILE, Number(area.height) || TILE));
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const x = left + rand() * Math.max(1, right - left);
+      const y = top + rand() * Math.max(1, bottom - top);
+      if (!isWalkable(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+      if (mobs.some(m => m.alive && Math.hypot(x - m.x, y - m.y) < 70)) continue;
+      return { x, y };
+    }
+    return randomFreePosition(0);
+  }
 
+  function createMob(kind = null) {
+    const type = kind
+      ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
+      : mobTypes[Math.floor(rand() * mobTypes.length)];
+    const spawnArea = findMobSpawnArea(type.id);
+    const pos = randomPointInMobArea(spawnArea);
     return {
       id: nextMobId++,
       kind: type.id,
@@ -1772,8 +1794,56 @@ function updateOnlinePlayerCount() {
       hp: type.hp,
       maxHp: type.hp,
       radius: 24,
-      alive: true
+      alive: true,
+      spawnArea: spawnArea ? { x:Number(spawnArea.x), y:Number(spawnArea.y), width:Number(spawnArea.width), height:Number(spawnArea.height) } : null,
+      wanderTarget: null,
+      wanderTimer: rand() * 2,
+      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : 28)
     };
+  }
+
+  function chooseMobWanderTarget(mob) {
+    const area = mob.spawnArea;
+    const left = area ? Math.max(0, area.x) : natureStartX;
+    const top = area ? Math.max(0, area.y) : 0;
+    const right = area ? Math.min(WORLD_W, area.x + area.width) : WORLD_W;
+    const bottom = area ? Math.min(WORLD_H, area.y + area.height) : WORLD_H;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const x = left + rand() * Math.max(1, right - left);
+      const y = top + rand() * Math.max(1, bottom - top);
+      if (!isWalkable(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+      if (area && (x < area.x || x > area.x + area.width || y < area.y || y > area.y + area.height)) continue;
+      if (Math.hypot(x - mob.x, y - mob.y) < 55) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  function updateMobs(dt) {
+    if (battleOverlay?.classList.contains('open') || nicknameOverlay?.classList.contains('open')) return;
+    for (const mob of mobs) {
+      if (!mob.alive) continue;
+      mob.wanderTimer -= dt;
+      if (!mob.wanderTarget || mob.wanderTimer <= 0) {
+        mob.wanderTarget = chooseMobWanderTarget(mob);
+        mob.wanderTimer = 2.5 + rand() * 4;
+      }
+      if (!mob.wanderTarget) continue;
+      const dx = mob.wanderTarget.x - mob.x;
+      const dy = mob.wanderTarget.y - mob.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 5) { mob.wanderTarget = null; continue; }
+      const step = Math.min(distance, mob.moveSpeed * dt);
+      const nx = mob.x + dx / distance * step;
+      const ny = mob.y + dy / distance * step;
+      const area = mob.spawnArea;
+      const insideArea = !area || (nx >= area.x + 4 && nx <= area.x + area.width - 4 && ny >= area.y + 4 && ny <= area.y + area.height - 4);
+      if (insideArea && isWalkable(Math.floor(nx / TILE), Math.floor(ny / TILE))) {
+        mob.x = nx; mob.y = ny;
+      } else {
+        mob.wanderTarget = null; mob.wanderTimer = 0;
+      }
+    }
   }
 
   function spawnMobs() {
