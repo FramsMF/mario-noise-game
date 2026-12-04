@@ -2188,8 +2188,11 @@ function updateOnlinePlayerCount() {
         closeBattle();
       }
 
-      // На месте побеждённого моба появляется новый противник.
-      mobs.push(createMob());
+      // Новый моб сохраняет тип и область спавна побеждённого противника.
+      const replacementMob = defeatedMob.spawnArea
+        ? createMob(defeatedMob.kind, defeatedMob.spawnArea)
+        : createMob();
+      if (replacementMob) mobs.push(replacementMob);
     }, 1400);
   }
 
