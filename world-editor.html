@@ -889,6 +889,48 @@ function buildExport() {
     colliders:state.colliders.map(c=>({...c,destinations:Array.isArray(c.destinations)?c.destinations.map(d=>({...d})):[]}))
   };
 }
+const LEVEL_DB_NAME = 'ballomania-world-editor-db';
+const LEVEL_DB_STORE = 'levels';
+
+function openLevelDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) {
+      reject(new Error('Браузер не поддерживает IndexedDB.'));
+      return;
+    }
+    const request = indexedDB.open(LEVEL_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(LEVEL_DB_STORE)) db.createObjectStore(LEVEL_DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Не удалось открыть IndexedDB.'));
+  });
+}
+async function saveLevelToDatabase(level) {
+  const db = await openLevelDatabase();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(LEVEL_DB_STORE, 'readwrite');
+      tx.objectStore(LEVEL_DB_STORE).put(level, 'current');
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Не удалось записать уровень.'));
+      tx.onabort = () => reject(tx.error || new Error('Сохранение уровня отменено.'));
+    });
+  } finally { db.close(); }
+}
+async function loadLevelFromDatabase() {
+  const db = await openLevelDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(LEVEL_DB_STORE, 'readonly');
+      const request = tx.objectStore(LEVEL_DB_STORE).get('current');
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('Не удалось прочитать уровень.'));
+    });
+  } finally { db.close(); }
+}
+
 function exportJSON() {
   const text=JSON.stringify(buildExport(),null,2);
   $('modalTitle').textContent='Экспорт уровня';
@@ -1016,9 +1058,17 @@ $('sendBackBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
   snapshot();state.objects=state.objects.filter(x=>x.id!==o.id);state.objects.unshift(o);setDirty();draw();
 });
-$('saveBtn').addEventListener('click',()=>{
-  try{localStorage.setItem('ballomania-world-editor',JSON.stringify(buildExport()));state.dirty=false;$('statusSave').textContent='Сохранено в браузере';}
-  catch(err){alert('Не удалось сохранить проект в браузере. Используй «Экспорт JSON». '+err.message);}
+$('saveBtn').addEventListener('click',async()=>{
+  const button=$('saveBtn');button.disabled=true;$('statusSave').textContent='Сохранение проекта…';
+  try{
+    await saveLevelToDatabase(buildExport());
+    try{localStorage.removeItem('ballomania-world-editor');}catch(_){}
+    state.dirty=false;$('statusSave').textContent='Сохранено в браузере (IndexedDB)';
+  }catch(err){
+    console.error('Не удалось сохранить уровень в IndexedDB:',err);
+    $('statusSave').textContent='Не удалось сохранить — используй экспорт JSON';
+    alert('Не удалось сохранить проект в браузере. Используй «Экспорт JSON». '+(err?.message||err));
+  }finally{button.disabled=false;}
 });
 $('exportBtn').addEventListener('click',exportJSON);
 $('importBtn').addEventListener('click',()=>$('jsonFile').click());
@@ -1207,17 +1257,25 @@ syncUI();
 resizeCanvas();
 fitWorld();
 
-try {
-  const saved=localStorage.getItem('ballomania-world-editor');
-  if(saved){
-    const data=JSON.parse(saved);
-    if(data?.format==='BallomaniaWorldLevel'){
-      importData(data);
-      state.dirty=false;
-      $('statusSave').textContent='Загружено из браузера';
+(async()=>{
+  try{
+    let data=null;
+    try{data=await loadLevelFromDatabase();}catch(err){console.warn('Не удалось прочитать IndexedDB:',err);}
+    if(!data){
+      const saved=localStorage.getItem('ballomania-world-editor');
+      if(saved){
+        data=JSON.parse(saved);
+        if(data?.format==='BallomaniaWorldLevel'){
+          try{await saveLevelToDatabase(data);localStorage.removeItem('ballomania-world-editor');}
+          catch(err){console.warn('Не удалось перенести старое сохранение в IndexedDB:',err);}
+        }
+      }
     }
-  }
-} catch(err) { console.warn('Не удалось открыть сохранённый проект:',err); }
+    if(data?.format==='BallomaniaWorldLevel'){
+      importData(data);state.dirty=false;$('statusSave').textContent='Загружено из браузера';
+    }
+  }catch(err){console.warn('Не удалось открыть сохранённый проект:',err);}
+})();
 
 })();
 </script>
