@@ -23,7 +23,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 <div class="app">
   <header class="topbar">
     <div class="brand">⚒ БАЛЛОМАНИЯ / WORLD EDITOR</div>
-    <small>Редактор уровней · версия 2026.12.04.3</small>
+    <small>Редактор уровней · версия 2026.12.04.4</small>
     <label class="topbar-world-label" for="worldSelect">Мир</label>
     <select id="worldSelect" title="Переключить отдельный мир"></select>
     <button id="createWorldBtn" type="button">+ Отдельный мир</button>
@@ -1009,7 +1009,7 @@ async function applyWorldSettingsToEditor(data,worldId='main') {
     if(!response.ok) return data;
     const settings=await response.json();
     if(settings?.format!=='BallomaniaWorldSettings'||settings.worldId!=='main') return data;
-    data.world={...(data.world||{}),boundaries:Array.isArray(settings.boundaries)?settings.boundaries.map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<Number(data.world?.width||0)):[]};
+    data.world={...(data.world||{}),boundaries:[...new Set([...(Array.isArray(data.world?.boundaries)?data.world.boundaries:[]),...(Array.isArray(settings.boundaries)?settings.boundaries:[])].map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<Number(data.world?.width||0)))].sort((a,b)=>a-b)};
     if(settings.portalDestinations&&Array.isArray(data.colliders)) {
       for(const [colliderId,destinations] of Object.entries(settings.portalDestinations)) {
         const collider=data.colliders.find(item=>item?.id===colliderId);
