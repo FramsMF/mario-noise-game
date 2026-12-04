@@ -1214,15 +1214,21 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  function isCurrentAreaObject(obj) {
+    if (!natureStartX || !editorMapObjects.length) return true;
+    const centerX = (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) / 2;
+    return player.x < natureStartX ? centerX < natureStartX : centerX >= natureStartX;
+  }
+
   function drawEditorMaps() {
     for (const obj of editorMapObjects) {
-      drawEditorObject(obj);
+      if (isCurrentAreaObject(obj)) drawEditorObject(obj);
     }
   }
 
   function drawEditorObjects() {
     const objects = editorObjects
-      .filter(obj => obj.type !== 'map')
+      .filter(obj => obj.type !== 'map' && isCurrentAreaObject(obj))
       .slice()
       .sort((a, b) =>
         (Number(a.y) + Number(a.height)) -
@@ -1234,7 +1240,7 @@ function updateOnlinePlayerCount() {
       if (obj.type === 'npc' && obj.visible !== false && visible(Number(obj.x) + Number(obj.width) / 2, Number(obj.y), 100)) {
         const labelX = Number(obj.x) + Number(obj.width) / 2 - camera.x;
         const labelY = Number(obj.y) - camera.y - 12;
-        drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, 'Задание');
+        drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, obj.shop?.enabled ? 'Торговец' : 'Задание');
       }
     }
   }
@@ -1360,7 +1366,7 @@ function updateOnlinePlayerCount() {
 
   function applyEditorSolidCollisions() {
     for (const collider of editorColliders) {
-      if (!collider || collider.type === 'portal') {
+      if (!collider || collider.type === 'portal' || collider.type === 'mobSpawn') {
         continue;
       }
 
@@ -1755,13 +1761,37 @@ function updateOnlinePlayerCount() {
     };
   }
 
-  function createMob() {
-    const type = mobTypes[
-      Math.floor(rand() * mobTypes.length)
-    ];
+  function findMobSpawnArea(kind) {
+    const areas = editorColliders.filter(area =>
+      area && area.type === 'mobSpawn' && (area.mobType || 'slime') === kind
+    );
+    return areas.length ? areas[Math.floor(rand() * areas.length)] : null;
+  }
 
-    const pos = randomFreePosition();
+  function randomPointInMobArea(area) {
+    if (!area) return randomFreePosition();
+    const left = Math.max(0, Number(area.x) || 0);
+    const top = Math.max(0, Number(area.y) || 0);
+    const right = Math.min(WORLD_W, left + Math.max(TILE, Number(area.width) || TILE));
+    const bottom = Math.min(WORLD_H, top + Math.max(TILE, Number(area.height) || TILE));
+    for (let attempt = 0; attempt < 600; attempt++) {
+      const x = left + rand() * Math.max(1, right - left);
+      const y = top + rand() * Math.max(1, bottom - top);
+      if (!isWalkable(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+      if (mobs.some(m => m.alive && Math.hypot(x - m.x, y - m.y) < 70)) continue;
+      return { x, y };
+    }
+    // Не переносим моба за пределы назначенной зоны, если в ней нет свободной клетки.
+    return null;
+  }
 
+  function createMob(kind = null, forcedArea = null) {
+    const type = kind
+      ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
+      : mobTypes[Math.floor(rand() * mobTypes.length)];
+    const spawnArea = forcedArea || findMobSpawnArea(type.id);
+    const pos = randomPointInMobArea(spawnArea);
+    if (!pos) return null;
     return {
       id: nextMobId++,
       kind: type.id,
@@ -1772,21 +1802,83 @@ function updateOnlinePlayerCount() {
       hp: type.hp,
       maxHp: type.hp,
       radius: 24,
-      alive: true
+      alive: true,
+      spawnArea: spawnArea ? { x:Number(spawnArea.x), y:Number(spawnArea.y), width:Number(spawnArea.width), height:Number(spawnArea.height) } : null,
+      wanderTarget: null,
+      wanderTimer: rand() * 2,
+      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : 28)
     };
+  }
+
+  function chooseMobWanderTarget(mob) {
+    const area = mob.spawnArea;
+    const left = area ? Math.max(0, area.x) : natureStartX;
+    const top = area ? Math.max(0, area.y) : 0;
+    const right = area ? Math.min(WORLD_W, area.x + area.width) : WORLD_W;
+    const bottom = area ? Math.min(WORLD_H, area.y + area.height) : WORLD_H;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const x = left + rand() * Math.max(1, right - left);
+      const y = top + rand() * Math.max(1, bottom - top);
+      if (!isWalkable(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+      if (area && (x < area.x || x > area.x + area.width || y < area.y || y > area.y + area.height)) continue;
+      if (Math.hypot(x - mob.x, y - mob.y) < 55) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  function updateMobs(dt) {
+    if (battleOverlay?.classList.contains('open') || nicknameOverlay?.classList.contains('open')) return;
+    for (const mob of mobs) {
+      if (!mob.alive) continue;
+      mob.wanderTimer -= dt;
+      if (!mob.wanderTarget || mob.wanderTimer <= 0) {
+        mob.wanderTarget = chooseMobWanderTarget(mob);
+        mob.wanderTimer = 2.5 + rand() * 4;
+      }
+      if (!mob.wanderTarget) continue;
+      const dx = mob.wanderTarget.x - mob.x;
+      const dy = mob.wanderTarget.y - mob.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 5) { mob.wanderTarget = null; continue; }
+      const step = Math.min(distance, mob.moveSpeed * dt);
+      const nx = mob.x + dx / distance * step;
+      const ny = mob.y + dy / distance * step;
+      const area = mob.spawnArea;
+      const insideArea = !area || (nx >= area.x + 4 && nx <= area.x + area.width - 4 && ny >= area.y + 4 && ny <= area.y + area.height - 4);
+      if (insideArea && isWalkable(Math.floor(nx / TILE), Math.floor(ny / TILE))) {
+        mob.x = nx; mob.y = ny;
+      } else {
+        mob.wanderTarget = null; mob.wanderTimer = 0;
+      }
+    }
   }
 
   function spawnMobs() {
     mobs = [];
+    const spawnAreas = editorColliders.filter(area => area && area.type === 'mobSpawn');
+
+    if (spawnAreas.length) {
+      // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
+      for (const area of spawnAreas) {
+        const kind = mobTypes.some(type => type.id === area.mobType) ? area.mobType : 'slime';
+        for (let i = 0; i < 6; i++) {
+          const mob = createMob(kind, area);
+          if (mob) mobs.push(mob);
+        }
+      }
+      return;
+    }
 
     for (let i = 0; i < 18; i++) {
-      mobs.push(createMob());
+      const mob = createMob();
+      if (mob) mobs.push(mob);
     }
   }
 
   function drawMobs() {
     for (const mob of mobs) {
-      if (!mob.alive || !visible(mob.x, mob.y, 55)) {
+      if (!mob.alive || !isCurrentAreaObject({x:mob.x,y:mob.y,width:1,height:1}) || !visible(mob.x, mob.y, 55)) {
         continue;
       }
 
@@ -1798,20 +1890,9 @@ function updateOnlinePlayerCount() {
       ctx.globalCompositeOperation = 'source-over';
       ctx.filter = 'none';
 
-      // Непрозрачная подложка не даёт эмодзи моба сливаться с картой.
-      ctx.fillStyle = 'rgba(25,35,20,1)';
-      ctx.beginPath();
-      ctx.ellipse(x, y + 13, 18, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(x, y, 20, 0, Math.PI * 2);
-      ctx.fillStyle = '#263a2b';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#b9a16a';
-      ctx.stroke();
-
+      ctx.shadowColor = 'rgba(0,0,0,.75)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
       ctx.font = '34px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -2107,8 +2188,11 @@ function updateOnlinePlayerCount() {
         closeBattle();
       }
 
-      // На месте побеждённого моба появляется новый противник.
-      mobs.push(createMob());
+      // Новый моб сохраняет тип и область спавна побеждённого противника.
+      const replacementMob = defeatedMob.spawnArea
+        ? createMob(defeatedMob.kind, defeatedMob.spawnArea)
+        : createMob();
+      if (replacementMob) mobs.push(replacementMob);
     }, 1400);
   }
 
@@ -2280,22 +2364,44 @@ function updateOnlinePlayerCount() {
   }
 
   function updateCamera() {
-    camera.x = Math.max(
-      0,
-      Math.min(
-        WORLD_W - viewW,
-        player.x - viewW / 2
-      )
-    );
-
-    camera.y = Math.max(
-      0,
-      Math.min(
-        WORLD_H - viewH,
-        player.y - viewH / 2
-      )
-    );
+    const maxWorldCameraX = Math.max(0, WORLD_W - viewW);
+    const forestSide = natureStartX > 0 && player.x >= natureStartX;
+    const minCameraX = forestSide ? Math.min(natureStartX, maxWorldCameraX) : 0;
+    const maxCameraX = forestSide ? maxWorldCameraX : Math.min(maxWorldCameraX, Math.max(0, natureStartX - viewW));
+    camera.x = Math.max(minCameraX, Math.min(maxCameraX, player.x - viewW / 2));
+    camera.y = Math.max(0, Math.min(Math.max(0, WORLD_H - viewH), player.y - viewH / 2));
   }
+
+  const areaTransitionButton = document.createElement('button');
+  areaTransitionButton.type = 'button';
+  areaTransitionButton.id = 'areaTransitionButton';
+  areaTransitionButton.textContent = '➜';
+  areaTransitionButton.hidden = true;
+  areaTransitionButton.setAttribute('aria-label', 'Перейти в соседнюю область');
+  areaTransitionButton.style.cssText = 'position:absolute;z-index:80;top:50%;transform:translateY(-50%);width:58px;height:76px;border:2px solid #d8bd79;border-radius:12px;background:linear-gradient(145deg,#344c3b,#17271e);color:#fff0c6;font:44px/1 Arial,sans-serif;box-shadow:0 5px 16px #0009;cursor:pointer;display:none;';
+  canvas.parentElement?.appendChild(areaTransitionButton);
+  function hideAreaTransition(){areaTransitionButton.hidden=true;areaTransitionButton.style.display='none';}
+  function showAreaTransition(side){
+    areaTransitionButton.textContent=side==='right'?'➜':'⬅';
+    areaTransitionButton.style.left=side==='left'?'10px':'auto';
+    areaTransitionButton.style.right=side==='right'?'10px':'auto';
+    areaTransitionButton.hidden=false;areaTransitionButton.style.display='block';
+  }
+  function moveToNeighbourArea(){
+    if(!natureStartX)return;
+    const citySide=player.x<natureStartX;
+    teleportPlayer({name:citySide?'Лес':'Столица',x:citySide?Math.min(WORLD_W-player.radius-1,natureStartX+72):Math.max(player.radius+1,natureStartX-72),y:player.y});
+    hideAreaTransition();
+  }
+  areaTransitionButton.addEventListener('click',moveToNeighbourArea);
+  canvas.addEventListener('pointermove',event=>{
+    if(!natureStartX||battleOverlay?.classList.contains('open')||nicknameOverlay?.classList.contains('open')){hideAreaTransition();return;}
+    const point=canvasPoint(event),citySide=player.x<natureStartX;
+    const nearBorder=citySide?player.x>=natureStartX-190:player.x<=natureStartX+190;
+    const atEdge=citySide?point.x>=viewW-70:point.x<=70;
+    if(nearBorder&&atEdge)showAreaTransition(citySide?'right':'left');else hideAreaTransition();
+  });
+  canvas.addEventListener('pointerleave',event=>{if(event.relatedTarget!==areaTransitionButton)hideAreaTransition();});
 
   function tileVariation(col, row) {
     const n =
@@ -2676,20 +2782,9 @@ function updateOnlinePlayerCount() {
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
 
-    ctx.fillStyle = 'rgba(28,48,30,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 13, 16, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Сплошной жетон под символом персонажа делает его визуально непрозрачным.
-    ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.fillStyle = '#263a2b';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#e0c77d';
-    ctx.stroke();
-
+    ctx.shadowColor = 'rgba(0,0,0,.75)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -2715,7 +2810,7 @@ function updateOnlinePlayerCount() {
 
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
-      if (!visible(remote.x, remote.y, 55)) continue;
+      if (!isCurrentAreaObject({x:remote.x,y:remote.y,width:1,height:1}) || !visible(remote.x, remote.y, 55)) continue;
 
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
@@ -3334,6 +3429,63 @@ function updateOnlinePlayerCount() {
     currentNpcObject = npc;
     renderNpcQuestDialog(npc);
   }
+  let npcShopOverlay = null;
+
+  function openNpcShop(npc) {
+    if (!npc?.shop?.enabled) return;
+    npcShopOverlay?.remove();
+    if (!document.getElementById('ballomaniaNpcShopStyles')) {
+      const style = document.createElement('style');
+      style.id = 'ballomaniaNpcShopStyles';
+      style.textContent = `.npc-shop-overlay{position:fixed;inset:0;z-index:14500;display:flex;align-items:center;justify-content:center;padding:16px;background:#04090ecc;backdrop-filter:blur(3px);font-family:Arial,sans-serif}.npc-shop-card{width:min(760px,96vw);max-height:88vh;overflow:auto;padding:20px;border:2px solid #c5a96a;border-radius:13px;background:linear-gradient(155deg,#344b42,#17271f);color:#f4ead2;box-shadow:0 18px 55px #000b}.npc-shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.npc-shop-head h2{margin:0;color:#f0d48e;font-size:22px}.npc-shop-close{width:36px;height:36px;border:1px solid #b69a5e;border-radius:8px;background:#405d3d;color:#fff;font-size:23px;cursor:pointer}.npc-shop-coins{color:#ffe39a;font-weight:bold;margin-bottom:12px}.npc-shop-section{margin:12px 0;padding:12px;border:1px solid #647b61;border-radius:9px;background:#14231bd9}.npc-shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.npc-shop-item{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #667b5e;border-radius:7px;background:#293d30}.npc-shop-item .info{flex:1;min-width:0}.npc-shop-item small{display:block;color:#c1d0b7}.npc-shop-item button{border:1px solid #c5a96a;border-radius:6px;padding:6px 9px;background:#718d48;color:white;cursor:pointer}.npc-shop-item button:disabled{opacity:.45;cursor:not-allowed}.npc-shop-empty{color:#bdcbb6;font-size:13px}`;
+      document.head.appendChild(style);
+    }
+    const overlay=document.createElement('div');overlay.className='npc-shop-overlay';
+    const card=document.createElement('div');card.className='npc-shop-card';
+    const head=document.createElement('div');head.className='npc-shop-head';
+    const title=document.createElement('h2');title.textContent='Торговец: '+String(npc.name||'Продавец');
+    const close=document.createElement('button');close.className='npc-shop-close';close.type='button';close.textContent='×';close.addEventListener('click',()=>overlay.remove());
+    head.append(title,close);
+    const balance=document.createElement('div');balance.className='npc-shop-coins';
+    const goods=document.createElement('section');goods.className='npc-shop-section';
+    const goodsTitle=document.createElement('h3');goodsTitle.textContent='Товары продавца';
+    const grid=document.createElement('div');grid.className='npc-shop-grid';goods.append(goodsTitle,grid);
+    const selling=document.createElement('section');selling.className='npc-shop-section';
+    const sellingTitle=document.createElement('h3');sellingTitle.textContent='Продать предметы';
+    const sellingGrid=document.createElement('div');sellingGrid.className='npc-shop-grid';selling.append(sellingTitle,sellingGrid);
+    card.append(head,balance,goods,selling);overlay.appendChild(card);
+    overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
+    document.body.appendChild(overlay);npcShopOverlay=overlay;
+    const categories=Array.isArray(npc.shop.categories)?npc.shop.categories:[];
+    const available=QUEST_ITEMS.filter(item=>categories.includes(item.category));
+    function refresh(){
+      balance.textContent='Баланс: '+Math.max(0,Number(coins)||0)+' ОГЭшек 🪙';grid.replaceChildren();
+      if(!available.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Товары не выбраны. Настрой категории в редакторе.';grid.appendChild(empty);}
+      for(const item of available){
+        const row=document.createElement('div');row.className='npc-shop-item';
+        const info=document.createElement('div');info.className='info';info.textContent=item.icon+' '+item.name;
+        const price=document.createElement('small');price.textContent=item.price+' ОГЭшек';info.appendChild(price);
+        const buy=document.createElement('button');buy.type='button';buy.textContent='Купить';buy.disabled=coins<item.price;
+        buy.addEventListener('click',()=>{if(coins<item.price)return;coins-=item.price;addInventoryItem(item.id,1,false);savePlayerProfile(true);updateCoins();refresh();renderInventory();});
+        row.append(info,buy);grid.appendChild(row);
+      }
+      sellingGrid.replaceChildren();const inventory=ensurePlayerProfile().inventory;
+      if(!inventory.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='В инвентаре пока нет предметов для продажи.';sellingGrid.appendChild(empty);}
+      inventory.forEach(entry=>{
+        const itemId=typeof entry==='string'?entry:String(entry.itemId||entry.id||'unknown_item');
+        const itemInfo=getQuestItem(itemId);const count=typeof entry==='string'?1:Math.max(1,Number(entry.quantity??entry.count??1)||1);
+        const unitPrice=Math.max(1,Math.floor((Number(itemInfo.price)||2)/2));
+        const row=document.createElement('div');row.className='npc-shop-item';
+        const info=document.createElement('div');info.className='info';info.textContent=(typeof entry==='string'?itemInfo.icon:(entry.icon||itemInfo.icon))+' '+(typeof entry==='string'?itemInfo.name:(entry.name||itemInfo.name));
+        const price=document.createElement('small');price.textContent='×'+count+' · '+unitPrice+' ОГЭшек за штуку';info.appendChild(price);
+        const sell=document.createElement('button');sell.type='button';sell.textContent='Продать 1';
+        sell.addEventListener('click',()=>{if(!removeInventoryItem(itemId,1))return;coins+=unitPrice;savePlayerProfile(true);updateCoins();refresh();renderInventory();});
+        row.append(info,sell);sellingGrid.appendChild(row);
+      });
+    }
+    refresh();
+  }
+
 
   function acceptNpcQuest(npc) {
     const quest = npc?.quest || {};
@@ -3812,7 +3964,8 @@ function updateOnlinePlayerCount() {
     if (npc) {
       player.path = [];
       player.target = null;
-      openNpcQuest(npc);
+      if (npc.shop?.enabled) openNpcShop(npc);
+      else openNpcQuest(npc);
       return;
     }
 
@@ -3826,10 +3979,8 @@ function updateOnlinePlayerCount() {
       return;
     }
 
-    const targetX = Math.max(
-      0,
-      Math.min(WORLD_W, worldX)
-    );
+    const citySide = natureStartX > 0 && player.x < natureStartX;
+    const targetX = Math.max(citySide ? 0 : natureStartX + player.radius, Math.min(citySide ? natureStartX - player.radius : WORLD_W - player.radius, worldX));
 
     const targetY = Math.max(
       0,
@@ -3854,11 +4005,15 @@ function updateOnlinePlayerCount() {
       battleOverlay?.classList.contains('open') ||
       nicknameOverlay?.classList.contains('open') ||
       isPortalMenuOpen() ||
-      isNpcQuestDialogOpen()
+      isNpcQuestDialogOpen() ||
+      npcShopOverlay?.isConnected
     ) {
       return;
     }
 
+    const citySide = natureStartX > 0 && player.x < natureStartX;
+    const areaMinX = citySide ? 0 : natureStartX + player.radius;
+    const areaMaxX = citySide ? natureStartX - player.radius : WORLD_W - player.radius;
     let remaining = PLAYER_SPEED * dt;
 
     while (
@@ -3873,13 +4028,13 @@ function updateOnlinePlayerCount() {
       const distance = Math.hypot(dx, dy);
 
       if (distance <= remaining + 0.5) {
-        player.x = next.x;
+        player.x = Math.max(areaMinX, Math.min(areaMaxX, next.x));
         player.y = next.y;
 
         player.path.shift();
         remaining -= distance;
       } else {
-        player.x += dx / distance * remaining;
+        player.x = Math.max(areaMinX, Math.min(areaMaxX, player.x + dx / distance * remaining));
         player.y += dy / distance * remaining;
 
         remaining = 0;
@@ -4160,6 +4315,7 @@ function updateOnlinePlayerCount() {
     lastTime = timestamp;
 
     updatePlayer(dt);
+    updateMobs(dt);
     updateOtherPlayers(dt);
     if (timestamp - lastProfileSave > PROFILE_AUTOSAVE_INTERVAL) savePlayerProfile();
     updateCamera();

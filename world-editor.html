@@ -35,6 +35,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
     <button data-tool="portal" title="P">✧ Портал</button>
     <button data-tool="npc" title="N">♙ НПС</button>
     <button data-tool="collider" title="C">▧ Коллайдер</button>
+    <button data-tool="mobSpawn" title="S">☘ Спавн мобов</button>
     <button id="toggleMapLockBtn" title="Зафиксировать или разблокировать все блоки карты">🔓 Зафиксировать карты</button>
     <button data-tool="erase" title="E">⌫ Ластик</button>
     <span class="sep"></span>
@@ -105,6 +106,13 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
           </div>
           <div id="npcQuestInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
             <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ НПС И КВЕСТА</div>
+            <div class="checkrow"><input id="npcShopEnabled" type="checkbox"><label for="npcShopEnabled">Этот НПС — продавец</label></div>
+            <div id="npcShopSettings" class="hidden">
+              <div class="small muted" style="margin:5px 0">Категории товаров. Любые предметы из инвентаря игрок сможет продать продавцу.</div>
+              <div class="checkrow"><input id="shopArmor" type="checkbox"><label for="shopArmor">Броня</label></div>
+              <div class="checkrow"><input id="shopMedicine" type="checkbox"><label for="shopMedicine">Лекарства</label></div>
+              <div class="checkrow"><input id="shopScrolls" type="checkbox"><label for="shopScrolls">Свитки</label></div>
+            </div>
             <div class="field">
               <label for="npcQuestName">Название квеста (уникальное)</label>
               <input id="npcQuestName" type="text" maxlength="80" placeholder="Например: Слизь для алхимика">
@@ -171,7 +179,11 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
           </div>
           <div id="colliderInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
             <div class="field"><label for="colliderKind">Характеристика коллайдера</label>
-              <select id="colliderKind"><option value="solid">Обычный — блокирует проход</option><option value="portal">Портал — открывает телепортацию</option></select>
+              <select id="colliderKind"><option value="solid">Обычный — блокирует проход</option><option value="portal">Портал — открывает телепортацию</option><option value="mobSpawn">Область спавна мобов</option></select>
+            </div>
+            <div id="mobSpawnSettings" class="hidden">
+              <div class="field"><label for="mobSpawnKind">Какой моб появляется в этой области</label><select id="mobSpawnKind"><option value="slime">Слайм</option><option value="wolf">Волк</option><option value="boar">Кабан</option></select></div>
+              <div class="small muted">Мобы выбранного типа будут появляться и перемещаться внутри этой прямоугольной области.</div>
             </div>
             <div id="colliderPortalSettings" class="hidden">
               <div class="field">
@@ -261,7 +273,7 @@ const state = {
 
 const TOOL_NAMES = {
   select: 'Выбор', map: 'Блок карты', object: 'Объект', portal: 'Портал',
-  npc: 'НПС', collider: 'Коллайдер', erase: 'Ластик'
+  npc: 'НПС', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов', erase: 'Ластик'
 };
 
 // Единый каталог предметов, используемый редактором и игровым миром.
@@ -490,12 +502,13 @@ function drawColliders() {
   for(const c of state.colliders) {
     const p=worldToScreen(c.x,c.y);
     const isPortal=c.type==='portal';
-    ctx.fillStyle=isPortal?'rgba(35,170,255,.20)':'rgba(225,75,68,.20)';
-    ctx.strokeStyle=state.selected?.id===c.id?'#ffe08a':(isPortal?'rgba(80,205,255,.95)':'rgba(255,110,100,.9)');
+    const isSpawn=c.type==='mobSpawn';
+    ctx.fillStyle=isPortal?'rgba(35,170,255,.20)':(isSpawn?'rgba(120,210,130,.18)':'rgba(225,75,68,.20)');
+    ctx.strokeStyle=state.selected?.id===c.id?'#ffe08a':(isPortal?'rgba(80,205,255,.95)':(isSpawn?'rgba(120,230,145,.95)':'rgba(255,110,100,.9)'));
     ctx.lineWidth=state.selected?.id===c.id?2:1.3;
     ctx.fillRect(p.x,p.y,c.width*state.zoom,c.height*state.zoom);
     ctx.strokeRect(p.x,p.y,c.width*state.zoom,c.height*state.zoom);
-    if(state.zoom>.08){ctx.fillStyle=isPortal?'#c8f4ff':'#ffe2df';ctx.font='bold 11px Arial';ctx.fillText(isPortal?'PORTAL':'COLLIDER',p.x+4,p.y+13);}
+    if(state.zoom>.08){ctx.fillStyle=isPortal?'#c8f4ff':(isSpawn?'#d7ffe0':'#ffe2df');ctx.font='bold 11px Arial';ctx.fillText(isPortal?'PORTAL':(isSpawn?('SPAWN: '+(c.mobType||'slime')):'COLLIDER'),p.x+4,p.y+13);}
   }
   // Объекты со встроенной коллизией показываем пунктирной рамкой.
   for(const o of state.objects) {
@@ -597,7 +610,7 @@ function setTool(tool) {
   state.tool=tool;
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
   $('statusTool').textContent=`Инструмент: ${TOOL_NAMES[tool]}`;
-  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',collider:'crosshair',erase:'not-allowed'};
+  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',collider:'crosshair',mobSpawn:'crosshair',erase:'not-allowed'};
   canvas.style.cursor=cursors[tool]||'default';
   $('stageTip').textContent={
     select:'Щёлкни по блоку или объекту, чтобы выбрать и переместить. Угловые маркеры — изменение размера.',
@@ -606,6 +619,7 @@ function setTool(tool) {
     portal:'Выбери PNG портала в библиотеке, затем щёлкни по миру. Создастся изображение и связанный кликабельный коллайдер.',
     npc:'Выбери PNG персонажа в библиотеке и щёлкни по миру. В инспекторе настрой название квеста, условие и награду.',
     collider:'Протяни мышью прямоугольную область коллизии. Красная область будет непроходимой.',
+    mobSpawn:'Протяни прямоугольник в лесу. В инспекторе выбери тип моба для этой области.',
     erase:'Щёлкни по объекту или коллайдеру, чтобы удалить его.'
   }[tool];
 }
@@ -658,14 +672,16 @@ function syncInspector() {
   $('objSolid').checked=!!obj.solid;
   $('objVisible').parentElement.classList.toggle('hidden',isCollider);
   $('objSolid').parentElement.classList.toggle('hidden',isCollider);
-  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':'Обычный коллайдер'):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС с квестом':'Объект')));
+  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':'Объект')));
   $('objSource').textContent=obj.src?`PNG: ${obj.src}`:(isCollider?'Отдельная область взаимодействия':'');
   $('colliderInspector').classList.toggle('hidden',!isCollider);
   $('portalColliderInspector').classList.toggle('hidden',!isCollider || obj.type!=='portal');
+  $('mobSpawnSettings').classList.toggle('hidden',!isCollider || obj.type!=='mobSpawn');
   $('npcQuestInspector').classList.toggle('hidden',isCollider || obj.type!=='npc');
   if(isCollider){
-    $('colliderKind').value=obj.type==='portal'?'portal':'solid';
+    $('colliderKind').value=obj.type==='portal'?'portal':(obj.type==='mobSpawn'?'mobSpawn':'solid');
     $('colliderPortalSettings').classList.toggle('hidden',obj.type!=='portal');
+    $('mobSpawnKind').value=obj.mobType||'slime';
     $('colliderDestinations').value=formatDestinations(obj.destinations);
     $('portalDestinations').value=formatDestinations(obj.destinations);
   }
@@ -684,6 +700,12 @@ function syncInspector() {
     $('npcRewardItem').value=reward.itemId||'health_potion';
     $('npcRewardItemCount').value=Math.max(1,Number(reward.count)||1);
     $('npcRewardCoins').value=Math.max(1,Number(reward.coins)||25);
+    $('npcShopEnabled').checked=!!obj.shop?.enabled;
+    const cats=Array.isArray(obj.shop?.categories)?obj.shop.categories:[];
+    $('shopArmor').checked=cats.includes('armor');
+    $('shopMedicine').checked=cats.includes('medicine');
+    $('shopScrolls').checked=cats.includes('scrolls');
+    $('npcShopSettings').classList.toggle('hidden',!obj.shop?.enabled);
     updateNpcQuestInspectorVisibility();
   }
 }
@@ -768,7 +790,8 @@ function addNpcAt(asset,x,y,w=null,h=null) {
 }
 
 function addCollider(x,y,w,h,label='Коллайдер') {
-  const c={id:id('collider'),type:'solid',name:label,x:Math.round(Math.min(x,x+w)),y:Math.round(Math.min(y,y+h)),width:Math.max(1,Math.round(Math.abs(w))),height:Math.max(1,Math.round(Math.abs(h))),destinations:[]};
+  const spawn=state.tool==='mobSpawn';
+  const c={id:id(spawn?'mobSpawn':'collider'),type:spawn?'mobSpawn':'solid',name:spawn?'Область спавна мобов':label,x:Math.round(Math.min(x,x+w)),y:Math.round(Math.min(y,y+h)),width:Math.max(1,Math.round(Math.abs(w))),height:Math.max(1,Math.round(Math.abs(h))),destinations:[],mobType:'slime'};
   snapshot();state.colliders.push(c);state.selected={kind:'collider',id:c.id};setDirty();syncInspector();draw();return c;
 }
 
@@ -801,9 +824,9 @@ function applyInspector() {
   const obj=findSelected();if(!obj)return;
   if(state.selected.kind!=='collider' && obj.type==='npc'){
     const title=String($('npcQuestName').value||'').trim();
-    if(!title){alert('Укажи название квеста: оно используется для проверки его выполнения.');$('npcQuestName').focus();return;}
+    if(!title && !$('npcShopEnabled').checked){alert('Укажи название квеста или включи режим продавца.');$('npcQuestName').focus();return;}
     const key=normalizeQuestTitle(title);
-    const duplicate=state.objects.find(other=>other.type==='npc' && other.id!==obj.id && normalizeQuestTitle(other.quest?.name)===key);
+    const duplicate=title && state.objects.find(other=>other.type==='npc' && other.id!==obj.id && normalizeQuestTitle(other.quest?.name)===key);
     if(duplicate){alert('Название квеста должно быть уникальным. У другого НПС уже есть такое задание.');$('npcQuestName').focus();return;}
   }
   snapshot();
@@ -813,8 +836,9 @@ function applyInspector() {
   obj.width=Math.max(1,Number($('objW').value)||1);
   obj.height=Math.max(1,Number($('objH').value)||1);
   if(state.selected.kind==='collider'){
-    obj.type=$('colliderKind').value==='portal'?'portal':'solid';
+    obj.type=$('colliderKind').value==='portal'?'portal':($('colliderKind').value==='mobSpawn'?'mobSpawn':'solid');
     obj.destinations=obj.type==='portal'?parseDestinations($('colliderDestinations').value):[];
+    if(obj.type==='mobSpawn') obj.mobType=$('mobSpawnKind').value;
     if(obj.type==='portal' && obj.portalId){
       const portalObj=state.objects.find(o=>o.id===obj.portalId);
       if(portalObj){portalObj.x=obj.x;portalObj.y=obj.y;portalObj.width=obj.width;portalObj.height=obj.height;}
@@ -823,6 +847,7 @@ function applyInspector() {
     obj.visible=$('objVisible').checked;
     obj.solid=$('objSolid').checked;
     if(obj.type==='npc'){
+      obj.shop={enabled:$('npcShopEnabled').checked,categories:['armor','medicine','scrolls'].filter((category,index)=>[ $('shopArmor').checked,$('shopMedicine').checked,$('shopScrolls').checked ][index])};
       obj.quest={
         name:String($('npcQuestName').value||'').trim().slice(0,80),
         description:String($('npcQuestDescription').value||'').trim().slice(0,1000),
@@ -936,12 +961,14 @@ $('setSpawnBtn').addEventListener('click',()=>{
 });
 [
   'objName','objX','objY','objW','objH','objVisible','objSolid',
-  'colliderKind','colliderDestinations',
+  'colliderKind','colliderDestinations','mobSpawnKind',
+  'npcShopEnabled','shopArmor','shopMedicine','shopScrolls',
   'npcQuestName','npcQuestDescription','npcRequirementType',
   'npcRequiredItem','npcRequiredItemCount','npcRequiredMob','npcRequiredMobCount',
   'npcRewardType','npcRewardItem','npcRewardItemCount','npcRewardCoins'
 ].forEach(id=>$(id).addEventListener('change',()=>{
   if(id==='npcRequirementType'||id==='npcRewardType') updateNpcQuestInspectorVisibility();
+  if(id==='npcShopEnabled') $('npcShopSettings').classList.toggle('hidden',!$('npcShopEnabled').checked);
   applyInspector();
 }));
 
@@ -972,7 +999,7 @@ $('deleteBtn').addEventListener('click',()=>{
 $('duplicateBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
   snapshot();
-  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined};
+  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,shop:o.shop?JSON.parse(JSON.stringify(o.shop)):undefined};
   if(copy.quest){copy.quest.name=uniqueNpcQuestTitle(`${copy.quest.name||'Квест'} (копия)`);}
   state.objects.push(copy);
   if(o.type==='portal'){
@@ -1104,7 +1131,7 @@ canvas.addEventListener('pointerdown',e=>{
     }
   }else if(state.tool==='erase'){
     const sel=hitTest(world.x,world.y);if(sel){snapshot();removeEditorSelection(sel);setDirty();syncInspector();draw();}
-  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='collider'){
+  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='collider'||state.tool==='mobSpawn'){
     state.drag={mode:'draw',start:world,current:world,asset:state.selectedAsset,tool:state.tool};canvas.setPointerCapture(e.pointerId);
   }
 });
@@ -1149,6 +1176,7 @@ window.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='p')setTool('portal');
   if(e.key.toLowerCase()==='n')setTool('npc');
   if(e.key.toLowerCase()==='c')setTool('collider');
+  if(e.key.toLowerCase()==='s')setTool('mobSpawn');
   if(e.key.toLowerCase()==='e')setTool('erase');
   // Удаление доступно только через Delete, Backspace ничего не удаляет.
   if(e.key==='Delete')$('deleteBtn').click();
