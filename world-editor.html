@@ -12,7 +12,7 @@
 :root{color-scheme:dark;--bg:#15191d;--panel:#20262c;--panel2:#272f36;--line:#3a454e;--text:#e8edf0;--muted:#9eabb5;--gold:#d4b36b;--blue:#67a9d8;--red:#e36f68;--green:#77bd88}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.4 Arial,sans-serif}
 button,input,select{font:inherit}button{border:1px solid var(--line);background:#303941;color:var(--text);padding:7px 10px;border-radius:6px;cursor:pointer}button:hover{background:#3a4650}button.active{border-color:var(--gold);background:#51452c;color:#fff2ce}button.primary{background:#876b36;border-color:#a78a50;color:#fff}button.danger{border-color:#904c49;color:#ffb5af}input,select,textarea{background:#151b20;border:1px solid var(--line);border-radius:5px;color:var(--text);padding:6px;min-width:0;width:100%}textarea{font:11px/1.45 Arial,sans-serif;resize:vertical;min-height:90px}input[type=checkbox]{width:auto;accent-color:#c9a65e}label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}.app{height:100%;display:grid;grid-template-rows:48px 42px 1fr 25px}
-.topbar{display:flex;align-items:center;gap:9px;padding:0 12px;background:#1d242a;border-bottom:1px solid var(--line)}.brand{font-weight:bold;color:#f0d69b;font-size:14px;margin-right:12px}.topbar .spacer{flex:1}.topbar small{color:var(--muted)}
+.topbar{display:flex;align-items:center;gap:7px;padding:0 12px;background:#1d242a;border-bottom:1px solid var(--line)}.brand{font-weight:bold;color:#f0d69b;font-size:14px;margin-right:8px}.topbar .spacer{flex:1}.topbar small{color:var(--muted)}.topbar-world-label{margin:0;color:var(--muted);font-size:10px;white-space:nowrap}.topbar #worldSelect{width:160px;max-width:18vw;padding:5px;font-size:11px}.topbar #createWorldBtn,.topbar #deleteWorldBtn,.topbar #newBtn{white-space:nowrap;font-size:11px;padding:6px 8px}
 .toolbar{display:flex;align-items:center;gap:6px;padding:5px 10px;background:#252d34;border-bottom:1px solid var(--line)}.toolbar .sep{width:1px;height:24px;background:var(--line);margin:0 4px}.toolhint{color:var(--muted);margin-left:auto;font-size:11px}
 .workspace{min-height:0;display:grid;grid-template-columns:230px minmax(200px,1fr) 265px}.sidebar{min-height:0;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:10px}.rightbar{border-right:0;border-left:1px solid var(--line)}.panel-title{font-weight:bold;color:#f0d69b;margin:2px 0 9px}.section{border-bottom:1px solid var(--line);padding-bottom:11px;margin-bottom:11px}.section:last-child{border:0}.muted{color:var(--muted)}.small{font-size:11px}.row{display:flex;align-items:center;gap:6px}.row>*{flex:1}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}.field{margin-bottom:8px}.asset-list{display:grid;grid-template-columns:1fr 1fr;gap:7px}.asset{min-width:0;border:1px solid var(--line);border-radius:6px;padding:5px;background:#171d22;cursor:pointer}.asset.selected{border:2px solid var(--gold);padding:4px;background:#383126}.asset img{display:block;width:100%;height:64px;object-fit:contain;background:repeating-conic-gradient(#30383e 0% 25%,#252c31 0% 50%) 50%/12px 12px;border-radius:3px}.asset .asset-name{font-size:10px;color:#cbd4da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}.asset .asset-state{font-size:9px;color:var(--muted)}.stage-wrap{position:relative;min-width:0;min-height:0;background:#101518;overflow:hidden}.stage{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}.stage-wrap.dragover{outline:3px solid var(--gold);outline-offset:-4px}.stage-tip{position:absolute;left:12px;bottom:10px;padding:6px 9px;background:#101518d9;border:1px solid #414d55;border-radius:6px;color:#bbc5cc;pointer-events:none;font-size:11px}.statusbar{display:flex;align-items:center;gap:14px;padding:0 10px;background:#20272d;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}.statusbar span{white-space:nowrap}.statusbar .right{margin-left:auto}
 .inspector-empty{color:var(--muted);font-size:12px;line-height:1.6}.checkrow{display:flex;align-items:center;gap:7px;margin:8px 0;color:var(--text)}.checkrow label{margin:0;color:var(--text);font-size:12px}.section-buttons{display:grid;grid-template-columns:1fr 1fr;gap:6px}.hidden{display:none!important}.pill{display:inline-block;padding:2px 6px;border-radius:20px;background:#36434c;color:#c6d3db;font-size:10px}.modal-bg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:20}.modal-bg.open{display:flex}.modal{width:min(680px,90vw);max-height:80vh;overflow:auto;background:#20272d;border:1px solid #66727a;border-radius:10px;padding:16px;box-shadow:0 12px 45px #0009}.modal h2{margin:0 0 10px;color:#f0d69b}.modal textarea{width:100%;height:230px;background:#11171c;color:#dbe5eb;border:1px solid #48545e;border-radius:6px;padding:9px;font:11px monospace}.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
@@ -23,9 +23,13 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 <div class="app">
   <header class="topbar">
     <div class="brand">⚒ БАЛЛОМАНИЯ / WORLD EDITOR</div>
-    <small>Редактор уровней · версия 2026.12.04.2</small>
+    <small>Редактор уровней · версия 2026.12.04.3</small>
+    <label class="topbar-world-label" for="worldSelect">Мир</label>
+    <select id="worldSelect" title="Переключить отдельный мир"></select>
+    <button id="createWorldBtn" type="button">+ Отдельный мир</button>
+    <button id="deleteWorldBtn" type="button">Удалить мир</button>
     <div class="spacer"></div>
-    <button id="newBtn">Новый мир</button>
+    <button id="newBtn">Очистить карту</button>
     <button id="saveBtn">Сохранить</button>
     <button id="importBtn">Импорт JSON</button>
     <button class="primary" id="exportBtn">Экспорт JSON</button>
@@ -85,6 +89,12 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
         <div class="small muted" style="margin-top:6px">Размеры задаются в игровых единицах. Объекты не масштабируются автоматически.</div>
       </div>
       <div class="section">
+        <div class="panel-title">Границы территорий</div>
+        <div class="field"><label for="worldBoundaries">Вертикальные границы по X (по одной координате на строку)</label><textarea id="worldBoundaries" spellcheck="false" placeholder="7676"></textarea></div>
+        <button id="applyWorldBoundaries" style="width:100%">Применить границы</button>
+        <div class="small muted" style="margin-top:6px">Игрок не сможет пройти через границу обычным движением. У края экрана появится стрелка перехода в соседнюю область.</div>
+      </div>
+      <div class="section">
         <div class="panel-title">Инспектор</div>
         <div id="emptyInspector" class="inspector-empty">Объект не выбран.<br>Выбери блок карты, здание или коллайдер на поле, чтобы изменить его координаты и размеры.</div>
         <div id="objectInspector" class="hidden">
@@ -103,8 +113,8 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
             <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ ПОРТАЛА</div>
             <div class="field">
               <label for="portalDestinations">Куда можно телепортироваться</label>
-              <textarea id="portalDestinations" spellcheck="false" placeholder="Столица|1840|900&#10;Лесной лагерь|5200|1200"></textarea>
-              <div class="small muted">Одна локация на строку: Название|X|Y. Координаты берутся из игрового мира.</div>
+              <textarea id="portalDestinations" spellcheck="false" placeholder="Столица|1840|900&#10;Подземелье големов|golem-dungeon|300|800"></textarea>
+              <div class="small muted">Одна точка на строку: Название|X|Y (этот мир) или Название|ID_мира|X|Y (другой мир). Для подземелья ID: golem-dungeon.</div>
             </div>
           </div>
           <div id="npcQuestInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
@@ -147,7 +157,8 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
                 <select id="npcRequiredMob">
                   <option value="slime">Слайм</option>
                   <option value="boar">Кабан</option>
-                  <option value="any">Любой моб (слайм, волк или кабан)</option>
+                  <option value="golem">Каменный голем</option>
+                  <option value="any">Любой моб (включая големов)</option>
                 </select>
               </div>
               <div class="field">
@@ -185,14 +196,14 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
               <select id="colliderKind"><option value="solid">Обычный — блокирует проход</option><option value="portal">Портал — открывает телепортацию</option><option value="mobSpawn">Область спавна мобов</option></select>
             </div>
             <div id="mobSpawnSettings" class="hidden">
-              <div class="field"><label for="mobSpawnKind">Какой моб появляется в этой области</label><select id="mobSpawnKind"><option value="slime">Слайм</option><option value="wolf">Волк</option><option value="boar">Кабан</option></select></div>
+              <div class="field"><label for="mobSpawnKind">Какой моб появляется в этой области</label><select id="mobSpawnKind"><option value="slime">Слайм</option><option value="wolf">Волк</option><option value="boar">Кабан</option><option value="golem">Каменный голем</option></select></div>
               <div class="small muted">Мобы выбранного типа будут появляться и перемещаться внутри этой прямоугольной области.</div>
             </div>
             <div id="colliderPortalSettings" class="hidden">
               <div class="field">
                 <label for="colliderDestinations">Список точек телепортации</label>
-                <textarea id="colliderDestinations" spellcheck="false" placeholder="Столица|1840|900&#10;Лесной лагерь|5200|1200"></textarea>
-                <div class="small muted">Формат строки: Название|X|Y. Каждая строка появится отдельным пунктом в игровом списке.</div>
+                <textarea id="colliderDestinations" spellcheck="false" placeholder="Столица|1840|900&#10;Подземелье големов|golem-dungeon|300|800"></textarea>
+                <div class="small muted">Формат: Название|X|Y для этого мира или Название|ID_мира|X|Y для отдельного мира. ID виден в списке миров.</div>
               </div>
             </div>
           </div>
@@ -250,7 +261,7 @@ const MAP_TILE_WIDTH = DEFAULT_NATURAL_W / 4;
 const MAP_TILE_HEIGHT = DEFAULT_WORLD_H / 2;
 
 const state = {
-  world: { width: DEFAULT_CITY_W + DEFAULT_NATURAL_W, height: DEFAULT_WORLD_H },
+  world: { width: DEFAULT_CITY_W + DEFAULT_NATURAL_W, height: DEFAULT_WORLD_H, boundaries: [7676] },
   spawn: { x: 1843, y: 2040 },
   objects: [],
   colliders: [],
@@ -274,6 +285,13 @@ const state = {
   mapsLocked: false
 };
 
+let activeWorldId = "main";
+let activeWorldName = "Основной мир";
+let worldCatalog = [
+  { id: "main", name: "Основной мир", builtIn: true },
+  { id: "golem-dungeon", name: "Подземелье големов", builtIn: true, file: "golem-dungeon.json" }
+];
+
 const TOOL_NAMES = {
   select: 'Выбор', map: 'Блок карты', object: 'Объект', portal: 'Портал',
   npc: 'НПС', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов', erase: 'Ластик'
@@ -287,7 +305,8 @@ const QUEST_ITEMS = [
   { id: 'healing_herb', name: 'Лечебная трава', icon: '🌿' },
   { id: 'health_potion', name: 'Зелье здоровья', icon: '🧪' },
   { id: 'mana_potion', name: 'Зелье маны', icon: '🔮' },
-  { id: 'magic_crystal', name: 'Магический кристалл', icon: '💎' }
+  { id: 'magic_crystal', name: 'Магический кристалл', icon: '💎' },
+  { id: 'stone_core', name: 'Ядро голема', icon: '🪨' }
 ];
 
 function fillQuestItemSelect(selectId) {
@@ -635,20 +654,29 @@ function selectItem(sel) {
 
 function formatDestinations(destinations) {
   return (Array.isArray(destinations)?destinations:[])
-    .map(d=>`${String(d.name||'Локация').replace(/[|\r\n]/g,' ')}|${Number(d.x)||0}|${Number(d.y)||0}`)
-    .join('\n');
+    .map(d=>{
+      const name=String(d.name||'Локация').replace(/[|\\r\\n]/g,' ');
+      const x=Number(d.x)||0, y=Number(d.y)||0;
+      return d.worldId && d.worldId!=='main'
+        ? `${name}|${String(d.worldId).replace(/[|\\r\\n]/g,'')}|${x}|${y}`
+        : `${name}|${x}|${y}`;
+    })
+    .join('\\n');
 }
 function parseDestinations(text) {
-  return String(text||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  return String(text||'').split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const parts=line.split('|');
     const name=(parts[0]||'').trim();
-    const xText=(parts[1]||'').trim();
-    const yText=(parts[2]||'').trim();
+    const hasWorldId=parts.length>=4;
+    const worldId=hasWorldId?(parts[1]||'').trim():'';
+    const xText=(hasWorldId?parts[2]:parts[1]||'').trim();
+    const yText=(hasWorldId?parts[3]:parts[2]||'').trim();
     if(!name || xText==='' || yText==='') return null;
+    if(hasWorldId && !/^[a-z0-9_-]{1,60}$/i.test(worldId)) return null;
     const x=Number(xText);
     const y=Number(yText);
     if(!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    return {name,x,y};
+    return {name,x,y,...(hasWorldId?{worldId}:{})};
   }).filter(Boolean);
 }
 function updateNpcQuestInspectorVisibility() {
@@ -716,6 +744,7 @@ function syncInspector() {
 function syncUI() {
   $('worldWidth').value=state.world.width;
   $('worldHeight').value=state.world.height;
+  $('worldBoundaries').value=(Array.isArray(state.world.boundaries)?state.world.boundaries:[]).join('\\n');
   $('spawnX').value=Math.round(state.spawn.x);
   $('spawnY').value=Math.round(state.spawn.y);
   $('showGrid').checked=state.showGrid;
@@ -883,8 +912,10 @@ function downloadBlob(filename,blob) {
 }
 function buildExport() {
   return {
-    format:'BallomaniaWorldLevel',version:2,
-    world:{width:state.world.width,height:state.world.height},
+    format:'BallomaniaWorldLevel',version:3,
+    world:{width:state.world.width,height:state.world.height,boundaries:(Array.isArray(state.world.boundaries)?state.world.boundaries:[])},
+    worldId:activeWorldId,
+    name:activeWorldName,
     spawn:{x:state.spawn.x,y:state.spawn.y},
     camera:{zoom:0.68,focusX:0.5,focusY:0.72},
     editorSettings:{mapsLocked:state.mapsLocked},
@@ -910,28 +941,147 @@ function openLevelDatabase() {
     request.onerror = () => reject(request.error || new Error('Не удалось открыть IndexedDB.'));
   });
 }
-async function saveLevelToDatabase(level) {
+function levelStorageKey(worldId=activeWorldId) {
+  return worldId==='main'?'current':`world:${worldId}`;
+}
+async function saveLevelToDatabase(level, worldId=activeWorldId) {
   const db = await openLevelDatabase();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(LEVEL_DB_STORE, 'readwrite');
-      tx.objectStore(LEVEL_DB_STORE).put(level, 'current');
+      tx.objectStore(LEVEL_DB_STORE).put(level, levelStorageKey(worldId));
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error || new Error('Не удалось записать уровень.'));
       tx.onabort = () => reject(tx.error || new Error('Сохранение уровня отменено.'));
     });
   } finally { db.close(); }
 }
-async function loadLevelFromDatabase() {
+async function loadLevelFromDatabase(worldId=activeWorldId) {
   const db = await openLevelDatabase();
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(LEVEL_DB_STORE, 'readonly');
-      const request = tx.objectStore(LEVEL_DB_STORE).get('current');
+      const request = tx.objectStore(LEVEL_DB_STORE).get(levelStorageKey(worldId));
       request.onsuccess = () => resolve(request.result || null);
       request.onerror = () => reject(request.error || new Error('Не удалось прочитать уровень.'));
     });
   } finally { db.close(); }
+}
+async function saveWorldCatalog() {
+  const db = await openLevelDatabase();
+  try {
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(LEVEL_DB_STORE,'readwrite');
+      tx.objectStore(LEVEL_DB_STORE).put(worldCatalog,'__worldCatalog');
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('Не удалось сохранить список миров.'));
+      tx.onabort=()=>reject(tx.error||new Error('Сохранение списка миров отменено.'));
+    });
+  } finally { db.close(); }
+}
+async function loadWorldCatalog() {
+  const db = await openLevelDatabase();
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(LEVEL_DB_STORE,'readonly');
+      const request=tx.objectStore(LEVEL_DB_STORE).get('__worldCatalog');
+      request.onsuccess=()=>resolve(Array.isArray(request.result)?request.result:[]);
+      request.onerror=()=>reject(request.error||new Error('Не удалось прочитать список миров.'));
+    });
+  } finally { db.close(); }
+}
+async function loadPublishedWorld(worldId) {
+  const fileName=worldId==='main'?'level.json':`${worldId}.json`;
+  const url=new URL(fileName,window.location.href);
+  url.searchParams.set('v',String(Date.now()));
+  const response=await fetch(url.toString(),{cache:'no-store',credentials:'same-origin'});
+  if(!response.ok) return null;
+  const data=await response.json();
+  return data?.format==='BallomaniaWorldLevel'&&data.world?data:null;
+}
+function syncWorldControls() {
+  const select=$('worldSelect');
+  select.replaceChildren();
+  for(const world of worldCatalog) {
+    const option=document.createElement('option');
+    option.value=world.id;
+    option.textContent=`${world.name} · ${world.id}`;
+    select.appendChild(option);
+  }
+  select.value=activeWorldId;
+  $('deleteWorldBtn').disabled=activeWorldId==='main'||!!worldCatalog.find(w=>w.id===activeWorldId)?.builtIn;
+}
+async function switchEditorWorld(worldId) {
+  if(!/^[a-z0-9_-]{1,60}$/i.test(worldId)) return;
+  if(worldId===activeWorldId) return;
+  if(state.dirty) {
+    try { await saveLevelToDatabase(buildExport(),activeWorldId); }
+    catch(err) { alert('Не удалось сохранить текущий мир перед переключением: '+(err?.message||err)); syncWorldControls(); return; }
+  }
+  const target=worldCatalog.find(w=>w.id===worldId);
+  if(!target) { syncWorldControls(); return; }
+  let data=null;
+  try { data=await loadLevelFromDatabase(worldId); } catch(err) { console.warn('Не удалось прочитать мир из IndexedDB:',err); }
+  if(!data) {
+    try { data=await loadPublishedWorld(worldId); } catch(err) { console.warn('Не удалось загрузить файл мира:',err); }
+  }
+  if(!data && worldId!=='main') {
+    alert('Файл этого мира ещё не опубликован и локальное сохранение не найдено. Сначала создай или импортируй карту.');
+    syncWorldControls();
+    return;
+  }
+  activeWorldId=worldId;
+  activeWorldName=target.name;
+  if(data) {
+    importData(data);
+    state.dirty=false;
+    $('statusSave').textContent='Мир загружен';
+  } else {
+    state.world={width:3686,height:2458,boundaries:[]};
+    state.spawn={x:300,y:300};
+    state.objects=[];state.colliders=[];state.selected=null;state.undo=[];
+    state.nextId=1;state.mapsLocked=false;
+    setDirty();syncUI();draw();
+  }
+  syncWorldControls();
+}
+async function createSeparateWorld() {
+  const name=String(prompt('Название отдельного мира или подземелья:','Новое подземелье')||'').trim().slice(0,60);
+  if(!name) return;
+  if(state.dirty) {
+    try { await saveLevelToDatabase(buildExport(),activeWorldId); }
+    catch(err) { alert('Сначала не удалось сохранить текущий мир: '+(err?.message||err)); return; }
+  }
+  let worldId='world-'+Date.now().toString(36);
+  while(worldCatalog.some(w=>w.id===worldId)) worldId+='x';
+  worldCatalog.push({id:worldId,name,builtIn:false});
+  await saveWorldCatalog();
+  activeWorldId=worldId;activeWorldName=name;
+  state.world={width:2400,height:1800,boundaries:[]};
+  state.spawn={x:300,y:900};
+  state.objects=[];state.colliders=[];state.selected=null;state.undo=[];
+  state.nextId=1;state.mapsLocked=false;
+  setDirty();syncUI();syncWorldControls();draw();fitWorld();
+}
+async function deleteCurrentWorld() {
+  const world=worldCatalog.find(w=>w.id===activeWorldId);
+  if(!world||world.id==='main'||world.builtIn) return;
+  if(!confirm(`Удалить отдельный мир «${world.name}» из списка и локального хранилища? Экспортированный JSON-файл не затрагивается.`)) return;
+  const db=await openLevelDatabase();
+  try {
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(LEVEL_DB_STORE,'readwrite');
+      tx.objectStore(LEVEL_DB_STORE).delete(levelStorageKey(activeWorldId));
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('Не удалось удалить мир.'));
+    });
+  } finally { db.close(); }
+  worldCatalog=worldCatalog.filter(w=>w.id!==activeWorldId);
+  await saveWorldCatalog();
+  activeWorldId='main';activeWorldName='Основной мир';
+  const main=await loadLevelFromDatabase('main') || await loadPublishedWorld('main');
+  if(main){importData(main);state.dirty=false;}
+  syncWorldControls();$('statusSave').textContent='Переключено на основной мир';
 }
 
 function exportJSON() {
@@ -943,7 +1093,7 @@ function exportJSON() {
 function importData(data) {
   if(data.format!=='BallomaniaWorldLevel' || !data.world || !Array.isArray(data.objects)) throw new Error('Неизвестный формат уровня.');
   snapshot();
-  state.world={width:Math.max(100,Number(data.world.width)||100),height:Math.max(100,Number(data.world.height)||100)};
+  state.world={width:Math.max(100,Number(data.world.width)||100),height:Math.max(100,Number(data.world.height)||100),boundaries:Array.isArray(data.world.boundaries)?data.world.boundaries.map(Number).filter(v=>Number.isFinite(v)).sort((a,b)=>a-b):[]};
   state.spawn=data.spawn||{x:100,y:100};
   state.objects=(data.objects||[]).map(obj=>({
     ...obj,
@@ -1001,6 +1151,13 @@ $('gridSize').addEventListener('change',e=>{state.gridSize=Number(e.target.value
 $('applyWorldSize').addEventListener('click',()=>{
   snapshot();state.world.width=clamp(Number($('worldWidth').value)||100,100,100000);state.world.height=clamp(Number($('worldHeight').value)||100,100,100000);setDirty();fitWorld();syncUI();
 });
+$('applyWorldBoundaries').addEventListener('click',()=>{
+  const values=[...new Set(String($('worldBoundaries').value||'').split(/[,;\\s]+/).map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<state.world.width))].sort((a,b)=>a-b);
+  snapshot();state.world.boundaries=values;setDirty();syncUI();draw();
+});
+$('worldSelect').addEventListener('change',e=>switchEditorWorld(e.target.value));
+$('createWorldBtn').addEventListener('click',()=>createSeparateWorld().catch(err=>alert(err.message)));
+$('deleteWorldBtn').addEventListener('click',()=>deleteCurrentWorld().catch(err=>alert(err.message)));
 $('setSpawnBtn').addEventListener('click',()=>{
   snapshot();state.spawn.x=clamp(Number($('spawnX').value)||0,0,state.world.width);state.spawn.y=clamp(Number($('spawnY').value)||0,0,state.world.height);setDirty();draw();
 });
@@ -1106,7 +1263,7 @@ $('copyJsonBtn').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText($('jsonText').value);$('copyJsonBtn').textContent='Скопировано';}
   catch(_){$('jsonText').select();document.execCommand('copy');$('copyJsonBtn').textContent='Скопировано';}
 });
-$('downloadJsonBtn').addEventListener('click',()=>downloadBlob('level.json',new Blob([$('jsonText').value],{type:'application/json'})));
+$('downloadJsonBtn').addEventListener('click',()=>downloadBlob(`${activeWorldId==='main'?'level':activeWorldId}.json`,new Blob([$('jsonText').value],{type:'application/json'})));
 $('newBtn').addEventListener('click',()=>{
   if(!confirm('Создать пустой мир? Текущие изменения будут потеряны, если ты их не экспортировал.'))return;
   snapshot();state.objects=[];state.colliders=[];state.world={width:DEFAULT_CITY_W+DEFAULT_NATURAL_W,height:DEFAULT_WORLD_H};state.spawn={x:100,y:100};state.selected=null;setDirty();syncUI();fitWorld();
@@ -1282,21 +1439,37 @@ fitWorld();
 
 (async()=>{
   try{
+    const stored=await loadWorldCatalog().catch(()=>[]);
+    for(const item of stored) {
+      if(!item||!item.id||!item.name) continue;
+      const existing=worldCatalog.find(w=>w.id===item.id);
+      if(existing) Object.assign(existing,item);
+      else worldCatalog.push(item);
+    }
+    syncWorldControls();
     let data=null;
-    try{data=await loadLevelFromDatabase();}catch(err){console.warn('Не удалось прочитать IndexedDB:',err);}
+    try{data=await loadLevelFromDatabase('main');}catch(err){console.warn('Не удалось прочитать IndexedDB:',err);}
     if(!data){
-      const saved=localStorage.getItem('ballomania-world-editor');
-      if(saved){
-        data=JSON.parse(saved);
-        if(data?.format==='BallomaniaWorldLevel'){
-          try{await saveLevelToDatabase(data);localStorage.removeItem('ballomania-world-editor');}
-          catch(err){console.warn('Не удалось перенести старое сохранение в IndexedDB:',err);}
+      try {
+        const saved=localStorage.getItem('ballomania-world-editor');
+        if(saved) {
+          data=JSON.parse(saved);
+          if(data?.format==='BallomaniaWorldLevel') {
+            try{await saveLevelToDatabase(data,'main');localStorage.removeItem('ballomania-world-editor');}
+            catch(err){console.warn('Не удалось перенести старое сохранение в IndexedDB:',err);}
+          }
         }
-      }
+      } catch(err) { console.warn('Не удалось прочитать старый черновик:',err); }
+    }
+    if(!data) {
+      try { data=await loadPublishedWorld('main'); }
+      catch(err) { console.warn('Не удалось загрузить опубликованную карту:',err); }
     }
     if(data?.format==='BallomaniaWorldLevel'){
-      importData(data);state.dirty=false;$('statusSave').textContent='Загружено из браузера';
+      activeWorldId='main';activeWorldName='Основной мир';
+      importData(data);state.dirty=false;$('statusSave').textContent='Основной мир загружен';
     }
+    syncWorldControls();
   }catch(err){console.warn('Не удалось открыть сохранённый проект:',err);}
 })();
 
