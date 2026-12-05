@@ -255,10 +255,16 @@
       );
       if (error) throw error;
       if (!data?.account_id) throw new Error('Сервер не вернул данные аккаунта.');
+      if (!data?.session_token) throw new Error('Сервер не выдал токен сессии. Обнови SQL-функции в Supabase.');
 
       currentAccountId = String(data.account_id);
-      accountNickname = nickname;
-      accountPassword = password;
+      accountNickname = String(data.profile?.nickname || nickname);
+      accountSessionToken = String(data.session_token);
+      try {
+        localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken);
+      } catch (storageError) {
+        console.warn('Не удалось сохранить токен сессии в браузере:', storageError);
+      }
       currentUserMetadata = {};
       if (data.profile && typeof data.profile === 'object') {
         applySavedProfile(data.profile);
@@ -370,7 +376,8 @@ function updateOnlinePlayerCount() {
   let currentAccountId = '';
   let currentUserMetadata = {};
   let accountNickname = '';
-  let accountPassword = '';
+  let accountSessionToken = '';
+  const ACCOUNT_SESSION_STORAGE_KEY = 'bal-rpg-session-token';
   let loadedAccountProfile = null;
   let lastProfileSave = 0;
   let profileSaveInFlight = false;
@@ -564,8 +571,7 @@ function updateOnlinePlayerCount() {
 
     try {
       const { data, error } = await globalSupabase.rpc('bal_save_player_profile', {
-        p_nickname: accountNickname,
-        p_password: accountPassword,
+        p_session_token: accountSessionToken,
         p_profile: profile
       });
       if (error) throw error;
@@ -592,11 +598,69 @@ function updateOnlinePlayerCount() {
       if (nicknameError) nicknameError.textContent = 'Не загрузилась библиотека Supabase.';
       return;
     }
+
     globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
     });
-    // Вход выполняется по игровому никнейму и паролю через SQL RPC.
-    // Почта не участвует в аутентификации и хранится только в профиле.
+
+    // Восстанавливаем 24-часовую игровую сессию. Пароль в браузере не сохраняется.
+    let savedToken = '';
+    try {
+      savedToken = localStorage.getItem(ACCOUNT_SESSION_STORAGE_KEY) || '';
+    } catch (storageError) {
+      console.warn('Не удалось прочитать сохранённую игровую сессию:', storageError);
+    }
+
+    if (!savedToken) return;
+
+    try {
+      const { data, error } = await globalSupabase.rpc('bal_restore_player', {
+        p_session_token: savedToken
+      });
+
+      if (error) {
+        const errorText = String(error.message || error.details || '');
+        if (/SESSION_EXPIRED|SESSION_INVALID|Сессия истекла/i.test(errorText)) {
+          try { localStorage.removeItem(ACCOUNT_SESSION_STORAGE_KEY); } catch (_) {}
+          accountSessionToken = '';
+          if (nicknameError) nicknameError.textContent = 'Сессия истекла. Войди в аккаунт снова.';
+          return;
+        }
+        throw error;
+      }
+
+      if (!data?.account_id || !data?.profile) {
+        try { localStorage.removeItem(ACCOUNT_SESSION_STORAGE_KEY); } catch (_) {}
+        accountSessionToken = '';
+        if (nicknameError) nicknameError.textContent = 'Не удалось восстановить сессию. Войди снова.';
+        return;
+      }
+
+      currentAccountId = String(data.account_id);
+      accountSessionToken = savedToken;
+      accountNickname = String(data.profile.nickname || '');
+      applySavedProfile(data.profile);
+
+      const emailInput = document.getElementById('accountEmail');
+      if (emailInput && data.profile.email) emailInput.value = String(data.profile.email);
+
+      try {
+        localStorage.setItem('bal-rpg-character', JSON.stringify({
+          nickname: playerNickname, race: playerRace, class: playerClass
+        }));
+      } catch (_) {}
+
+      nicknameOverlay?.classList.remove('open');
+      if (nicknameError) nicknameError.textContent = '';
+      lastProfileSave = Date.now();
+      updateCoins();
+      updateBattleBars();
+    } catch (error) {
+      console.error('Не удалось восстановить игровую сессию:', error);
+      if (nicknameError) {
+        nicknameError.textContent = 'Не удалось проверить сохранённую сессию. Проверь подключение и обнови страницу.';
+      }
+    }
   }
 
   function multiplayerPayload() {
