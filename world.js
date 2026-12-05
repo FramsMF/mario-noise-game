@@ -5148,7 +5148,10 @@ function updateOnlinePlayerCount() {
   loadingBottom.append(loadingText, loadingTrack);
   loadingScreen.append(loadingBackground, loadingBottom);
 
-  document.body.appendChild(loadingScreen);
+  // ВРЕМЕННЫЙ ТЕСТ: не добавляем экран загрузки в DOM.
+  // Инициализация игры продолжается как обычно, но визуальная заставка
+  // не может перекрывать игровой экран или перехватывать ввод.
+  // После проверки эту строку можно вернуть: document.body.appendChild(loadingScreen);
 
   let loadingProgress = 0;
 
