@@ -713,6 +713,57 @@ function parseDestinations(text) {
     return {name,x,y,...(hasWorldId?{worldId}:{})};
   }).filter(Boolean);
 }
+function getNpcShopCatalog() {
+  const custom=(Array.isArray(state.itemCatalog)?state.itemCatalog:[]).map(item=>({
+    id:String(item.id),name:String(item.name||item.id),icon:item.image||item.icon||'📦',
+    category:item.slot||item.category||'other',price:Math.max(1,Number(item.price)||10)
+  }));
+  const basics=QUEST_ITEMS.map(item=>({...item,category:item.category||'misc',price:Math.max(1,Number(item.price)||10)}));
+  const byId=new Map();
+  [...basics,...custom].forEach(item=>byId.set(item.id,item));
+  return [...byId.values()];
+}
+
+function renderNpcShopItemPicker(obj, searchText='') {
+  const host=$('shopItemPicker');
+  if(!host)return;
+  host.replaceChildren();
+  const selected=new Map((Array.isArray(obj?.shop?.items)?obj.shop.items:[]).map(entry=>{
+    const value=typeof entry==='string'?{itemId:entry}:entry;
+    return [String(value.itemId||value.id||''),Math.max(1,Number(value.price)||10)];
+  }));
+  const query=String(searchText||'').trim().toLocaleLowerCase('ru-RU');
+  const items=getNpcShopCatalog().filter(item=>!query||item.name.toLocaleLowerCase('ru-RU').includes(query)||item.id.toLocaleLowerCase('ru-RU').includes(query)||String(item.category).toLocaleLowerCase('ru-RU').includes(query));
+  if(!items.length){
+    const empty=document.createElement('div');empty.className='small muted';empty.textContent='Подходящие предметы не найдены.';host.appendChild(empty);return;
+  }
+  for(const item of items){
+    const row=document.createElement('div');
+    row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid #303a42';
+    const label=document.createElement('label');
+    label.style.cssText='display:flex;align-items:center;gap:7px;min-width:0;margin:0;color:var(--text);font-size:12px;cursor:pointer';
+    const check=document.createElement('input');check.type='checkbox';check.dataset.shopItemId=item.id;check.checked=selected.has(item.id);
+    const name=document.createElement('span');name.textContent=(item.icon?'▣ ':'')+item.name+'  · '+item.id;name.style.cssText='overflow:hidden;text-overflow:ellipsis';
+    label.append(check,name);
+    const price=document.createElement('input');price.type='number';price.min='1';price.max='999999999';price.value=String(selected.get(item.id)||item.price);price.dataset.shopPriceId=item.id;price.title='Цена в ОГЭшках';price.disabled=!check.checked;price.style.cssText='width:100%;padding:5px;font-size:11px';
+    check.addEventListener('change',()=>{price.disabled=!check.checked;});
+    row.append(label,price);host.appendChild(row);
+  }
+  const count=document.createElement('div');count.className='small muted';count.style.marginTop='7px';
+  count.textContent='Выбрано товаров: '+selected.size;host.appendChild(count);
+}
+
+function readNpcShopItems() {
+  const selected=[];
+  document.querySelectorAll('#shopItemPicker [data-shop-item-id]').forEach(check=>{
+    if(!check.checked)return;
+    const id=check.dataset.shopItemId;
+    const priceInput=document.querySelector('[data-shop-price-id="'+CSS.escape(id)+'"]');
+    selected.push({itemId:id,price:Math.max(1,Math.floor(Number(priceInput?.value)||1))});
+  });
+  return selected;
+}
+
 function updateNpcQuestInspectorVisibility() {
   const requirementType=$('npcRequirementType')?.value||'item';
   const rewardType=$('npcRewardType')?.value||'coins';
@@ -766,11 +817,8 @@ function syncInspector() {
     $('npcRewardItemCount').value=Math.max(1,Number(reward.count)||1);
     $('npcRewardCoins').value=Math.max(1,Number(reward.coins)||25);
     $('npcShopEnabled').checked=!!obj.shop?.enabled;
-    const cats=Array.isArray(obj.shop?.categories)?obj.shop.categories:[];
-    $('shopArmor').checked=cats.includes('armor');
-    $('shopMedicine').checked=cats.includes('medicine');
-    $('shopScrolls').checked=cats.includes('scrolls');
     $('npcShopSettings').classList.toggle('hidden',!obj.shop?.enabled);
+    renderNpcShopItemPicker(obj,$('shopItemSearch')?.value||'');
     updateNpcQuestInspectorVisibility();
   }
 }
@@ -913,7 +961,11 @@ function applyInspector() {
     obj.visible=$('objVisible').checked;
     obj.solid=$('objSolid').checked;
     if(obj.type==='npc'){
-      obj.shop={enabled:$('npcShopEnabled').checked,categories:['armor','medicine','scrolls'].filter((category,index)=>[ $('shopArmor').checked,$('shopMedicine').checked,$('shopScrolls').checked ][index])};
+      obj.shop={
+        enabled:$('npcShopEnabled').checked,
+        items:readNpcShopItems(),
+        categories:[]
+      };
       obj.quest={
         name:String($('npcQuestName').value||'').trim().slice(0,80),
         description:String($('npcQuestDescription').value||'').trim().slice(0,1000),
@@ -1264,13 +1316,14 @@ $('setSpawnBtn').addEventListener('click',()=>{
 [
   'objName','objX','objY','objW','objH','objVisible','objSolid',
   'colliderKind','colliderDestinations','mobSpawnKind',
-  'npcShopEnabled','shopArmor','shopMedicine','shopScrolls',
+  'npcShopEnabled','shopItemSearch',
   'npcQuestName','npcQuestDescription','npcRequirementType',
   'npcRequiredItem','npcRequiredItemCount','npcRequiredMob','npcRequiredMobCount',
   'npcRewardType','npcRewardItem','npcRewardItemCount','npcRewardCoins'
 ].forEach(id=>$(id).addEventListener('change',()=>{
   if(id==='npcRequirementType'||id==='npcRewardType') updateNpcQuestInspectorVisibility();
   if(id==='npcShopEnabled') $('npcShopSettings').classList.toggle('hidden',!$('npcShopEnabled').checked);
+  if(id==='shopItemSearch'){const selected=findSelected();if(selected?.type==='npc')renderNpcShopItemPicker(selected,$('shopItemSearch').value);}
   applyInspector();
 }));
 
