@@ -533,7 +533,7 @@ function updateOnlinePlayerCount() {
   }
 
   async function savePlayerProfile(force = false) {
-    if (!globalSupabase || !currentAccountId || nicknameOverlay?.classList.contains('open')) return;
+    if (!globalSupabase || !currentAccountId || !accountSessionToken || nicknameOverlay?.classList.contains('open')) return;
 
     const now = Date.now();
     const elapsed = now - lastProfileSave;
