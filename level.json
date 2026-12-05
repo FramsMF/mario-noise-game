@@ -1327,20 +1327,24 @@
         "requirement": {
           "type": "kill",
           "mobType": "any",
-          "count": 3
+          "count": 1
         },
         "reward": {
           "type": "coins",
-          "coins": 25,
+          "coins": 1,
           "itemId": "health_potion",
           "count": 1
         }
       },
       "shop": {
         "enabled": true,
-        "categories": [
-          "armor"
-        ]
+        "items": [
+          {
+            "itemId": "1",
+            "price": 100
+          }
+        ],
+        "categories": []
       }
     }
   ],
