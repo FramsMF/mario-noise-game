@@ -445,10 +445,6 @@ function updateOnlinePlayerCount() {
     playerClass = String(profile.class || 'mage');
     player.emoji = classIcons[playerClass] || '🧙';
     coins = Math.max(0, Number(profile.coins) || 0);
-    const savedHp = Number(profile.hp);
-    playerHp = Number.isFinite(savedHp)
-      ? Math.max(0, Math.min(getPlayerMaxHp(), savedHp))
-      : getPlayerMaxHp();
     if (Number.isFinite(Number(profile.x))) player.x = Number(profile.x);
     if (Number.isFinite(Number(profile.y))) player.y = Number(profile.y);
     loadedAccountProfile = {
@@ -464,6 +460,10 @@ function updateOnlinePlayerCount() {
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
       activeQuest: profile.activeQuest && typeof profile.activeQuest === 'object' ? profile.activeQuest : null
     };
+    const savedHp = Number(profile.hp);
+    playerHp = Number.isFinite(savedHp)
+      ? Math.max(0, Math.min(getPlayerMaxHp(), savedHp))
+      : getPlayerMaxHp();
     if (nicknameInput) nicknameInput.value = playerNickname;
     if (raceSelect) raceSelect.value = playerRace;
     if (classSelect) classSelect.value = playerClass;
@@ -512,8 +512,21 @@ function updateOnlinePlayerCount() {
       stack.itemId = itemId;
       stack.name = itemInfo.name;
       stack.icon = itemInfo.icon;
+      stack.slot = itemInfo.slot || stack.slot || '';
+      stack.attack = Number(itemInfo.attack) || 0;
+      stack.defense = Number(itemInfo.defense) || 0;
+      stack.hp = Number(itemInfo.hp) || 0;
+      stack.description = itemInfo.description || stack.description || '';
     } else {
-      inventory.push({ itemId, id: itemId, name: itemInfo.name, icon: itemInfo.icon, quantity: amount });
+      inventory.push({
+        itemId, id: itemId, name: itemInfo.name, icon: itemInfo.icon,
+        image: itemInfo.image || '', slot: itemInfo.slot || '',
+        attack: Number(itemInfo.attack) || 0,
+        defense: Number(itemInfo.defense) || 0,
+        hp: Number(itemInfo.hp) || 0,
+        description: itemInfo.description || '',
+        quantity: amount
+      });
     }
     if (save) savePlayerProfile(true);
   }
@@ -611,7 +624,7 @@ function updateOnlinePlayerCount() {
       race: playerRace || 'human',
       class: playerClass || 'mage',
       coins: Math.max(0, Number(coins) || 0),
-      hp: Math.max(0, Math.min(PLAYER_MAX_HP, Number(playerHp) || 0)),
+      hp: Math.max(0, Math.min(getPlayerMaxHp(), Number(playerHp) || 0)),
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
       worldId: currentWorldId,
@@ -4587,7 +4600,9 @@ function updateOnlinePlayerCount() {
     slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
     slot.addEventListener('drop', event => {
       event.preventDefault(); slot.classList.remove('drag-over');
-      const index = Number(event.dataTransfer.getData('text/plain'));
+      const rawIndex = event.dataTransfer.getData('text/plain');
+      if (!/^\\d+$/.test(rawIndex)) return;
+      const index = Number(rawIndex);
       if (Number.isInteger(index)) equipInventoryItem(index, slot.dataset.equipmentSlot);
     });
   });
