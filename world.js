@@ -858,6 +858,9 @@ function updateOnlinePlayerCount() {
       lastProfileSave = Date.now();
       updateCoins();
       updateBattleBars();
+      // Если восстановление сессии завершилось уже после запуска мира,
+      // подготавливаем ключ ЛС и повторно публикуем присутствие игрока.
+      initializeChatEncryption().then(() => announceCurrentPlayer());
     } catch (error) {
       console.error('Не удалось восстановить игровую сессию:', error);
       const messageText = String(error?.message || error?.details || 'Неизвестная ошибка Supabase');
