@@ -1094,6 +1094,7 @@ function updateOnlinePlayerCount() {
         });
       }
 
+      connectWorldChatChannel();
       globalChannel = globalSupabase.channel(
         `${GLOBAL_CHANNEL_NAME}:${currentWorldId}`,
         {
@@ -1110,8 +1111,6 @@ function updateOnlinePlayerCount() {
         .on('presence', { event: 'leave' }, syncOtherPlayers)
         .on('broadcast', { event: 'player-move' }, handleRemoteMovement)
         .on('broadcast', { event: 'player-sync' }, handleRemoteMovement)
-        .on('broadcast', { event: 'world-chat-message' }, handleWorldChatMessage)
-        .on('broadcast', { event: 'world-chat-announcement' }, handleWorldAnnouncement)
         .on('broadcast', { event: 'player-sync-request' }, ({ payload }) => {
           if (
             !payload ||
@@ -1172,12 +1171,19 @@ function updateOnlinePlayerCount() {
     } catch (_) {}
 
     globalChannel = null;
+    worldChatChannelReady = false;
+    if(worldChatChannel){
+      try{globalSupabase?.removeChannel(worldChatChannel);}catch(_){}
+      worldChatChannel=null;
+    }
   }
 
   // =========================================================
   // ЧАТ МИРА, ЛИЧНЫЕ СООБЩЕНИЯ И СПИСОК ДРУЗЕЙ
   // =========================================================
   let worldChat = null;
+  let worldChatChannel = null;
+  let worldChatChannelReady = false;
   let worldChatTab = 'world';
   let worldChatTarget = null;
   let worldChatCollapsed = false;
@@ -1439,8 +1445,8 @@ function updateOnlinePlayerCount() {
   async function sendWorldChatMessage() {
     const chat=ensureWorldChat();const textValue=String(chat.input.value||'').trim();
     if(!textValue||textValue.length>400)return;
-    if(!currentAccountId||!globalChannel||!globalOnlineReady){
-      if(message)message.textContent=!currentAccountId?'Войди в аккаунт, чтобы пользоваться чатом.':'Чат недоступен: нет подключения к онлайн-миру.';
+    if(!currentAccountId||!worldChatChannel||!worldChatChannelReady){
+      if(message)message.textContent=!currentAccountId?'Войди в аккаунт, чтобы пользоваться чатом.':'Чат недоступен: нет подключения к серверному чату.';
       return;
     }
     if(worldChatTab==='announcements'||(worldChatTab==='clan'&&!ensurePlayerProfile().clanId)||
@@ -1463,7 +1469,7 @@ function updateOnlinePlayerCount() {
     }
     appendChatMessage(worldChatTab,{...payload,text:textValue,encrypted:false});
     chat.input.value='';
-    globalChannel.send({type:'broadcast',event:'world-chat-message',payload})
+    worldChatChannel.send({type:'broadcast',event:'world-chat-message',payload})
       .catch(error=>console.warn('[Chat] Не удалось отправить сообщение:',error));
   }
 
@@ -1493,6 +1499,25 @@ function updateOnlinePlayerCount() {
       id:payload.id||`announcement-${Date.now()}`,fromNickname:payload.title||'Объявление сервера',
       text:payload.text,sentAt:payload.sentAt||new Date().toISOString(),system:true
     });
+  }
+
+  function connectWorldChatChannel() {
+    if(!globalSupabase||worldChatChannel)return;
+    try {
+      worldChatChannel=globalSupabase.channel('ballomania-chat-global-v1',{
+        config:{broadcast:{self:false,ack:false}}
+      });
+      worldChatChannel
+        .on('broadcast',{event:'world-chat-message'},handleWorldChatMessage)
+        .on('broadcast',{event:'world-chat-announcement'},handleWorldAnnouncement)
+        .subscribe(status=>{
+          if(status==='SUBSCRIBED')worldChatChannelReady=true;
+          else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')worldChatChannelReady=false;
+        });
+    } catch(error) {
+      worldChatChannelReady=false;
+      console.warn('[Chat] Не удалось подключить общий канал:',error);
+    }
   }
 
   function addPlayerToFriends(remote) {
