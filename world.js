@@ -299,26 +299,33 @@
       };
 
       const { data, error } = await globalSupabase.rpc(
-        mode === 'signup' ? 'bal_register_player' : 'bal_login_player',
+        mode === 'signup' ? 'bal_register_player_v2' : 'bal_login_player_v2',
         mode === 'signup'
           ? { p_nickname: nickname, p_password: password, p_email: email, p_profile: initialProfile }
           : { p_nickname: nickname, p_password: password }
       );
       if (error) throw error;
-      if (!data?.account_id) throw new Error('Сервер не вернул данные аккаунта.');
-      if (!data?.session_token) throw new Error('Сервер не выдал токен сессии. Обнови SQL-функции в Supabase.');
 
-      currentAccountId = String(data.account_id);
-      accountNickname = String(data.profile?.nickname || nickname);
-      accountSessionToken = String(data.session_token);
+      // PostgREST JSONB normally comes as an object; tolerate a one-row array
+      // response as well, so an RPC return-shape change does not hide the token.
+      const authData = Array.isArray(data) ? data[0] : data;
+      if (!authData?.account_id) throw new Error('Сервер не вернул идентификатор аккаунта.');
+      if (!authData?.session_token || typeof authData.session_token !== 'string') {
+        console.error('RPC auth response is missing session_token. Returned fields:', authData && typeof authData === 'object' ? Object.keys(authData) : typeof authData);
+        throw new Error('Сервер вернул ответ без токена сессии. В Supabase ещё не установлены функции авторизации v2 — выполни обновлённый SQL-файл.');
+      }
+
+      currentAccountId = String(authData.account_id);
+      accountNickname = String(authData.profile?.nickname || nickname);
+      accountSessionToken = authData.session_token;
       try {
         localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken);
       } catch (storageError) {
         console.warn('Не удалось сохранить токен сессии в браузере:', storageError);
       }
       currentUserMetadata = {};
-      if (data.profile && typeof data.profile === 'object') {
-        applySavedProfile(data.profile);
+      if (authData.profile && typeof authData.profile === 'object') {
+        applySavedProfile(authData.profile);
       } else {
         applySavedProfile(initialProfile);
       }
