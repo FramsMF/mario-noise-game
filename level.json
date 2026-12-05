@@ -2,7 +2,7 @@
   "format": "BallomaniaWorldLevel",
   "version": 3,
   "world": {
-    "width": 10800,
+    "width": 9350,
     "height": 2400,
     "boundaries": [
       7676
