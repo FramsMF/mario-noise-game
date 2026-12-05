@@ -3623,7 +3623,7 @@ function updateOnlinePlayerCount() {
     style.textContent = `
       .npc-quest-overlay{position:fixed;inset:0;z-index:14000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,14,10,.78);backdrop-filter:blur(3px);font-family:Arial,sans-serif}
       .npc-quest-overlay.open{display:flex}
-      .npc-quest-card{width:min(470px,96vw);max-height:88vh;overflow:auto;padding:22px;border:2px solid #c5a96a;border-radius:14px;background:linear-gradient(160deg,#304b36,#172b20);color:#f4ead2;box-shadow:0 18px 55px #000b}
+      .npc-quest-card{width:min(760px,96vw);height:min(800px,92vh);max-height:92vh;overflow:auto;padding:62px 42px 42px;border:0;border-radius:0;background:linear-gradient(#10130c55,#10130c77),url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#f4ead2;box-shadow:none}
       .npc-quest-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
       .npc-quest-head h2{margin:0;color:#f0d48e;font-size:22px}
       .npc-quest-close{width:36px;height:36px;border:1px solid #b69a5e;border-radius:8px;background:#405d3d;color:#fff;font-size:23px;cursor:pointer}
