@@ -4702,7 +4702,7 @@ function updateOnlinePlayerCount() {
     `;
     style.textContent += `
       .quest-journal-overlay{background:rgba(13,9,5,.82)}
-      .quest-journal-window{border:3px ridge #8d7951;border-radius:3px;background:linear-gradient(145deg,#302c23,#171813 44%,#25231c);color:#e7dfc9;box-shadow:0 22px 70px #000d,inset 0 0 26px #000a}
+      .quest-journal-window{position:relative;border:3px ridge #8d7951;border-radius:3px;background:linear-gradient(145deg,#302c23,#171813 44%,#25231c);color:#e7dfc9;box-shadow:0 22px 70px #000d,inset 0 0 26px #000a}
       .quest-journal-window:before{content:"";position:absolute;inset:7px;border:1px solid #786947;pointer-events:none;z-index:0}
       .quest-journal-header{position:relative;z-index:1;padding:14px 18px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
       .quest-journal-title{color:#f0dfbd;font:normal 24px Georgia,serif;text-shadow:0 2px 3px #000}
