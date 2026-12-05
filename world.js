@@ -1111,7 +1111,8 @@ function updateOnlinePlayerCount() {
 
     const image = new Image();
     image.decoding = 'async';
-    image.loading = 'lazy';
+    // Image создаётся вне DOM. loading='lazy' может отложить загрузку
+    // такого изображения до бесконечности, поэтому используем обычную загрузку.
     image.fetchPriority = 'low';
 
     image.onload = () => draw();
