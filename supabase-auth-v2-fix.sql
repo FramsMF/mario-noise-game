@@ -1,5 +1,6 @@
--- Точечное исправление функций авторизации v2.
--- Создаёт отсутствующую таблицу игровых сессий, затем обновляет RPC-функции.
+-- Запусти этот файл целиком в Supabase Dashboard -> SQL Editor после
+-- supabase-nickname-auth.sql. Он обязателен для восстановления И СОХРАНЕНИЯ
+-- профиля: клиент вызывает bal_restore_player_v2 и bal_save_player_profile_v2.
 -- Не удаляет аккаунты, игровые профили или существующие сессии.
 
 create extension if not exists pgcrypto;
@@ -267,5 +268,10 @@ select
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
-  and p.proname in ('bal_login_player_v2', 'bal_register_player_v2')
+  and p.proname in (
+    'bal_login_player_v2',
+    'bal_register_player_v2',
+    'bal_restore_player_v2',
+    'bal_save_player_profile_v2'
+  )
 order by p.proname;
