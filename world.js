@@ -277,8 +277,7 @@
       lastProfileSave = Date.now();
       updateCoins();
       updateBattleBars();
-      sendPresence(true);
-      sendMovement(true);
+      announceCurrentPlayer();
       draw();
     } catch (error) {
       console.error('Account sign-in error:', error);
@@ -363,6 +362,10 @@ function updateOnlinePlayerCount() {
 
   let presenceLastSent = 0;
   let movementLastSent = 0;
+  let lastMovementX = NaN;
+  let lastMovementY = NaN;
+  const MOVEMENT_SEND_INTERVAL = 60;
+  const PRESENCE_REFRESH_INTERVAL = 15000;
 
   let currentAccountId = '';
   let currentUserMetadata = {};
@@ -599,52 +602,150 @@ function updateOnlinePlayerCount() {
   function multiplayerPayload() {
     return {
       characterId: myCharacterId,
+      sessionId: myPresenceKey,
       nickname: playerNickname || 'Игрок',
       race: playerRace || 'human',
       class: playerClass || 'mage',
       emoji: player.emoji || '🧙',
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
-      worldId: currentWorldId,
+      worldId: String(currentWorldId || 'main'),
       updatedAt: Date.now()
     };
   }
 
-  function sendPresence(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) {
+  function updateRemotePlayer(payload, options = {}) {
+    if (
+      !payload ||
+      !payload.characterId ||
+      !payload.nickname ||
+      String(payload.worldId || 'main') !== String(currentWorldId || 'main')
+    ) {
       return;
     }
 
-    const now = Date.now();
+    const id = String(payload.sessionId || payload.characterId);
+    if (!id || id === myPresenceKey) return;
 
-    if (!force && now - presenceLastSent < 1500) {
-      return;
+    const px = Number(payload.x);
+    const py = Number(payload.y);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+
+    let remote = otherPlayers.get(id);
+    const isNew = !remote;
+
+    if (isNew) {
+      remote = {
+        key: id,
+        sessionId: id,
+        characterId: String(payload.characterId),
+        nickname: payload.nickname || 'Игрок',
+        race: payload.race || 'human',
+        class: payload.class || 'mage',
+        emoji: payload.emoji || '🧙',
+        x: px,
+        y: py,
+        targetX: px,
+        targetY: py,
+        lastUpdate: Date.now()
+      };
+      otherPlayers.set(id, remote);
+    } else if (options.updatePosition !== false) {
+      const distance = Math.hypot(px - remote.targetX, py - remote.targetY);
+
+      // После телепортации или большого скачка координат не тянем спрайт через всю карту.
+      if (distance > 350) {
+        remote.x = px;
+        remote.y = py;
+      }
+
+      remote.targetX = px;
+      remote.targetY = py;
+    }
+
+    remote.characterId = String(payload.characterId);
+    remote.nickname = payload.nickname || remote.nickname || 'Игрок';
+    remote.race = payload.race || remote.race || 'human';
+    remote.class = payload.class || remote.class || 'mage';
+    remote.emoji = payload.emoji || remote.emoji || '🧙';
+    remote.lastUpdate = Date.now();
+  }
+
+  function syncOtherPlayers() {
+    if (!globalChannel) return;
+
+    const state = globalChannel.presenceState();
+    const seen = new Set();
+
+    for (const [presenceKey, entries] of Object.entries(state)) {
+      if (!Array.isArray(entries)) continue;
+
+      for (const info of entries) {
+        if (!info || !info.characterId || !info.nickname) continue;
+
+        const id = String(info.sessionId || info.characterId);
+        if (presenceKey === myPresenceKey || id === myPresenceKey) continue;
+        if (String(info.worldId || 'main') !== String(currentWorldId || 'main')) continue;
+
+        seen.add(id);
+
+        // Presence используется как список подключённых игроков и начальная позиция.
+        // Текущие координаты приходят отдельными broadcast-сообщениями.
+        updateRemotePlayer(info, { updatePosition: false });
+      }
+    }
+
+    // Состояние Presence является актуальным списком подключённых клиентов.
+    // Удаляем ушедших игроков сразу, чтобы не оставались невидимые "призраки".
+    for (const id of otherPlayers.keys()) {
+      if (!seen.has(id)) otherPlayers.delete(id);
+    }
+
+    updateOnlinePlayerCount();
+  }
+
+  function sendPresence(force = false) {
+    if (!globalChannel || !globalOnlineReady || !playerNickname) {
+      return Promise.resolve(false);
+    }
+
+    const now = Date.now();
+    if (!force && now - presenceLastSent < PRESENCE_REFRESH_INTERVAL) {
+      return Promise.resolve(true);
     }
 
     presenceLastSent = now;
 
-    globalChannel
-  .track(multiplayerPayload())
-  .then(() => {
-    updateOnlinePlayerCount();
-  })
-  .catch(err => {
-    console.warn('Presence track failed:', err);
-  });
+    return globalChannel.track(multiplayerPayload())
+      .then(() => {
+        updateOnlinePlayerCount();
+        return true;
+      })
+      .catch(err => {
+        presenceLastSent = 0;
+        console.warn('Presence track failed:', err);
+        return false;
+      });
   }
 
   function sendMovement(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) {
-      return;
-    }
+    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
 
     const now = Date.now();
+    const x = Number(player.x) || 0;
+    const y = Number(player.y) || 0;
 
-    if (!force && now - movementLastSent < 100) {
-      return;
+    if (!force) {
+      const moved = !Number.isFinite(lastMovementX) ||
+        Math.hypot(x - lastMovementX, y - lastMovementY) >= 0.8;
+
+      // Не отправляем одинаковые координаты каждый кадр и ограничиваем поток до ~16 сообщений/сек.
+      if (!moved || now - movementLastSent < MOVEMENT_SEND_INTERVAL) return;
     }
 
     movementLastSent = now;
+    lastMovementX = x;
+    lastMovementY = y;
 
     globalChannel.send({
       type: 'broadcast',
@@ -655,74 +756,46 @@ function updateOnlinePlayerCount() {
     });
   }
 
-  function syncOtherPlayers() {
-    if (!globalChannel) return;
+  function sendPlayerSnapshot() {
+    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
 
-    const state = globalChannel.presenceState();
-    const seen = new Set();
+    globalChannel.send({
+      type: 'broadcast',
+      event: 'player-sync',
+      payload: multiplayerPayload()
+    }).catch(err => {
+      console.warn('Player snapshot broadcast failed:', err);
+    });
+  }
 
-    for (const entries of Object.values(state)) {
-      if (!Array.isArray(entries)) continue;
+  function requestPlayerSync() {
+    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
 
-      for (const info of entries) {
-        if (
-          !info ||
-          !info.characterId ||
-          info.characterId === myCharacterId ||
-          !info.nickname
-        ) {
-          continue;
-        }
-
-        const id = info.characterId;
-        seen.add(id);
-
-        const px = Number(info.x) || 0;
-        const py = Number(info.y) || 0;
-
-        let remote = otherPlayers.get(id);
-
-        if (!remote) {
-          remote = {
-            key: id,
-            characterId: id,
-            nickname: info.nickname,
-            race: info.race || 'human',
-            class: info.class || 'mage',
-            emoji: info.emoji || '🧙',
-            x: px,
-            y: py,
-            targetX: px,
-            targetY: py,
-            lastUpdate: Date.now()
-          };
-
-          otherPlayers.set(id, remote);
-        }
-
-        remote.nickname = info.nickname || remote.nickname || 'Игрок';
-        remote.race = info.race || remote.race || 'human';
-        remote.class = info.class || remote.class || 'mage';
-        remote.emoji = info.emoji || remote.emoji || '🧙';
-
-        if (Date.now() - (remote.lastUpdate || 0) > 2500) {
-          remote.targetX = px;
-          remote.targetY = py;
-        }
-
-        remote.lastUpdate = Date.now();
+    globalChannel.send({
+      type: 'broadcast',
+      event: 'player-sync-request',
+      payload: {
+        requesterSessionId: myPresenceKey,
+        worldId: String(currentWorldId || 'main'),
+        requestedAt: Date.now()
       }
-    }
+    }).catch(err => {
+      console.warn('Player sync request failed:', err);
+    });
+  }
 
-    for (const [id, remote] of otherPlayers) {
-      if (
-        !seen.has(id) &&
-        Date.now() - (remote.lastUpdate || 0) > 12000
-      ) {
-        otherPlayers.delete(id);
-      }
-    }
-        updateOnlinePlayerCount();
+  function announceCurrentPlayer() {
+    if (!playerNickname) return;
+
+    sendPresence(true).then(tracked => {
+      if (!tracked) return;
+      sendMovement(true);
+      requestPlayerSync();
+    });
+  }
+
+  function handleRemoteMovement({ payload }) {
+    updateRemotePlayer(payload, { updatePosition: true });
   }
 
   function initGlobalWorld() {
@@ -746,79 +819,34 @@ function updateOnlinePlayerCount() {
         `${GLOBAL_CHANNEL_NAME}:${currentWorldId}`,
         {
           config: {
-            presence: { key: myPresenceKey }
+            presence: { key: myPresenceKey },
+            broadcast: { self: false, ack: false }
           }
         }
       );
 
       globalChannel
-        .on(
-          'presence',
-          { event: 'sync' },
-          syncOtherPlayers
-        )
-        .on(
-          'presence',
-          { event: 'join' },
-          syncOtherPlayers
-        )
-        .on(
-          'presence',
-          { event: 'leave' },
-          syncOtherPlayers
-        )
-        .on(
-          'broadcast',
-          { event: 'player-move' },
-          ({ payload }) => {
-            if (
-              !payload?.characterId ||
-              payload.characterId === myCharacterId
-            ) {
-              return;
-            }
-
-            const id = payload.characterId;
-            const px = Number(payload.x) || 0;
-            const py = Number(payload.y) || 0;
-
-            let remote = otherPlayers.get(id);
-
-            if (!remote) {
-              remote = {
-                key: id,
-                characterId: id,
-                nickname: payload.nickname || 'Игрок',
-                race: payload.race || 'human',
-                class: payload.class || 'mage',
-                emoji: payload.emoji || '🧙',
-                x: px,
-                y: py,
-                targetX: px,
-                targetY: py,
-                lastUpdate: Date.now()
-              };
-
-              otherPlayers.set(id, remote);
-            }
-
-            remote.nickname =
-              payload.nickname || remote.nickname || 'Игрок';
-
-            remote.race = payload.race || remote.race || 'human';
-            remote.class = payload.class || remote.class || 'mage';
-            remote.emoji = payload.emoji || remote.emoji || '🧙';
-            remote.targetX = px;
-            remote.targetY = py;
-            remote.lastUpdate = Date.now();
+        .on('presence', { event: 'sync' }, syncOtherPlayers)
+        .on('presence', { event: 'join' }, syncOtherPlayers)
+        .on('presence', { event: 'leave' }, syncOtherPlayers)
+        .on('broadcast', { event: 'player-move' }, handleRemoteMovement)
+        .on('broadcast', { event: 'player-sync' }, handleRemoteMovement)
+        .on('broadcast', { event: 'player-sync-request' }, ({ payload }) => {
+          if (
+            !payload ||
+            payload.requesterSessionId === myPresenceKey ||
+            String(payload.worldId || 'main') !== String(currentWorldId || 'main')
+          ) {
+            return;
           }
-        )
+
+          // Новый клиент просит уже находящихся в мире игроков отправить свои координаты.
+          sendPlayerSnapshot();
+        })
         .subscribe(status => {
           if (status === 'SUBSCRIBED') {
             globalOnlineReady = true;
-
-            sendPresence(true);
-            sendMovement(true);
+            announceCurrentPlayer();
             updateOnlinePlayerCount();
 
             if (message) {
@@ -827,11 +855,14 @@ function updateOnlinePlayerCount() {
             }
           } else if (
             status === 'CHANNEL_ERROR' ||
-            status === 'TIMED_OUT'
+            status === 'TIMED_OUT' ||
+            status === 'CLOSED'
           ) {
+            globalOnlineReady = false;
+
             if (message) {
               message.textContent =
-                'Не удалось подключиться к онлайну. Одиночный мир продолжает работать.';
+                'Связь с онлайн-миром прервалась. Пробуем восстановить подключение...';
             }
           }
         });
@@ -863,7 +894,7 @@ function updateOnlinePlayerCount() {
   }
 
   function updateOtherPlayers(dt) {
-    const blend = 1 - Math.exp(-Math.max(0, dt) * 12);
+    const blend = 1 - Math.exp(-Math.max(0, dt) * 18);
 
     for (const remote of otherPlayers.values()) {
       remote.x += (remote.targetX - remote.x) * blend;
@@ -2825,7 +2856,7 @@ function updateOnlinePlayerCount() {
 
   function drawOtherPlayers() {
     for (const remote of otherPlayers.values()) {
-      if (!isCurrentAreaObject({x:remote.x,y:remote.y,width:1,height:1}) || !visible(remote.x, remote.y, 55)) continue;
+      if (!visible(remote.x, remote.y, 55)) continue;
 
       const x = remote.x - camera.x;
       const y = remote.y - camera.y;
