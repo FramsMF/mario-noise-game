@@ -1159,34 +1159,51 @@ function updateOnlinePlayerCount() {
     const top = camera.y - 120;
     const right = camera.x + viewW + 120;
     const bottom = camera.y + viewH + 120;
-    const sources = [...new Set(editorObjects
-      .filter(obj => obj && obj.visible !== false && obj.src && isCurrentAreaObject(obj))
-      .filter(obj => {
-        const x = Number(obj.x) || 0;
-        const y = Number(obj.y) || 0;
-        const width = Math.max(1, Number(obj.width) || 1);
-        const height = Math.max(1, Number(obj.height) || 1);
-        return x < right && x + width > left && y < bottom && y + height > top;
-      })
-      .map(obj => obj.src))];
 
-    if (!sources.length) return;
+    // Все блоки карты загружаем до открытия мира: камера может сместиться,
+    // и игрок не должен увидеть пустые участки при первом перемещении.
+    const requiredObjects = editorObjects.filter(obj =>
+      obj && obj.visible !== false && obj.src && obj.type === 'map'
+    );
 
-    setLoadingProgress(58, 'Загружаем изображения карты...');
+    // Дополнительные объекты нужны только в начальной области просмотра.
+    requiredObjects.push(...editorObjects.filter(obj =>
+      obj && obj.visible !== false && obj.src &&
+      obj.type !== 'map' && isCurrentAreaObject(obj) &&
+      (Number(obj.x) || 0) < right &&
+      (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) > left &&
+      (Number(obj.y) || 0) < bottom &&
+      (Number(obj.y) || 0) + Math.max(1, Number(obj.height) || 1) > top
+    ));
+
+    const sources = [...new Set(requiredObjects.map(obj => obj.src))];
+    const needsProceduralTree = editorMapObjects.length === 0;
+
+    if (!sources.length && !needsProceduralTree) return;
+
+    setLoadingProgress(55, 'Загружаем изображения игрового мира...');
     let completed = 0;
+    const total = sources.length + (needsProceduralTree ? 1 : 0);
     const results = await Promise.all(sources.map(async src => {
       const ok = await waitForImageReady(getEditorImage(src));
       completed++;
       setLoadingProgress(
-        58 + (completed / sources.length) * 27,
-        `Подготавливаем карту... ${completed} / ${sources.length}`
+        55 + (completed / Math.max(1, total)) * 40,
+        `Подготавливаем карту... ${completed} / ${total}`
       );
       return { src, ok };
     }));
 
+    if (needsProceduralTree) {
+      const ok = await waitForImageReady(treeSprite);
+      completed++;
+      setLoadingProgress(55 + (completed / Math.max(1, total)) * 40, 'Подготавливаем декорации...');
+      if (!ok) console.warn('[World] Не удалось загрузить tree1.png');
+    }
+
     const failed = results.filter(result => !result.ok);
     if (failed.length) {
-      console.warn('[World] Часть видимых изображений не загрузилась:', failed.map(item => item.src));
+      console.warn('[World] Часть изображений игрового мира не загрузилась:', failed.map(item => item.src));
     }
     draw();
   }
