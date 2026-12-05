@@ -242,43 +242,57 @@
       </div>
 
       <div id="inventoryPanelContent" class="inventory-layout">
-        <aside class="inventory-avatar-panel" aria-label="Персонаж игрока">
-          <div class="inventory-avatar-frame">
-            <div id="inventoryAvatar" class="inventory-avatar">🧙</div>
+        <section class="equipment-panel" aria-label="Экипировка персонажа">
+          <header class="inventory-pane-header equipment-pane-header">
+            <div class="equipment-tabs"><span class="equipment-tab-active">Equipment</span><span class="equipment-tab-muted">Character</span></div>
+            <button type="button" id="equipmentPanelClose" class="pane-close" aria-label="Закрыть экипировку">×</button>
+          </header>
+          <div class="equipment-content">
+            <div class="equipment-character">
+              <div class="equipment-avatar-stage">
+                <div class="equipment-avatar-aura"></div>
+                <div id="inventoryAvatar" class="inventory-avatar">🧙</div>
+              </div>
+              <h3 id="inventoryPlayerName">Игрок</h3>
+              <p id="inventoryPlayerRaceClass" class="inventory-player-class">Человек · Волшебник</p>
+              <div class="equipment-stat-list">
+                <div><span>Здоровье</span><b id="inventoryPlayerHpText">100 / 100</b></div>
+                <div class="equipment-stat-track"><i id="inventoryPlayerHp" class="inventory-hp-fill"></i></div>
+                <div><span>Атака</span><b id="equipmentAttackValue">0</b></div>
+                <div><span>Защита</span><b id="equipmentDefenseValue">0</b></div>
+                <div><span>Бонус здоровья</span><b id="equipmentHpValue">0</b></div>
+              </div>
+            </div>
+            <div id="equipmentSlots" class="equipment-slots">
+              <div class="equipment-slot-wrap"><span>Amulet</span><button class="equipment-slot" data-equipment-slot="amulet" type="button" aria-label="Амулет"></button></div>
+              <div class="equipment-slot-wrap"><span>Head</span><button class="equipment-slot" data-equipment-slot="head" type="button" aria-label="Голова"></button></div>
+              <div class="equipment-slot-wrap"><span>Neck</span><button class="equipment-slot" data-equipment-slot="neck" type="button" aria-label="Шея"></button></div>
+              <div class="equipment-slot-wrap"><span>Chest</span><button class="equipment-slot" data-equipment-slot="chest" type="button" aria-label="Нагрудник"></button></div>
+              <div class="equipment-slot-wrap"><span>Ring</span><button class="equipment-slot" data-equipment-slot="ring" type="button" aria-label="Кольцо"></button></div>
+              <div class="equipment-slot-wrap"><span>Waist</span><button class="equipment-slot" data-equipment-slot="waist" type="button" aria-label="Пояс"></button></div>
+              <div class="equipment-slot-wrap"><span>Feet</span><button class="equipment-slot" data-equipment-slot="feet" type="button" aria-label="Обувь"></button></div>
+              <div class="equipment-slot-wrap"><span>Legs</span><button class="equipment-slot" data-equipment-slot="legs" type="button" aria-label="Поножи"></button></div>
+              <div class="equipment-slot-wrap"><span>Main Hand</span><button class="equipment-slot" data-equipment-slot="mainHand" type="button" aria-label="Правая рука"></button></div>
+              <div class="equipment-slot-wrap"><span>Off Hand</span><button class="equipment-slot" data-equipment-slot="offHand" type="button" aria-label="Левая рука"></button></div>
+            </div>
           </div>
-
-          <h3 id="inventoryPlayerName">Игрок</h3>
-          <p id="inventoryPlayerRaceClass" class="inventory-player-class">
-            Человек · Волшебник
-          </p>
-
-          <div class="inventory-stat-row">
-            <span>Здоровье</span>
-            <b id="inventoryPlayerHpText">100 / 100</b>
+        </section>
+        <section class="inventory-panel" aria-label="Инвентарь">
+          <header class="inventory-pane-header inventory-pane-title">
+            <h2>Inventory</h2>
+            <button type="button" id="worldPanelClose" class="pane-close" aria-label="Закрыть инвентарь">×</button>
+          </header>
+          <div class="inventory-storage">
+            <div id="inventoryGrid" class="inventory-grid" role="grid" aria-label="Инвентарь: 8 столбцов и 10 строк"></div>
+            <div id="inventoryItemDetails" class="inventory-item-details">
+              <div class="inventory-item-empty">Выбери предмет, чтобы посмотреть характеристики</div>
+              <button id="equipSelectedButton" type="button" disabled>Надеть</button>
+            </div>
           </div>
-
-          <div class="inventory-hp-track">
-            <div id="inventoryPlayerHp" class="inventory-hp-fill"></div>
-          </div>
-
-          <div class="inventory-coins-row">
-            <span>🪙 ОГЭшки</span>
-            <b id="inventoryPlayerCoins">0</b>
-          </div>
-        </aside>
-
-        <section class="inventory-storage" aria-label="Ячейки инвентаря">
-          <div class="inventory-storage-heading">
-            <strong>Рюкзак</strong>
-            <span>80 ячеек · 8 × 10</span>
-          </div>
-
-          <div
-            id="inventoryGrid"
-            class="inventory-grid"
-            role="grid"
-            aria-label="Инвентарь: 8 столбцов и 10 строк"
-          ></div>
+          <footer class="inventory-pane-footer">
+            <span><b id="inventoryPlayerCoins">0</b> ОГЭшек</span>
+            <span>80 Slots · 8 × 10</span>
+          </footer>
         </section>
       </div>
 
@@ -295,6 +309,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=37"></script>
+  <script src="world.js?v=38"></script>
 </body>
 </html>
