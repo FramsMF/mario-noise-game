@@ -119,6 +119,8 @@
   ];
 
   function getQuestItem(itemId) {
+    const custom = editorItemCatalog.find(item => item.id === itemId);
+    if (custom) return { ...custom, icon: custom.image || custom.icon || '' };
     return QUEST_ITEMS.find(item => item.id === itemId) || {
       id: itemId || 'unknown_item', name: 'Неизвестный предмет', icon: '📦'
     };
@@ -183,6 +185,7 @@
   let editorObjects = [];
   let editorMapObjects = [];
   let editorColliders = [];
+  let editorItemCatalog = [];
   let natureStartX = 0;
   let regionBoundaries = [];
 
@@ -1162,6 +1165,7 @@ function updateOnlinePlayerCount() {
     }
 
     editorLevel = level;
+    editorItemCatalog = Array.isArray(level.itemCatalog) ? level.itemCatalog : [];
     WORLD_W = Math.max(TILE, Number(level.world.width) || WORLD_W);
     WORLD_H = Math.max(TILE, Number(level.world.height) || WORLD_H);
     WORLD_COLS = Math.max(1, Math.ceil(WORLD_W / TILE));
@@ -2223,21 +2227,21 @@ function updateOnlinePlayerCount() {
     const mobKind = ['slime', 'wolf', 'boar', 'golem'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
     profile.mobKills[mobKind] = (Number(profile.mobKills[mobKind]) || 0) + 1;
 
-    // Трофеи позволяют выполнять предметные задания у НПС.
-    const dropByMob = { slime: 'slime_gel', wolf: 'wolf_pelt', boar: 'boar_tusk', golem: 'stone_core' };
-    const droppedItemId = dropByMob[mobKind];
-    addInventoryItem(droppedItemId, 1, false);
-
-    // Иногда с противника выпадает дополнительный расходник или редкий предмет.
-    const bonusDrops = {
-      slime: ['magic_crystal'],
-      wolf: ['mana_potion'],
-      boar: ['healing_herb', 'health_potion'],
-      golem: ['magic_crystal']
-    };
-    const possibleBonusDrops = bonusDrops[mobKind] || [];
-    if (possibleBonusDrops.length && Math.random() < 0.2) {
-      addInventoryItem(possibleBonusDrops[Math.floor(Math.random() * possibleBonusDrops.length)], 1, false);
+    // Если в редакторе настроена таблица добычи, используем её вероятности.
+    // Старые гарантированные трофеи остаются резервным режимом для старых карт.
+    let droppedNames = [];
+    if (editorItemCatalog.length) {
+      for (const item of editorItemCatalog) {
+        const chance = Math.max(0, Math.min(100, Number(item.drops?.[mobKind]) || 0));
+        if (chance > 0 && Math.random() * 100 < chance) {
+          addInventoryItem(item.id, 1, false);
+          droppedNames.push(item.name);
+        }
+      }
+    } else {
+      const legacyDrop = { slime:'slime_gel', wolf:'wolf_pelt', boar:'boar_tusk', golem:'stone_core' }[mobKind];
+      addInventoryItem(legacyDrop, 1, false);
+      droppedNames.push(getQuestItem(legacyDrop).name);
     }
 
     coins += 10;
@@ -2255,13 +2259,13 @@ function updateOnlinePlayerCount() {
       battleSubmit.disabled = true;
     }
 
+    const lootText = droppedNames.length ? ` Предметы: ${droppedNames.join(', ')}.` : ' Предметы не выпали.';
     if (battleFeedback) {
-      battleFeedback.textContent =
-        `Победа! ${defeatedMob.name} повержен. Ты получил 10 ОГЭшек и предмет «${getQuestItem(droppedItemId).name}».`;
+      battleFeedback.textContent = `Победа! ${defeatedMob.name} повержен. Ты получил 10 ОГЭшек.${lootText}`;
     }
 
     if (message) {
-      message.textContent = `Победа над противником! +10 ОГЭшек, предмет: ${getQuestItem(droppedItemId).name}.`;
+      message.textContent = `Победа над противником! +10 ОГЭшек.${lootText}`;
     }
 
     window.setTimeout(() => {
@@ -4381,7 +4385,17 @@ function updateOnlinePlayerCount() {
           ? item
           : String(item.name || item.title || 'Предмет');
         slot.classList.add('has-item');
-        slot.textContent = icon;
+        const itemId = typeof item === 'string' ? item : String(item.itemId || item.id || '');
+        const itemDefinition = editorItemCatalog.find(definition => definition.id === itemId);
+        const imageSrc = itemDefinition?.image || (typeof item === 'object' ? item.icon : '');
+        if (imageSrc && /^(data:image\\/|https?:\\/\/|[./])/i.test(imageSrc)) {
+          const image = document.createElement('img');
+          image.src = imageSrc; image.alt = itemName;
+          image.style.cssText = 'width:80%;height:80%;object-fit:contain;image-rendering:pixelated';
+          slot.appendChild(image);
+        } else {
+          slot.textContent = icon;
+        }
         const quantity = typeof item === 'string' ? 1 : Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
         if (quantity > 1) {
           const countBadge = document.createElement('span');
