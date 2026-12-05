@@ -131,11 +131,114 @@ exception
 end;
 $bal_register_player_v2$;
 
+
+create or replace function public.bal_restore_player_v2(
+  p_session_token text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $bal_restore_player_v2$
+declare
+  v_row public.bal_player_accounts%rowtype;
+  v_token_hash text;
+  v_expires_at timestamptz;
+begin
+  if length(coalesce(p_session_token, '')) <> 64 then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  v_token_hash := encode(
+    digest(convert_to(p_session_token, 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  select a.*, s.expires_at
+    into v_row, v_expires_at
+  from public.bal_player_sessions s
+  join public.bal_player_accounts a on a.id = s.account_id
+  where s.token_hash = v_token_hash
+    and s.expires_at > now();
+
+  if not found then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  update public.bal_player_sessions
+  set last_used_at = now()
+  where token_hash = v_token_hash;
+
+  return jsonb_build_object(
+    'account_id', v_row.id,
+    'profile', v_row.profile,
+    'expires_at', v_expires_at
+  );
+end;
+$bal_restore_player_v2$;
+
+create or replace function public.bal_save_player_profile_v2(
+  p_session_token text,
+  p_profile jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $bal_save_player_profile_v2$
+declare
+  v_row public.bal_player_accounts%rowtype;
+  v_profile jsonb;
+  v_token_hash text;
+begin
+  if length(coalesce(p_session_token, '')) <> 64 then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  v_token_hash := encode(
+    digest(convert_to(p_session_token, 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  select a.*
+    into v_row
+  from public.bal_player_sessions s
+  join public.bal_player_accounts a on a.id = s.account_id
+  where s.token_hash = v_token_hash
+    and s.expires_at > now();
+
+  if not found then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  v_profile := jsonb_set(
+    coalesce(p_profile, '{}'::jsonb),
+    '{nickname}',
+    to_jsonb(v_row.nickname),
+    true
+  );
+
+  update public.bal_player_accounts
+  set profile = v_profile, updated_at = now()
+  where id = v_row.id;
+
+  update public.bal_player_sessions
+  set last_used_at = now()
+  where token_hash = v_token_hash;
+
+  return jsonb_build_object(
+    'account_id', v_row.id,
+    'profile', v_profile
+  );
+end;
+$bal_save_player_profile_v2$;
+
 revoke all on function public.bal_login_player_v2(text, text) from public;
 revoke all on function public.bal_register_player_v2(text, text, text, jsonb) from public;
 
 grant execute on function public.bal_login_player_v2(text, text) to anon, authenticated;
 grant execute on function public.bal_register_player_v2(text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.bal_restore_player_v2(text) to anon, authenticated;
+grant execute on function public.bal_save_player_profile_v2(text, jsonb) to anon, authenticated;
+
 
 notify pgrst, 'reload schema';
 
