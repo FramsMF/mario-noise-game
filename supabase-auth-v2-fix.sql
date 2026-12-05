@@ -1,6 +1,30 @@
 -- Точечное исправление функций авторизации v2.
--- Выполнить в Supabase SQL Editor после основной миграции supabase-nickname-auth.sql.
--- Скрипт не удаляет аккаунты, игровые профили или сессии.
+-- Создаёт отсутствующую таблицу игровых сессий, затем обновляет RPC-функции.
+-- Не удаляет аккаунты, игровые профили или существующие сессии.
+
+create extension if not exists pgcrypto;
+
+-- Таблица для безопасного хранения SHA-256 хешей 24-часовых токенов.
+create table if not exists public.bal_player_sessions (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references public.bal_player_accounts(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz not null default now()
+);
+
+alter table public.bal_player_sessions
+  add column if not exists last_used_at timestamptz not null default now();
+
+create index if not exists bal_player_sessions_account_id_idx
+  on public.bal_player_sessions(account_id);
+
+create index if not exists bal_player_sessions_expires_at_idx
+  on public.bal_player_sessions(expires_at);
+
+alter table public.bal_player_sessions enable row level security;
+revoke all on public.bal_player_sessions from anon, authenticated;
 
 create or replace function public.bal_login_player_v2(
   p_nickname text,
@@ -115,7 +139,9 @@ grant execute on function public.bal_register_player_v2(text, text, text, jsonb)
 
 notify pgrst, 'reload schema';
 
--- Проверка: после выполнения должны вернуться две строки ниже.
+-- Проверка: должны вернуться две функции и таблица сессий.
+select to_regclass('public.bal_player_sessions') as sessions_table;
+
 select
   n.nspname as schema_name,
   p.proname as function_name,
