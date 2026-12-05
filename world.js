@@ -671,6 +671,7 @@ function updateOnlinePlayerCount() {
       mobKills: loadedAccountProfile?.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
       completedQuests: Array.isArray(loadedAccountProfile?.completedQuests) ? loadedAccountProfile.completedQuests : [],
       activeQuest: loadedAccountProfile?.activeQuest || null,
+      shopBuyback: loadedAccountProfile?.shopBuyback && typeof loadedAccountProfile.shopBuyback === 'object' ? loadedAccountProfile.shopBuyback : {},
       updated_at: new Date().toISOString()
     };
 
@@ -3771,63 +3772,236 @@ function updateOnlinePlayerCount() {
     if (!npc?.shop?.enabled) return;
     npcShopOverlay?.remove();
     if (!document.getElementById('ballomaniaNpcShopStyles')) {
-      const style = document.createElement('style');
-      style.id = 'ballomaniaNpcShopStyles';
-      style.textContent = `.npc-shop-overlay{position:fixed;inset:0;z-index:14500;display:flex;align-items:center;justify-content:center;padding:16px;background:#04090ecc;backdrop-filter:blur(3px);font-family:Arial,sans-serif}.npc-shop-card{width:min(760px,96vw);max-height:88vh;overflow:auto;padding:20px;border:2px solid #c5a96a;border-radius:13px;background:linear-gradient(155deg,#344b42,#17271f);color:#f4ead2;box-shadow:0 18px 55px #000b}.npc-shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.npc-shop-head h2{margin:0;color:#f0d48e;font-size:22px}.npc-shop-close{width:36px;height:36px;border:1px solid #b69a5e;border-radius:8px;background:#405d3d;color:#fff;font-size:23px;cursor:pointer}.npc-shop-coins{color:#ffe39a;font-weight:bold;margin-bottom:12px}.npc-shop-section{margin:12px 0;padding:12px;border:1px solid #647b61;border-radius:9px;background:#14231bd9}.npc-shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.npc-shop-item{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #667b5e;border-radius:7px;background:#293d30}.npc-shop-item .info{flex:1;min-width:0}.npc-shop-item small{display:block;color:#c1d0b7}.npc-shop-item button{border:1px solid #c5a96a;border-radius:6px;padding:6px 9px;background:#718d48;color:white;cursor:pointer}.npc-shop-item button:disabled{opacity:.45;cursor:not-allowed}.npc-shop-empty{color:#bdcbb6;font-size:13px}`;
+      const style=document.createElement('style');
+      style.id='ballomaniaNpcShopStyles';
+      style.textContent=`
+        .npc-shop-overlay{position:fixed;inset:0;z-index:14500;display:flex;align-items:center;justify-content:center;padding:12px;background:#050604d9;font-family:Georgia,'Times New Roman',serif;color:#e7dfc9}
+        .npc-shop-card{width:min(780px,97vw);height:min(820px,94vh);min-height:520px;display:flex;flex-direction:column;overflow:hidden;position:relative;padding:12px;border:3px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 40%,#25231c);box-shadow:0 18px 65px #000e,inset 0 0 28px #000b}
+        .npc-shop-card:before{content:'';position:absolute;inset:5px;border:1px solid #786947;pointer-events:none}
+        .npc-shop-head{height:38px;display:flex;align-items:center;justify-content:center;position:relative;flex:none;border-bottom:1px solid #786947;color:#e7d7b5;text-shadow:0 2px 3px #000}
+        .npc-shop-head h2{font-size:19px;font-weight:normal;margin:0}
+        .npc-shop-close{position:absolute;right:4px;top:0;width:34px;height:32px;border:1px solid #8a7650;background:linear-gradient(#514938,#211f19);color:#e5d6b6;font-size:22px;cursor:pointer}
+        .npc-shop-balance{padding:8px 7px 5px;text-align:right;color:#f2d88d;font:13px Arial,sans-serif;flex:none}
+        .npc-shop-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;flex:none;margin:2px 4px 7px}
+        .npc-shop-tab{height:39px;border:2px ridge #81775e;background:linear-gradient(#625b4c,#292820 55%,#171813);color:#e3dac7;font:16px Georgia,serif;cursor:pointer;text-shadow:0 1px 2px #000}
+        .npc-shop-tab.active{background:linear-gradient(#827456,#4a4435 55%,#29251c);border-color:#c3aa77;color:#fff0c5;box-shadow:inset 0 0 12px #c4a66b55}
+        .npc-shop-content{display:flex;flex-direction:column;flex:1;min-height:0;padding:0 5px}
+        .npc-shop-caption{padding:5px 2px;color:#d8c69e;font:13px Arial,sans-serif;border-bottom:1px solid #5b5544;flex:none}
+        .npc-shop-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:68px;gap:3px;overflow:auto;padding:6px 4px;align-content:start;flex:1;min-height:0;background:#090b09a8;border:1px solid #4e4b3d}
+        .npc-shop-slot{position:relative;min-width:0;border:1px solid #4c4b41;background:linear-gradient(135deg,#25231e,#11120f);padding:3px;color:#e9e1cf;cursor:pointer;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+        .npc-shop-slot:hover,.npc-shop-slot.selected{border-color:#d2b36f;background:linear-gradient(135deg,#49402d,#242016)}
+        .npc-shop-slot:disabled{opacity:.4;cursor:not-allowed}
+        .npc-shop-icon{width:36px;height:36px;object-fit:contain;image-rendering:pixelated;font:25px Arial,sans-serif}
+        .npc-shop-slot-name{font:10px Arial,sans-serif;line-height:1.1;max-height:22px;overflow:hidden;overflow-wrap:anywhere}
+        .npc-shop-slot-price{font:10px Arial,sans-serif;color:#f1d78d}
+        .npc-shop-bottom{flex:none;margin-top:7px;border-top:1px solid #74694f;padding-top:6px}
+        .npc-shop-bottom-title{font:13px Arial,sans-serif;color:#d8c69e;margin:0 0 5px}
+        .npc-shop-cart{height:112px;overflow:auto;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:3px;background:#080a08a8;border:1px solid #4e4b3d}
+        .npc-shop-cart-item{position:relative;min-width:0;border:1px solid #665b43;background:#242219;padding:3px;text-align:center;font:10px Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+        .npc-shop-cart-item img{width:27px;height:27px;object-fit:contain}
+        .npc-shop-cart-item button{position:absolute;right:1px;top:0;border:0;background:#3b211b;color:#fff;padding:0 4px;cursor:pointer}
+        .npc-shop-cart-item input{width:42px;padding:2px;font-size:10px;text-align:center}
+        .npc-shop-total{display:flex;justify-content:space-between;align-items:center;padding:7px 2px;color:#f1d78d;font:14px Arial,sans-serif}
+        .npc-shop-actions{display:flex;gap:8px;justify-content:flex-end}
+        .npc-shop-action{min-width:140px;padding:9px 16px;border:2px ridge #9a875c;background:linear-gradient(#6b6048,#29251d);color:#f2e5c9;font:15px Georgia,serif;cursor:pointer}
+        .npc-shop-action.primary{background:linear-gradient(#8a7549,#40331d);color:#fff0c5}
+        .npc-shop-action:disabled{opacity:.4;cursor:not-allowed}
+        .npc-shop-empty{grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:#b9ae91;font:13px Arial,sans-serif;text-align:center;padding:18px}
+        @media(max-width:560px){.npc-shop-card{height:94vh;min-height:0;padding:8px}.npc-shop-grid,.npc-shop-cart{grid-template-columns:repeat(5,minmax(0,1fr))}.npc-shop-grid{grid-auto-rows:64px}.npc-shop-action{min-width:0;flex:1}.npc-shop-tab{font-size:13px}}
+      `;
       document.head.appendChild(style);
     }
+
+    const profile=ensurePlayerProfile();
+    if(!profile.shopBuyback || typeof profile.shopBuyback!=='object') profile.shopBuyback={};
+    const merchantKey=String(npc.id||npc.name||'merchant');
+    if(!Array.isArray(profile.shopBuyback[merchantKey])) profile.shopBuyback[merchantKey]=[];
     const overlay=document.createElement('div');overlay.className='npc-shop-overlay';
     const card=document.createElement('div');card.className='npc-shop-card';
     const head=document.createElement('div');head.className='npc-shop-head';
-    const title=document.createElement('h2');title.textContent='Торговец: '+String(npc.name||'Продавец');
-    const close=document.createElement('button');close.className='npc-shop-close';close.type='button';close.textContent='×';close.addEventListener('click',()=>overlay.remove());
-    head.append(title,close);
-    const balance=document.createElement('div');balance.className='npc-shop-coins';
-    const goods=document.createElement('section');goods.className='npc-shop-section';
-    const goodsTitle=document.createElement('h3');goodsTitle.textContent='Товары продавца';
-    const grid=document.createElement('div');grid.className='npc-shop-grid';goods.append(goodsTitle,grid);
-    const selling=document.createElement('section');selling.className='npc-shop-section';
-    const sellingTitle=document.createElement('h3');sellingTitle.textContent='Продать предметы';
-    const sellingGrid=document.createElement('div');sellingGrid.className='npc-shop-grid';selling.append(sellingTitle,sellingGrid);
-    card.append(head,balance,goods,selling);overlay.appendChild(card);
+    const title=document.createElement('h2');title.textContent=String(npc.shop.title||npc.name||'Магазин');
+    const close=document.createElement('button');close.className='npc-shop-close';close.type='button';close.textContent='×';
+    close.addEventListener('click',()=>overlay.remove());head.append(title,close);
+    const balance=document.createElement('div');balance.className='npc-shop-balance';
+    const tabs=document.createElement('div');tabs.className='npc-shop-tabs';
+    const content=document.createElement('div');content.className='npc-shop-content';
+    const bottom=document.createElement('div');bottom.className='npc-shop-bottom';
+    card.append(head,balance,tabs,content,bottom);overlay.appendChild(card);
     overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
     document.body.appendChild(overlay);npcShopOverlay=overlay;
-    const configuredItems=Array.isArray(npc.shop.items)?npc.shop.items:[];
-    const available=configuredItems.length
-      ? configuredItems.map(entry=>{
-          const config=typeof entry==='string'?{itemId:entry}:entry;
-          const item=getQuestItem(config.itemId||config.id);
-          return {...item,price:Math.max(1,Number(config.price)||Number(item.price)||10)};
-        }).filter(item=>item.id)
-      : QUEST_ITEMS.filter(item=>(npc.shop?.categories||[]).includes(item.category));
-    function refresh(){
-      balance.textContent='Баланс: '+Math.max(0,Number(coins)||0)+' ОГЭшек 🪙';grid.replaceChildren();
-      if(!available.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Товары не выбраны. Добавь конкретные предметы в ассортимент торговца через world-edit.';grid.appendChild(empty);}
-      for(const item of available){
-        const row=document.createElement('div');row.className='npc-shop-item';
-        const info=document.createElement('div');info.className='info';info.textContent=item.icon+' '+item.name;
-        const price=document.createElement('small');price.textContent=item.price+' ОГЭшек';info.appendChild(price);
-        const buy=document.createElement('button');buy.type='button';buy.textContent='Купить';buy.disabled=coins<item.price;
-        buy.addEventListener('click',()=>{if(coins<item.price)return;coins-=item.price;addInventoryItem(item.id,1,false);savePlayerProfile(true);updateCoins();refresh();renderInventory();});
-        row.append(info,buy);grid.appendChild(row);
-      }
-      sellingGrid.replaceChildren();const inventory=ensurePlayerProfile().inventory;
-      if(!inventory.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='В инвентаре пока нет предметов для продажи.';sellingGrid.appendChild(empty);}
-      inventory.forEach(entry=>{
-        const itemId=typeof entry==='string'?entry:String(entry.itemId||entry.id||'unknown_item');
-        const itemInfo=getQuestItem(itemId);const count=typeof entry==='string'?1:Math.max(1,Number(entry.quantity??entry.count??1)||1);
-        const unitPrice=Math.max(1,Math.floor((Number(itemInfo.price)||2)/2));
-        const row=document.createElement('div');row.className='npc-shop-item';
-        const info=document.createElement('div');info.className='info';info.textContent=(typeof entry==='string'?itemInfo.icon:(entry.icon||itemInfo.icon))+' '+(typeof entry==='string'?itemInfo.name:(entry.name||itemInfo.name));
-        const price=document.createElement('small');price.textContent='×'+count+' · '+unitPrice+' ОГЭшек за штуку';info.appendChild(price);
-        const sell=document.createElement('button');sell.type='button';sell.textContent='Продать 1';
-        sell.addEventListener('click',()=>{if(!removeInventoryItem(itemId,1))return;coins+=unitPrice;savePlayerProfile(true);updateCoins();refresh();renderInventory();});
-        row.append(info,sell);sellingGrid.appendChild(row);
+
+    const configured=Array.isArray(npc.shop.items)?npc.shop.items:[];
+    const available=configured.map(entry=>{
+      const config=typeof entry==='string'?{itemId:entry}:entry;
+      const item=getQuestItem(config.itemId||config.id);
+      return {...item,price:Math.max(1,Math.floor(Number(config.price)||Number(item.price)||10))};
+    }).filter(item=>item.id);
+    const cart=new Map();
+    const sellCart=new Map();
+    let activeTab='buy';
+    const tabDefs=[['buy','Купить'],['sell','Продать'],['back','Повторить']];
+    const tabButtons={};
+    for(const [key,label] of tabDefs){
+      const button=document.createElement('button');button.type='button';button.className='npc-shop-tab';button.textContent=label;
+      button.addEventListener('click',()=>{activeTab=key;render();});
+      tabs.appendChild(button);tabButtons[key]=button;
+    }
+
+    function inventoryEntries(){
+      return ensurePlayerProfile().inventory.map(entry=>{
+        const id=typeof entry==='string'?entry:String(entry.itemId||entry.id||'');
+        const info=getQuestItem(id);
+        const quantity=typeof entry==='string'?1:Math.max(1,Number(entry.quantity??entry.count??1)||1);
+        const equipped=Object.values(ensurePlayerProfile().equipment||{}).some(value=>{
+          const equippedId=typeof value==='string'?value:String(value?.itemId||value?.id||'');
+          return equippedId===id;
+        });
+        return {...info,...(typeof entry==='object'?entry:{}),id,itemId:id,quantity,equipped};
       });
     }
-    refresh();
-  }
+    function iconNode(item,size=36){
+      if(item.image){
+        const img=document.createElement('img');img.className='npc-shop-icon';img.src=item.image;img.alt=item.name||'';img.style.width=size+'px';img.style.height=size+'px';return img;
+      }
+      const span=document.createElement('span');span.className='npc-shop-icon';span.textContent=item.icon||'📦';return span;
+    }
+    function emptyGrid(message){
+      const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent=message;grid.appendChild(empty);
+    }
+    const caption=document.createElement('div');caption.className='npc-shop-caption';
+    const grid=document.createElement('div');grid.className='npc-shop-grid';
+    const cartTitle=document.createElement('div');cartTitle.className='npc-shop-bottom-title';
+    const cartGrid=document.createElement('div');cartGrid.className='npc-shop-cart';
+    const total=document.createElement('div');total.className='npc-shop-total';
+    const totalLabel=document.createElement('span');
+    const totalValue=document.createElement('strong');
+    total.append(totalLabel,totalValue);
+    const actions=document.createElement('div');actions.className='npc-shop-actions';
+    const confirmButton=document.createElement('button');confirmButton.type='button';confirmButton.className='npc-shop-action primary';
+    const cancelButton=document.createElement('button');cancelButton.type='button';cancelButton.className='npc-shop-action';cancelButton.textContent='Отменить';
+    actions.append(confirmButton,cancelButton);
+    content.append(caption,grid);bottom.append(cartTitle,cartGrid,total,actions);
 
+    function render(){
+      balance.textContent='Баланс: '+Math.max(0,Number(coins)||0).toLocaleString('ru-RU')+' ОГЭшек  🪙';
+      Object.entries(tabButtons).forEach(([key,button])=>button.classList.toggle('active',key===activeTab));
+      grid.replaceChildren();cartGrid.replaceChildren();actions.hidden=false;
+      if(activeTab==='buy'){
+        caption.textContent='Выбери товары продавца. Нажатие на предмет добавляет его в список покупки.';
+        cartTitle.textContent='Покупка';
+        const list=available;
+        if(!list.length)emptyGrid('У этого торговца пока нет товаров. Добавь ассортимент в world-edit.');
+        list.forEach(item=>{
+          const button=document.createElement('button');button.type='button';button.className='npc-shop-slot';
+          button.append(iconNode(item),Object.assign(document.createElement('span'),{className:'npc-shop-slot-name',textContent:item.name}));
+          button.append(Object.assign(document.createElement('span'),{className:'npc-shop-slot-price',textContent:item.price.toLocaleString('ru-RU')+' 🪙'}));
+          button.addEventListener('click',()=>{const current=cart.get(item.id)||{item,quantity:0};current.quantity++;cart.set(item.id,current);render();});
+          grid.appendChild(button);
+        });
+        renderCart(cart,'buy');
+        const sum=[...cart.values()].reduce((n,x)=>n+x.item.price*x.quantity,0);
+        totalLabel.textContent='Цена покупки';totalValue.textContent=sum.toLocaleString('ru-RU')+' ОГЭшек';
+        confirmButton.textContent='Купить';confirmButton.disabled=!cart.size||sum>coins;
+        confirmButton.title=sum>coins?'Недостаточно ОГЭшек':'';
+        cancelButton.disabled=!cart.size;
+        confirmButton.onclick=()=>{
+          const amount=[...cart.values()].reduce((n,x)=>n+x.item.price*x.quantity,0);
+          if(!cart.size||amount>coins)return;
+          coins-=amount;
+          for(const {item,quantity} of cart.values())addInventoryItem(item.id,quantity,false);
+          cart.clear();savePlayerProfile(true);updateCoins();renderInventory();render();
+        };
+        cancelButton.onclick=()=>{cart.clear();render();};
+      }else if(activeTab==='sell'){
+        caption.textContent='Выбери предметы из инвентаря. Экипированные предметы продавать нельзя.';
+        cartTitle.textContent='Продажа';
+        const inventory=inventoryEntries().filter(item=>!item.equipped);
+        if(!inventory.length)emptyGrid('Нет предметов, доступных для продажи.');
+        inventory.forEach(item=>{
+          const unitPrice=Math.max(1,Math.floor((Number(item.price)||10)/2));
+          const button=document.createElement('button');button.type='button';button.className='npc-shop-slot';
+          button.append(iconNode(item),Object.assign(document.createElement('span'),{className:'npc-shop-slot-name',textContent:item.name||item.id}));
+          button.append(Object.assign(document.createElement('span'),{className:'npc-shop-slot-price',textContent:'Продажа '+unitPrice+' 🪙'}));
+          const selected=sellCart.get(item.id)||0;
+          if(selected)button.classList.add('selected');
+          button.addEventListener('click',()=>{const next=(sellCart.get(item.id)||0)+1;if(next>item.quantity)return;sellCart.set(item.id,next);render();});
+          grid.appendChild(button);
+        });
+        renderCart(sellCart,'sell');
+        const sum=[...sellCart.entries()].reduce((n,[id,q])=>{const item=getQuestItem(id);return n+Math.max(1,Math.floor((Number(item.price)||10)/2))*q;},0);
+        totalLabel.textContent='Выручка';totalValue.textContent=sum.toLocaleString('ru-RU')+' ОГЭшек';
+        confirmButton.textContent='Продать';confirmButton.disabled=!sellCart.size;
+        cancelButton.disabled=!sellCart.size;
+        confirmButton.onclick=()=>{
+          const inv=inventoryEntries();
+          for(const [id,q] of sellCart){const item=inv.find(x=>x.id===id);if(!item||item.equipped||item.quantity<q)return;}
+          for(const [id,q] of sellCart){
+            const item=inv.find(x=>x.id===id);
+            const unitPrice=Math.max(1,Math.floor((Number(item.price)||10)/2));
+            if(!removeInventoryItem(id,q))return;
+            coins+=unitPrice*q;
+            profile.shopBuyback[merchantKey].unshift({
+              itemId:id,name:item.name,icon:item.icon||'',image:item.image||'',
+              slot:item.slot||'',attack:Number(item.attack)||0,defense:Number(item.defense)||0,hp:Number(item.hp)||0,
+              description:item.description||'',quantity:q,buybackPrice:unitPrice*q,soldAt:new Date().toISOString()
+            });
+          }
+          profile.shopBuyback[merchantKey]=profile.shopBuyback[merchantKey].slice(0,40);
+          sellCart.clear();savePlayerProfile(true);updateCoins();renderInventory();render();
+        };
+        cancelButton.onclick=()=>{sellCart.clear();render();};
+      }else{
+        caption.textContent='Недавно проданные этому торговцу предметы. Их можно выкупить обратно.';
+        cartTitle.textContent='Повторная покупка';
+        const history=profile.shopBuyback[merchantKey]||[];
+        if(!history.length)emptyGrid('Здесь появятся предметы, которые ты продашь этому торговцу.');
+        history.forEach((entry,index)=>{
+          const item={...getQuestItem(entry.itemId),...entry};
+          const button=document.createElement('button');button.type='button';button.className='npc-shop-slot';
+          button.append(iconNode(item),Object.assign(document.createElement('span'),{className:'npc-shop-slot-name',textContent:(item.name||item.itemId)+' ×'+entry.quantity}));
+          button.append(Object.assign(document.createElement('span'),{className:'npc-shop-slot-price',textContent:Number(entry.buybackPrice||0).toLocaleString('ru-RU')+' 🪙'}));
+          button.disabled=coins<Number(entry.buybackPrice||0);
+          button.addEventListener('click',()=>{
+            const price=Math.max(0,Number(entry.buybackPrice)||0);
+            if(coins<price)return;
+            coins-=price;addInventoryItem(entry.itemId,entry.quantity||1,false);
+            profile.shopBuyback[merchantKey].splice(index,1);
+            savePlayerProfile(true);updateCoins();renderInventory();render();
+          });
+          grid.appendChild(button);
+        });
+        cartTitle.textContent='Повторная покупка';
+        cartTitle.textContent='Выбери проданный предмет, чтобы вернуть его в инвентарь.';
+        cartGrid.hidden=true;total.hidden=true;actions.hidden=true;
+      }
+      if(activeTab!=='back'){cartGrid.hidden=false;total.hidden=false;}
+    }
+    function renderCart(source,mode){
+      if(!source.size){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Список пуст';cartGrid.appendChild(empty);return;}
+      for(const [id,value] of source){
+        const item=mode==='buy'?value.item:getQuestItem(id);
+        const quantity=mode==='buy'?value.quantity:value;
+        const box=document.createElement('div');box.className='npc-shop-cart-item';
+        box.append(iconNode(item,27));
+        const name=document.createElement('span');name.textContent=item.name||id;box.appendChild(name);
+        const count=document.createElement('input');count.type='number';count.min='1';count.max='999';count.value=String(quantity);count.setAttribute('aria-label','Количество');
+        count.addEventListener('change',()=>{
+          const next=Math.max(1,Math.min(999,Math.floor(Number(count.value)||1)));
+          if(mode==='sell'){
+            const owned=inventoryEntries().find(x=>x.id===id)?.quantity||0;
+            if(next>owned){count.value=String(owned);return;}
+            source.set(id,next);
+          }else{value.quantity=next;source.set(id,value);}
+          render();
+        });
+        box.appendChild(count);
+        const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='Убрать из списка';
+        remove.addEventListener('click',()=>{source.delete(id);render();});
+        box.appendChild(remove);cartGrid.appendChild(box);
+      }
+    }
+    render();
+  }
 
   function acceptNpcQuest(npc) {
     const quest = npc?.quest || {};
