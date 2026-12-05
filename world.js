@@ -1160,21 +1160,16 @@ function updateOnlinePlayerCount() {
   function disconnectGlobalWorld() {
     globalOnlineReady = false;
 
-    if (!globalChannel) return;
+    if (globalChannel) {
+      try { globalChannel.untrack(); } catch (_) {}
+      try { globalSupabase?.removeChannel(globalChannel); } catch (_) {}
+      globalChannel = null;
+    }
 
-    try {
-      globalChannel.untrack();
-    } catch (_) {}
-
-    try {
-      globalSupabase?.removeChannel(globalChannel);
-    } catch (_) {}
-
-    globalChannel = null;
     worldChatChannelReady = false;
-    if(worldChatChannel){
-      try{globalSupabase?.removeChannel(worldChatChannel);}catch(_){}
-      worldChatChannel=null;
+    if (worldChatChannel) {
+      try { globalSupabase?.removeChannel(worldChatChannel); } catch (_) {}
+      worldChatChannel = null;
     }
   }
 
