@@ -1096,6 +1096,8 @@ function updateOnlinePlayerCount() {
   );
 
   const treeSprite = new Image();
+  treeSprite.decoding = 'async';
+  treeSprite.fetchPriority = 'low';
   treeSprite.src = 'tree1.png';
   treeSprite.onload = () => draw();
 
@@ -1107,6 +1109,9 @@ function updateOnlinePlayerCount() {
     }
 
     const image = new Image();
+    image.decoding = 'async';
+    image.loading = 'lazy';
+    image.fetchPriority = 'low';
 
     image.onload = () => draw();
 
@@ -1156,44 +1161,48 @@ function updateOnlinePlayerCount() {
   }
 
   async function waitForVisibleWorldImages() {
-    const left = camera.x - 120;
-    const top = camera.y - 120;
-    const right = camera.x + viewW + 120;
-    const bottom = camera.y + viewH + 120;
+    // Не загружаем всю карту целиком перед запуском. Берём только изображения
+    // в текущем экране и небольшой запас вокруг него; остальные подтянутся
+    // автоматически, когда камера приблизится к ним.
+    const marginX = Math.max(260, viewW * 0.55);
+    const marginY = Math.max(220, viewH * 0.55);
+    const left = camera.x - marginX;
+    const top = camera.y - marginY;
+    const right = camera.x + viewW + marginX;
+    const bottom = camera.y + viewH + marginY;
 
-    // Все блоки карты загружаем до открытия мира: камера может сместиться,
-    // и игрок не должен увидеть пустые участки при первом перемещении.
-    const requiredObjects = editorObjects.filter(obj =>
-      obj && obj.visible !== false && obj.src && obj.type === 'map'
-    );
-
-    // Дополнительные объекты нужны только в начальной области просмотра.
-    requiredObjects.push(...editorObjects.filter(obj =>
-      obj && obj.visible !== false && obj.src &&
-      obj.type !== 'map' && isCurrentAreaObject(obj) &&
-      (Number(obj.x) || 0) < right &&
-      (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) > left &&
-      (Number(obj.y) || 0) < bottom &&
-      (Number(obj.y) || 0) + Math.max(1, Number(obj.height) || 1) > top
-    ));
+    const requiredObjects = editorObjects.filter(obj => {
+      if (!obj || obj.visible === false || !obj.src) return false;
+      if (obj.type !== 'map' && !isCurrentAreaObject(obj)) return false;
+      const x = Number(obj.x) || 0;
+      const y = Number(obj.y) || 0;
+      const width = Math.max(1, Number(obj.width) || 1);
+      const height = Math.max(1, Number(obj.height) || 1);
+      return x < right && x + width > left && y < bottom && y + height > top;
+    });
 
     const sources = [...new Set(requiredObjects.map(obj => obj.src))];
     const needsProceduralTree = editorMapObjects.length === 0;
-
     if (!sources.length && !needsProceduralTree) return;
 
-    setLoadingProgress(55, 'Загружаем изображения игрового мира...');
+    setLoadingProgress(55, 'Загружаем ближайшие изображения мира...');
     let completed = 0;
     const total = sources.length + (needsProceduralTree ? 1 : 0);
-    const results = await Promise.all(sources.map(async src => {
-      const ok = await waitForImageReady(getEditorImage(src));
-      completed++;
-      setLoadingProgress(
-        55 + (completed / Math.max(1, total)) * 40,
-        `Подготавливаем карту... ${completed} / ${total}`
-      );
-      return { src, ok };
-    }));
+    let nextIndex = 0;
+    const workerCount = Math.min(3, sources.length);
+    const workers = Array.from({length: workerCount}, async () => {
+      while (nextIndex < sources.length) {
+        const src = sources[nextIndex++];
+        const ok = await waitForImageReady(getEditorImage(src));
+        completed++;
+        setLoadingProgress(
+          55 + (completed / Math.max(1, total)) * 40,
+          `Подготавливаем ближайшие участки... ${completed} / ${total}`
+        );
+        if (!ok) console.warn('[World] Не удалось загрузить изображение:', src);
+      }
+    });
+    await Promise.all(workers);
 
     if (needsProceduralTree) {
       const ok = await waitForImageReady(treeSprite);
@@ -1201,20 +1210,30 @@ function updateOnlinePlayerCount() {
       setLoadingProgress(55 + (completed / Math.max(1, total)) * 40, 'Подготавливаем декорации...');
       if (!ok) console.warn('[World] Не удалось загрузить tree1.png');
     }
-
-    const failed = results.filter(result => !result.ok);
-    if (failed.length) {
-      console.warn('[World] Часть изображений игрового мира не загрузилась:', failed.map(item => item.src));
-    }
     draw();
   }
 
   function warmCurrentAreaImages() {
+    // Фоновая подгрузка ограничена ближайшей областью, чтобы не забивать
+    // канал и память изображениями дальних регионов.
+    const marginX = Math.max(520, viewW * 1.25);
+    const marginY = Math.max(420, viewH * 1.25);
+    const left = camera.x - marginX;
+    const top = camera.y - marginY;
+    const right = camera.x + viewW + marginX;
+    const bottom = camera.y + viewH + marginY;
     const sources = [...new Set(editorObjects
-      .filter(obj => obj && obj.visible !== false && obj.src && isCurrentAreaObject(obj))
+      .filter(obj => {
+        if (!obj || obj.visible === false || !obj.src || !isCurrentAreaObject(obj)) return false;
+        const x = Number(obj.x) || 0;
+        const y = Number(obj.y) || 0;
+        const width = Math.max(1, Number(obj.width) || 1);
+        const height = Math.max(1, Number(obj.height) || 1);
+        return x < right && x + width > left && y < bottom && y + height > top;
+      })
       .map(obj => obj.src))];
     let nextIndex = 0;
-    const workerCount = Math.min(3, sources.length);
+    const workerCount = Math.min(2, sources.length);
     for (let worker = 0; worker < workerCount; worker++) {
       (async () => {
         while (nextIndex < sources.length) {
