@@ -644,7 +644,7 @@ function updateOnlinePlayerCount() {
     };
 
     try {
-      const { data, error } = await globalSupabase.schema('public').rpc('bal_save_player_profile', {
+      const { data, error } = await globalSupabase.schema('public').rpc('bal_save_player_profile_v2', {
         p_session_token: accountSessionToken,
         p_profile: profile
       });
@@ -689,7 +689,7 @@ function updateOnlinePlayerCount() {
     if (!savedToken) return;
 
     try {
-      const { data, error } = await globalSupabase.schema('public').rpc('bal_restore_player', {
+      const { data, error } = await globalSupabase.schema('public').rpc('bal_restore_player_v2', {
         p_session_token: savedToken
       });
 
@@ -732,8 +732,10 @@ function updateOnlinePlayerCount() {
       updateBattleBars();
     } catch (error) {
       console.error('Не удалось восстановить игровую сессию:', error);
+      const messageText = String(error?.message || error?.details || 'Неизвестная ошибка Supabase');
+      const codeText = error?.code ? ` [${error.code}]` : '';
       if (nicknameError) {
-        nicknameError.textContent = 'Не удалось проверить сохранённую сессию. Проверь подключение и обнови страницу.';
+        nicknameError.textContent = `Ошибка проверки сессии: ${messageText}${codeText}`;
       }
     }
   }
