@@ -1179,6 +1179,7 @@ function updateOnlinePlayerCount() {
   let worldChatTarget = null;
   let worldChatCollapsed = false;
   let worldContextMenu = null;
+  let worldContextDismissHandler = null;
   const CHAT_EMOJIS = ['😀','😄','😂','😉','😊','😍','😎','🤔','😮','😢','👍','👎','❤️','🔥','✨','🎉','⚔️','🛡️','🪙','🐺'];
   const CHAT_MAX_MESSAGES = 90;
   let chatDmPrivateKey = null;
@@ -1497,6 +1498,10 @@ function updateOnlinePlayerCount() {
 
   function closeWorldPlayerContextMenu() {
     worldContextMenu?.remove();worldContextMenu=null;
+    if(worldContextDismissHandler){
+      document.removeEventListener('pointerdown',worldContextDismissHandler,true);
+      worldContextDismissHandler=null;
+    }
   }
 
   function openWorldPlayerContextMenu(remote,clientX,clientY) {
@@ -1519,8 +1524,10 @@ function updateOnlinePlayerCount() {
     menu.style.left=Math.max(8,Math.min(clientX,window.innerWidth-menu.offsetWidth-8))+'px';
     menu.style.top=Math.max(8,Math.min(clientY,window.innerHeight-menu.offsetHeight-8))+'px';
     worldContextMenu=menu;
-    const dismiss=event=>{if(!menu.contains(event.target)){closeWorldPlayerContextMenu();document.removeEventListener('pointerdown',dismiss,true);}};
-    document.addEventListener('pointerdown',dismiss,true);
+    worldContextDismissHandler=event=>{
+      if(!menu.contains(event.target))closeWorldPlayerContextMenu();
+    };
+    document.addEventListener('pointerdown',worldContextDismissHandler,true);
   }
 
   function findRemotePlayerAt(screenX,screenY) {
