@@ -1187,6 +1187,7 @@ function updateOnlinePlayerCount() {
   const CHAT_MAX_MESSAGES = 90;
   let chatDmPrivateKey = null;
   let chatDmPublicKey = null;
+  let chatEncryptionPromise = null;
 
   function bytesToBase64(bytes) {
     let binary='';
@@ -1201,36 +1202,42 @@ function updateOnlinePlayerCount() {
     return bytes;
   }
 
-  async function initializeChatEncryption() {
-    if(!currentAccountId||!window.crypto?.subtle)return false;
-    const storageKey='ballomania-dm-keys-v1:'+currentAccountId;
-    try {
-      const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
-      if(saved?.privateKey&&saved?.publicKey){
-        chatDmPrivateKey=await window.crypto.subtle.importKey(
-          'jwk',saved.privateKey,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']
-        );
-        chatDmPublicKey=saved.publicKey;
-        return true;
+  function initializeChatEncryption() {
+    if(chatDmPrivateKey&&chatDmPublicKey)return Promise.resolve(true);
+    if(chatEncryptionPromise)return chatEncryptionPromise;
+    chatEncryptionPromise=(async()=>{
+      if(!currentAccountId||!window.crypto?.subtle)return false;
+      const storageKey='ballomania-dm-keys-v1:'+currentAccountId;
+      try {
+        const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
+        if(saved?.privateKey&&saved?.publicKey){
+          chatDmPrivateKey=await window.crypto.subtle.importKey(
+            'jwk',saved.privateKey,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']
+          );
+          chatDmPublicKey=saved.publicKey;
+          return true;
+        }
+      } catch(error) {
+        console.warn('[Chat] Не удалось восстановить ключ личных сообщений, создаём новый:',error);
       }
-    } catch(error) {
-      console.warn('[Chat] Не удалось восстановить ключ личных сообщений, создаём новый:',error);
-    }
-    try {
-      const pair=await window.crypto.subtle.generateKey(
-        {name:'ECDH',namedCurve:'P-256'},true,['deriveBits']
-      );
-      const privateJwk=await window.crypto.subtle.exportKey('jwk',pair.privateKey);
-      const publicJwk=await window.crypto.subtle.exportKey('jwk',pair.publicKey);
-      localStorage.setItem(storageKey,JSON.stringify({privateKey:privateJwk,publicKey:publicJwk}));
-      chatDmPrivateKey=pair.privateKey;
-      chatDmPublicKey=publicJwk;
-      return true;
-    } catch(error) {
-      console.warn('[Chat] Шифрование ЛС недоступно:',error);
-      chatDmPrivateKey=null;chatDmPublicKey=null;
-      return false;
-    }
+      try {
+        const pair=await window.crypto.subtle.generateKey(
+          {name:'ECDH',namedCurve:'P-256'},true,['deriveBits']
+        );
+        const privateJwk=await window.crypto.subtle.exportKey('jwk',pair.privateKey);
+        const publicJwk=await window.crypto.subtle.exportKey('jwk',pair.publicKey);
+        localStorage.setItem(storageKey,JSON.stringify({privateKey:privateJwk,publicKey:publicJwk}));
+        chatDmPrivateKey=pair.privateKey;chatDmPublicKey=publicJwk;
+        return true;
+      } catch(error) {
+        console.warn('[Chat] Шифрование ЛС недоступно:',error);
+        chatDmPrivateKey=null;chatDmPublicKey=null;
+        return false;
+      }
+    })();
+    const currentPromise=chatEncryptionPromise;
+    currentPromise.finally(()=>{if(chatEncryptionPromise===currentPromise)chatEncryptionPromise=null;});
+    return currentPromise;
   }
 
   async function deriveDirectMessageKey(sharedBits,salt,usage) {
