@@ -43,6 +43,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
     <button data-tool="npc" title="N">♙ НПС</button>
     <button data-tool="collider" title="C">▧ Коллайдер</button>
     <button data-tool="mobSpawn" title="S">☘ Спавн мобов</button>
+    <button id="openItemsBtn" type="button">⚔ Предметы</button>
     <button id="toggleMapLockBtn" title="Зафиксировать или разблокировать все блоки карты">🔓 Зафиксировать карты</button>
     <button data-tool="erase" title="E">⌫ Ластик</button>
     <span class="sep"></span>
@@ -243,6 +244,37 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
     <div class="modal-actions"><button id="copyJsonBtn">Копировать</button><button id="downloadJsonBtn" class="primary">Скачать JSON</button><button id="closeModalBtn">Закрыть</button></div>
   </div>
 </div>
+<div class="modal-bg" id="itemsModal">
+  <div class="modal" style="width:min(1100px,96vw);max-height:90vh;overflow:auto">
+    <h2>Предметы и добыча</h2>
+    <p class="small muted">Добавляй экипировку, загружай PNG-иконки, задавай характеристики и вероятность выпадения с каждого моба. Настройки сохраняются вместе с текущим миром.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0">
+      <input id="gearName" placeholder="Название предмета" style="flex:2;min-width:150px">
+      <input id="gearId" placeholder="ID предмета (например iron_helmet)" style="flex:2;min-width:150px">
+      <select id="gearSlot" style="flex:1;min-width:130px"><option value="helmet">Шлем</option><option value="chest">Нагрудник</option><option value="legs">Поножи</option><option value="boots">Обувь</option><option value="weapon">Оружие</option><option value="shield">Щит</option><option value="ring">Кольцо</option><option value="amulet">Амулет</option><option value="other">Другое</option></select>
+      <button id="gearImageBtn" type="button">Загрузить PNG</button><input id="gearImageFile" class="hidden" type="file" accept="image/png,image/webp,image/*">
+    </div>
+    <div class="grid2" style="margin-bottom:10px">
+      <label>Атака <input id="gearAttack" type="number" value="0" min="0" step="1"></label>
+      <label>Защита <input id="gearDefense" type="number" value="0" min="0" step="1"></label>
+      <label>Здоровье <input id="gearHp" type="number" value="0" step="1"></label>
+      <label>Доп. описание <input id="gearDescription" placeholder="Например: древний стальной шлем"></label>
+    </div>
+    <div class="small muted" style="margin:8px 0">Вероятность выпадения (%) — от 0 до 100 для каждого типа моба.</div>
+    <div class="grid2" style="margin-bottom:12px">
+      <label>Слайм <input id="dropSlime" type="number" min="0" max="100" value="0"></label>
+      <label>Волк <input id="dropWolf" type="number" min="0" max="100" value="0"></label>
+      <label>Кабан <input id="dropBoar" type="number" min="0" max="100" value="0"></label>
+      <label>Голем <input id="dropGolem" type="number" min="0" max="100" value="0"></label>
+    </div>
+    <div class="modal-actions" style="justify-content:flex-start">
+      <button class="primary" id="addGearBtn" type="button">Добавить предмет</button>
+      <button id="resetGearFormBtn" type="button">Очистить форму</button>
+    </div>
+    <div id="gearList" style="margin-top:14px"></div>
+    <div class="modal-actions"><button id="closeItemsBtn" type="button">Закрыть</button></div>
+  </div>
+</div>
 <script>
 (() => {
 'use strict';
@@ -283,7 +315,8 @@ const state = {
   pan: null,
   imageCache: new Map(),
   nextId: 1,
-  mapsLocked: false
+  mapsLocked: false,
+  itemCatalog: []
 };
 
 let activeWorldId = "main";
@@ -920,6 +953,7 @@ function buildExport() {
     spawn:{x:state.spawn.x,y:state.spawn.y},
     camera:{zoom:0.68,focusX:0.5,focusY:0.72},
     editorSettings:{mapsLocked:state.mapsLocked},
+    itemCatalog:state.itemCatalog.map(item=>({...item,drops:{...(item.drops||{})}})),
     objects:state.objects.map(o=>({...o,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined})),
     colliders:state.colliders.map(c=>({...c,destinations:Array.isArray(c.destinations)?c.destinations.map(d=>({...d})):[]}))
   };
@@ -1125,11 +1159,53 @@ function importData(data) {
   }));
   state.colliders=Array.isArray(data.colliders)?data.colliders.map(c=>({...c,type:c.type||'solid',destinations:Array.isArray(c.destinations)?c.destinations:[]})):[];
   state.mapsLocked=!!data.editorSettings?.mapsLocked;
+  state.itemCatalog=Array.isArray(data.itemCatalog)?data.itemCatalog.map(item=>({...item,drops:{...(item.drops||{})}})):[];
   state.selected=null;
   for(const obj of state.objects) if(obj.src) loadImage(obj.src);
   setDirty();syncUI();fitWorld();
 }
 
+
+
+let gearImageData = '';
+function renderGearList(){
+  const host=$('gearList'); if(!host)return;
+  host.replaceChildren();
+  if(!state.itemCatalog.length){host.innerHTML='<div class="small muted">Предметы ещё не добавлены.</div>';return;}
+  for(const item of state.itemCatalog){
+    const row=document.createElement('div');
+    row.style.cssText='display:grid;grid-template-columns:54px minmax(130px,1fr) minmax(180px,2fr) auto;gap:10px;align-items:center;padding:8px;border:1px solid #64765a;border-radius:8px;margin:6px 0;background:#1d3024';
+    const img=document.createElement('img');img.width=48;img.height=48;img.style.cssText='object-fit:contain;image-rendering:pixelated;background:#101b14';img.src=item.image||'';if(!item.image)img.alt='Нет иконки';
+    const title=document.createElement('div');title.innerHTML='<b></b><div class="small muted"></div>';title.querySelector('b').textContent=item.name;title.querySelector('.muted').textContent=item.id+' · '+item.slot;
+    const stats=document.createElement('div');stats.className='small';stats.textContent='Атака '+(item.attack||0)+' · Защита '+(item.defense||0)+' · Здоровье '+(item.hp||0)+' | Дроп: '+['slime','wolf','boar','golem'].map(k=>({slime:'слайм',wolf:'волк',boar:'кабан',golem:'голем'}[k])+': '+(item.drops?.[k]||0)+'%').join(', ');
+    const del=document.createElement('button');del.textContent='Удалить';del.className='danger';del.addEventListener('click',()=>{state.itemCatalog=state.itemCatalog.filter(x=>x.id!==item.id);setDirty();renderGearList();});
+    row.append(img,title,stats,del);host.append(row);
+  }
+}
+function resetGearForm(){
+  ['gearName','gearId','gearDescription'].forEach(id=>$(id).value='');
+  ['gearAttack','gearDefense','gearHp'].forEach(id=>$(id).value='0');
+  ['dropSlime','dropWolf','dropBoar','dropGolem'].forEach(id=>$(id).value='0');
+  $('gearSlot').value='helmet';gearImageData='';
+}
+$('openItemsBtn').addEventListener('click',()=>{$('itemsModal').classList.add('open');renderGearList();});
+$('closeItemsBtn').addEventListener('click',()=>$('itemsModal').classList.remove('open'));
+$('gearImageBtn').addEventListener('click',()=>$('gearImageFile').click());
+$('gearImageFile').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  gearImageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(file);});
+});
+$('resetGearFormBtn').addEventListener('click',resetGearForm);
+$('addGearBtn').addEventListener('click',()=>{
+  const name=$('gearName').value.trim();
+  const id=$('gearId').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,'_');
+  if(!name||!id){alert('Укажи название и ID предмета.');return;}
+  if(state.itemCatalog.some(x=>x.id===id)){alert('Предмет с таким ID уже существует.');return;}
+  const n=id=>Math.max(0,Number($(id).value)||0);
+  const drops={slime:Math.min(100,n('dropSlime')),wolf:Math.min(100,n('dropWolf')),boar:Math.min(100,n('dropBoar')),golem:Math.min(100,n('dropGolem'))};
+  state.itemCatalog.push({id,name,slot:$('gearSlot').value,image:gearImageData,attack:n('gearAttack'),defense:n('gearDefense'),hp:Number($('gearHp').value)||0,description:$('gearDescription').value.trim(),drops});
+  setDirty();renderGearList();resetGearForm();
+});
 
 function removeEditorSelection(sel) {
   if(!sel) return;
