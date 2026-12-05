@@ -5124,9 +5124,16 @@ function updateOnlinePlayerCount() {
   `;
 
   document.head.appendChild(loadingStyle);
+  const forceHideLoadingScreen = document.createElement('style');
+  forceHideLoadingScreen.id = 'ballomaniaForceHideLoadingScreen';
+  forceHideLoadingScreen.textContent = '#ballomaniaLoadingScreen, #ballomaniaLoadingBackground, #ballomaniaLoadingBottom { display:none !important; visibility:hidden !important; pointer-events:none !important; }';
+  document.head.appendChild(forceHideLoadingScreen);
+  document.getElementById('ballomaniaLoadingScreen')?.remove();
 
   const loadingScreen = document.createElement('div');
   loadingScreen.id = 'ballomaniaLoadingScreen';
+  loadingScreen.style.display = 'none';
+  loadingScreen.setAttribute('aria-hidden', 'true');
 
   const loadingBackground = document.createElement('div');
   loadingBackground.id = 'ballomaniaLoadingBackground';
