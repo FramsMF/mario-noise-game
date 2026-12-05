@@ -32,7 +32,7 @@ begin
   if length(coalesce(p_password,'')) < 8 then raise exception 'Пароль должен содержать минимум 8 символов.'; end if;
   v_key := lower(v_nickname);
   insert into public.bal_player_accounts(nickname,nickname_key,password_hash,email,profile)
-  values(v_nickname,v_key,extensions.crypt(p_password,extensions.gen_salt('bf',12)),left(trim(coalesce(p_email,'')),254),
+  values(v_nickname,v_key,crypt(p_password,gen_salt('bf',12)),left(trim(coalesce(p_email,'')),254),
     jsonb_set(v_profile,'{nickname}',to_jsonb(v_nickname),true))
   returning id into v_id;
   return jsonb_build_object('account_id',v_id,'profile',jsonb_set(v_profile,'{nickname}',to_jsonb(v_nickname),true));
@@ -50,7 +50,7 @@ declare v_row public.bal_player_accounts%rowtype;
 begin
   select * into v_row from public.bal_player_accounts
   where nickname_key = lower(left(trim(coalesce(p_nickname,'')),30));
-  if not found or extensions.crypt(coalesce(p_password,''),v_row.password_hash) <> v_row.password_hash then
+  if not found or crypt(coalesce(p_password,''),v_row.password_hash) <> v_row.password_hash then
     raise exception 'Неверный никнейм или пароль.';
   end if;
   return jsonb_build_object('account_id',v_row.id,'profile',v_row.profile);
@@ -66,7 +66,7 @@ declare v_row public.bal_player_accounts%rowtype; v_profile jsonb;
 begin
   select * into v_row from public.bal_player_accounts
   where nickname_key = lower(left(trim(coalesce(p_nickname,'')),30));
-  if not found or extensions.crypt(coalesce(p_password,''),v_row.password_hash) <> v_row.password_hash then
+  if not found or crypt(coalesce(p_password,''),v_row.password_hash) <> v_row.password_hash then
     raise exception 'Не удалось подтвердить аккаунт для сохранения.';
   end if;
   v_profile := jsonb_set(coalesce(p_profile,'{}'::jsonb),'{nickname}',to_jsonb(v_row.nickname),true);
