@@ -1182,6 +1182,10 @@ function updateOnlinePlayerCount() {
   let worldChatTab = 'world';
   let worldChatTarget = null;
   let worldChatCollapsed = false;
+  let localChatBubble = null;
+  const remoteChatBubbles = new Map();
+  let worldSocialPanel = null;
+  let worldSocialPanelType = '';
   let worldContextMenu = null;
   let worldContextDismissHandler = null;
   const CHAT_EMOJIS = ['😀','😄','😂','😉','😊','😍','😎','🤔','😮','😢','👍','👎','❤️','🔥','✨','🎉','⚔️','🛡️','🪙','🐺'];
@@ -1324,7 +1328,7 @@ function updateOnlinePlayerCount() {
     const style=document.createElement('style');
     style.id='ballomaniaWorldChatStyles';
     style.textContent=`
-      .world-chat{position:fixed;left:18px;bottom:18px;z-index:900;width:min(390px,calc(100vw - 28px));height:350px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
+      .world-chat{position:absolute;left:14px;bottom:14px;z-index:24;width:min(340px,calc(100% - 24px));height:278px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
       .world-chat:before{content:"";position:absolute;inset:5px;border:1px solid #786947;pointer-events:none}
       .world-chat-header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:5px 10px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
       .world-chat-title{font-size:15px;color:#f0dfbd;text-shadow:0 2px 3px #000}
@@ -1356,7 +1360,7 @@ function updateOnlinePlayerCount() {
       .world-player-context button{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #5b4d36;background:transparent;color:#e7dfc9;font:13px Georgia,serif;cursor:pointer}
       .world-player-context button:hover{background:#665236;color:#fff0c6}
       .world-player-context button:disabled{opacity:.45;cursor:default}
-      @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(350px,calc(100vw - 16px));height:300px}.world-chat-tab{font-size:10px;padding:7px 1px}}
+      @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(305px,calc(100% - 16px));height:248px}.world-chat-tab{font-size:10px;padding:6px 1px}}
     `;
     document.head.appendChild(style);
     const panel=document.createElement('section');
@@ -1384,7 +1388,9 @@ function updateOnlinePlayerCount() {
       const button=document.createElement('button');button.type='button';button.className='world-chat-tab';button.textContent=label;
       button.addEventListener('click',()=>switchWorldChatTab(key));tabs.appendChild(button);tabButtons[key]=button;
     }
-    body.append(log,emojiPicker,compose,tabs);panel.append(header,body);document.body.appendChild(panel);
+    body.append(log,emojiPicker,compose,tabs);panel.append(header,body);
+    const gameFrame=document.querySelector('.world-frame');
+    (gameFrame||document.body).appendChild(panel);
     collapse.addEventListener('click',()=>{
       worldChatCollapsed=!worldChatCollapsed;panel.classList.toggle('collapsed',worldChatCollapsed);
       collapse.textContent=worldChatCollapsed?'+':'−';collapse.title=worldChatCollapsed?'Развернуть чат':'Свернуть чат';
@@ -1464,6 +1470,7 @@ function updateOnlinePlayerCount() {
       }
     }
     appendChatMessage(worldChatTab,{...payload,text:textValue,encrypted:false});
+    if(worldChatTab==='world') localChatBubble={text:textValue,expiresAt:Date.now()+4800};
     chat.input.value='';
     worldChatChannel.send({type:'broadcast',event:'world-chat-message',payload})
       .catch(error=>console.warn('[Chat] Не удалось отправить сообщение:',error));
@@ -1471,7 +1478,10 @@ function updateOnlinePlayerCount() {
 
   async function handleWorldChatMessage({payload}) {
     if(!payload||!payload.id||payload.fromAccountId===currentAccountId)return;
-    if(payload.channel==='world'&&payload.text)appendChatMessage('world',payload);
+    if(payload.channel==='world'&&payload.text){
+      appendChatMessage('world',payload);
+      if(payload.fromAccountId)remoteChatBubbles.set(String(payload.fromAccountId),{text:String(payload.text),expiresAt:Date.now()+4800});
+    }
     else if(payload.channel==='dm'&&payload.toAccountId===currentAccountId){
       try {
         const plainText=await decryptDirectMessage(payload);
@@ -1524,6 +1534,7 @@ function updateOnlinePlayerCount() {
       savePlayerProfile(true);
     }
     closeWorldPlayerContextMenu();
+    if(worldSocialPanelType==='friends')openWorldSocialPanel('friends');
     if(message)message.textContent=`${remote.nickname||'Игрок'} добавлен в список друзей.`;
   }
 
@@ -1545,12 +1556,7 @@ function updateOnlinePlayerCount() {
     const dm=document.createElement('button');dm.type='button';
     dm.textContent=remote.dmPublicKey?'Написать в ЛС':'ЛС недоступны: нет ключа';
     dm.disabled=!remote.accountId||!remote.dmPublicKey;
-    dm.addEventListener('click',()=>{
-      worldChatTarget={accountId:remote.accountId,nickname:String(remote.nickname||'Игрок'),dmPublicKey:remote.dmPublicKey};
-      const chat=ensureWorldChat();worldChatCollapsed=false;chat.panel.classList.remove('collapsed');chat.collapse.textContent='−';
-      switchWorldChatTab('dm');chat.input.value=worldChatTarget.nickname+', ';chat.input.focus();
-      chat.input.setSelectionRange(chat.input.value.length,chat.input.value.length);closeWorldPlayerContextMenu();
-    });
+    dm.addEventListener('click',()=>openDirectMessageToRemote(remote));
     menu.append(add,dm);document.body.appendChild(menu);
     menu.style.left=Math.max(8,Math.min(clientX,window.innerWidth-menu.offsetWidth-8))+'px';
     menu.style.top=Math.max(8,Math.min(clientY,window.innerHeight-menu.offsetHeight-8))+'px';
@@ -1559,6 +1565,149 @@ function updateOnlinePlayerCount() {
       if(!menu.contains(event.target))closeWorldPlayerContextMenu();
     };
     document.addEventListener('pointerdown',worldContextDismissHandler,true);
+  }
+
+
+  function openDirectMessageToRemote(remote) {
+    if(!remote?.accountId||!remote?.dmPublicKey)return;
+    worldChatTarget={accountId:remote.accountId,nickname:String(remote.nickname||'Игрок'),dmPublicKey:remote.dmPublicKey};
+    const chat=ensureWorldChat();
+    worldChatCollapsed=false;
+    chat.panel.classList.remove('collapsed');
+    chat.collapse.textContent='−';
+    switchWorldChatTab('dm');
+    chat.input.value=worldChatTarget.nickname+', ';
+    chat.input.focus();
+    chat.input.setSelectionRange(chat.input.value.length,chat.input.value.length);
+    closeWorldSocialPanel();
+    closeWorldPlayerContextMenu();
+  }
+
+  function closeWorldSocialPanel() {
+    worldSocialPanel?.remove();
+    worldSocialPanel=null;
+    worldSocialPanelType='';
+  }
+
+  function openWorldSocialPanel(type) {
+    closeWorldSocialPanel();
+    const panel=document.createElement('section');
+    panel.className='world-social-panel';
+    panel.setAttribute('role','dialog');
+    const header=document.createElement('header');
+    header.className='world-social-header';
+    const title=document.createElement('strong');
+    title.textContent=type==='friends'?'Друзья':'Клан';
+    const close=document.createElement('button');
+    close.type='button';close.className='world-social-close';close.textContent='×';
+    close.setAttribute('aria-label','Закрыть');
+    close.addEventListener('click',closeWorldSocialPanel);
+    header.append(title,close);
+    const content=document.createElement('div');
+    content.className='world-social-content';
+    panel.append(header,content);
+
+    if(type==='friends'){
+      const friends=ensurePlayerProfile().friends;
+      if(!friends.length){
+        const empty=document.createElement('p');
+        empty.className='world-social-empty';
+        empty.textContent='Список пока пуст. Нажми правой кнопкой мыши на игрока и выбери «Добавить в друзья».';
+        content.appendChild(empty);
+      } else {
+        for(const friend of friends){
+          if(!friend?.accountId)continue;
+          const row=document.createElement('div');
+          row.className='world-social-friend';
+          const details=document.createElement('div');
+          details.className='world-social-friend-details';
+          const name=document.createElement('strong');
+          name.textContent=String(friend.nickname||'Игрок');
+          const remote=[...otherPlayers.values()].find(item=>item.accountId===friend.accountId);
+          const status=document.createElement('small');
+          status.textContent=remote?'В текущей локации':'Не в текущей локации';
+          details.append(name,status);
+          row.appendChild(details);
+          if(remote?.dmPublicKey){
+            const dm=document.createElement('button');
+            dm.type='button';dm.className='world-social-small-button';dm.textContent='ЛС';
+            dm.addEventListener('click',()=>openDirectMessageToRemote(remote));
+            row.appendChild(dm);
+          }
+          content.appendChild(row);
+        }
+      }
+    } else {
+      const clanId=String(ensurePlayerProfile().clanId||'');
+      const info=document.createElement('p');
+      info.className='world-social-empty';
+      info.textContent=clanId
+        ? 'Ты состоишь в клане. Идентификатор клана: '+clanId
+        : 'Ты пока не состоишь в клане. Когда появится членство в клане, здесь будет информация о нём.';
+      content.appendChild(info);
+      const chatButton=document.createElement('button');
+      chatButton.type='button';chatButton.className='world-social-wide-button';
+      chatButton.textContent='Открыть клановый чат';
+      chatButton.disabled=!clanId;
+      chatButton.addEventListener('click',()=>{
+        const chat=ensureWorldChat();
+        worldChatCollapsed=false;chat.panel.classList.remove('collapsed');chat.collapse.textContent='−';
+        switchWorldChatTab('clan');
+        closeWorldSocialPanel();
+      });
+      content.appendChild(chatButton);
+    }
+
+    const frame=document.querySelector('.world-frame');
+    (frame||document.body).appendChild(panel);
+    worldSocialPanel=panel;
+    worldSocialPanelType=type;
+  }
+
+  function ensureSocialButtons() {
+    const actionBar=document.querySelector('.world-action-buttons');
+    if(!actionBar)return;
+    if(!document.getElementById('worldClanButton')){
+      const button=document.createElement('button');
+      button.type='button';button.id='worldClanButton';
+      button.className='world-action-button world-social-action-button';
+      button.title='Клан';button.setAttribute('aria-label','Клан');
+      button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.4 8.5-8 11-4.6-2.5-8-6-8-11V5l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg><span>Клан</span>';
+      button.addEventListener('click',()=>openWorldSocialPanel('clan'));
+      actionBar.appendChild(button);
+    }
+    if(!document.getElementById('worldFriendsButton')){
+      const button=document.createElement('button');
+      button.type='button';button.id='worldFriendsButton';
+      button.className='world-action-button world-social-action-button';
+      button.title='Список друзей';button.setAttribute('aria-label','Список друзей');
+      button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.2 2.4-5.5 6-5.5s6 2.3 6 5.5M17 5.5a3 3 0 0 1 0 5.8M17 14c2.4.3 4 2.1 4 4.5"/></svg><span>Друзья</span>';
+      button.addEventListener('click',()=>openWorldSocialPanel('friends'));
+      actionBar.appendChild(button);
+    }
+    if(!document.getElementById('worldSocialPanelStyles')){
+      const style=document.createElement('style');
+      style.id='worldSocialPanelStyles';
+      style.textContent=`
+        .world-social-action-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px}
+        .world-social-action-button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        .world-social-action-button span{font:10px/1 Arial,sans-serif;color:#fff0c6;white-space:nowrap}
+        .world-social-panel{position:absolute;right:16px;bottom:92px;z-index:36;width:min(320px,calc(100% - 24px));max-height:min(360px,calc(100% - 112px));display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 48%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 12px 35px #000c}
+        .world-social-header{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19);color:#f0dfbd;font-size:15px}
+        .world-social-close{width:27px;height:27px;border:1px solid #8a7650;background:#211f19;color:#f0dfbd;font-size:20px;cursor:pointer}
+        .world-social-content{min-height:0;overflow:auto;padding:10px}
+        .world-social-empty{margin:0;padding:12px;color:#c6b594;font:12px/1.55 Arial,sans-serif}
+        .world-social-friend{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px;border-bottom:1px solid #78694755;background:#ffffff08}
+        .world-social-friend-details{min-width:0;display:flex;flex-direction:column;gap:3px}
+        .world-social-friend-details strong{overflow-wrap:anywhere;color:#f0dfbd;font:13px Georgia,serif}
+        .world-social-friend-details small{color:#b6a889;font:10px Arial,sans-serif}
+        .world-social-small-button,.world-social-wide-button{padding:7px 12px;border:1px solid #9c885f;background:linear-gradient(#8a7549,#40331d);color:#fff0c5;font:12px Georgia,serif;cursor:pointer}
+        .world-social-wide-button{display:block;width:100%;margin-top:8px}
+        .world-social-wide-button:disabled{opacity:.4;cursor:default}
+        @media(max-width:560px){.world-social-panel{right:8px;bottom:78px;width:min(300px,calc(100% - 16px));max-height:calc(100% - 95px)}.world-social-action-button{width:46px;height:46px}.world-social-action-button svg{width:20px;height:20px}.world-social-action-button span{font-size:9px}}
+      `;
+      document.head.appendChild(style);
+    }
   }
 
   function findRemotePlayerAt(screenX,screenY) {
@@ -2514,6 +2663,14 @@ function updateOnlinePlayerCount() {
   // =========================================================
   // МОБЫ
   // =========================================================
+  const golemSprite = new Image();
+  golemSprite.decoding = 'async';
+  golemSprite.onload = () => draw();
+  golemSprite.onerror = () => console.warn('[Golem] Не удалось загрузить assets/interface/golem.png');
+  golemSprite.src = 'assets/interface/golem.png';
+  const GOLEM_IDLE_ROWS = { down: 0, up: 1, left: 2, right: 3 };
+  const GOLEM_WALK_ROWS = { down: 4, up: 5, left: 6, right: 7 };
+
   const mobTypes = [
     {
       id: 'slime',
@@ -2653,7 +2810,9 @@ function updateOnlinePlayerCount() {
       spawnArea: spawnArea ? { x:Number(spawnArea.x), y:Number(spawnArea.y), width:Number(spawnArea.width), height:Number(spawnArea.height) } : null,
       wanderTarget: null,
       wanderTimer: rand() * 2,
-      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : (type.id === 'golem' ? 22 : 28))
+      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : (type.id === 'golem' ? 22 : 28)),
+      facing: 'down',
+      moving: false
     };
   }
 
@@ -2683,20 +2842,22 @@ function updateOnlinePlayerCount() {
         mob.wanderTarget = chooseMobWanderTarget(mob);
         mob.wanderTimer = 2.5 + rand() * 4;
       }
-      if (!mob.wanderTarget) continue;
+      if (!mob.wanderTarget) { mob.moving = false; continue; }
       const dx = mob.wanderTarget.x - mob.x;
       const dy = mob.wanderTarget.y - mob.y;
       const distance = Math.hypot(dx, dy);
-      if (distance < 5) { mob.wanderTarget = null; continue; }
+      if (distance < 5) { mob.wanderTarget = null; mob.moving = false; continue; }
+      if (Math.abs(dx) > Math.abs(dy)) mob.facing = dx < 0 ? 'left' : 'right';
+      else mob.facing = dy < 0 ? 'up' : 'down';
       const step = Math.min(distance, mob.moveSpeed * dt);
       const nx = mob.x + dx / distance * step;
       const ny = mob.y + dy / distance * step;
       const area = mob.spawnArea;
       const insideArea = !area || (nx >= area.x + 4 && nx <= area.x + area.width - 4 && ny >= area.y + 4 && ny <= area.y + area.height - 4);
       if (insideArea && isWalkable(Math.floor(nx / TILE), Math.floor(ny / TILE))) {
-        mob.x = nx; mob.y = ny;
+        mob.x = nx; mob.y = ny; mob.moving = true;
       } else {
-        mob.wanderTarget = null; mob.wanderTimer = 0;
+        mob.wanderTarget = null; mob.wanderTimer = 0; mob.moving = false;
       }
     }
   }
@@ -2725,47 +2886,56 @@ function updateOnlinePlayerCount() {
 
   function drawMobs() {
     for (const mob of mobs) {
-      if (!mob.alive || !isCurrentAreaObject({x:mob.x,y:mob.y,width:1,height:1}) || !visible(mob.x, mob.y, 55)) {
-        continue;
-      }
-
+      if (!mob.alive || !isCurrentAreaObject({x:mob.x,y:mob.y,width:1,height:1}) || !visible(mob.x, mob.y, 75)) continue;
       const x = mob.x - camera.x;
       const y = mob.y - camera.y;
+      const isGolem = mob.kind === 'golem';
+      const labelY = isGolem ? y - 52 : y - 28;
 
       ctx.save();
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       ctx.filter = 'none';
-
       ctx.shadowColor = 'rgba(0,0,0,.75)';
       ctx.shadowBlur = 4;
       ctx.shadowOffsetY = 2;
-      ctx.font = '34px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(mob.emoji, x, y);
+
+      if (isGolem && golemSprite.complete && golemSprite.naturalWidth > 0) {
+        const frameWidth = golemSprite.naturalWidth / 3;
+        const frameHeight = golemSprite.naturalHeight / 8;
+        const direction = mob.facing || 'down';
+        const row = (mob.moving ? GOLEM_WALK_ROWS : GOLEM_IDLE_ROWS)[direction] ?? 0;
+        const frame = mob.moving
+          ? Math.floor((performance.now() / 190 + (Number(mob.id) || 0) * 0.37) % 3)
+          : 1;
+        const sx = Math.round(frame * frameWidth);
+        const sy = Math.round(row * frameHeight);
+        const sw = Math.round((frame + 1) * frameWidth) - sx;
+        const sh = Math.round((row + 1) * frameHeight) - sy;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(golemSprite, sx, sy, sw, sh, x - 55, y - 48, 110, 96);
+      } else {
+        ctx.font = isGolem ? '48px serif' : '34px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mob.emoji, x, y);
+      }
 
       ctx.font = 'bold 11px Arial';
       ctx.fillStyle = '#fff5d5';
       ctx.strokeStyle = '#25351f';
       ctx.lineWidth = 3;
-
-      ctx.strokeText(mob.name, x, y - 28);
-      ctx.fillText(mob.name, x, y - 28);
+      ctx.strokeText(mob.name, x, labelY);
+      ctx.fillText(mob.name, x, labelY);
 
       if (mob.hp < mob.maxHp) {
+        const barY = isGolem ? y + 40 : y + 22;
+        const barWidth = isGolem ? 44 : 36;
         ctx.fillStyle = '#2c2925';
-        ctx.fillRect(x - 18, y + 22, 36, 5);
-
+        ctx.fillRect(x - barWidth / 2, barY, barWidth, 5);
         ctx.fillStyle = '#d34a3b';
-        ctx.fillRect(
-          x - 18,
-          y + 22,
-          36 * Math.max(0, mob.hp / mob.maxHp),
-          5
-        );
+        ctx.fillRect(x - barWidth / 2, barY, barWidth * Math.max(0, mob.hp / mob.maxHp), 5);
       }
-
       ctx.restore();
     }
   }
@@ -3644,6 +3814,66 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  function drawSpeechBubble(bubble, x, anchorY) {
+    if (!bubble || !bubble.text) return;
+    if (Date.now() > Number(bubble.expiresAt || 0)) return;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.font = '12px Arial';
+    const maxTextWidth = 190;
+    const words = String(bubble.text).replace(/\\s+/g, ' ').trim().split(' ');
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? line + ' ' + word : word;
+      if (ctx.measureText(candidate).width > maxTextWidth && line) {
+        lines.push(line);
+        line = word;
+      } else line = candidate;
+    }
+    if (line) lines.push(line);
+    if (lines.length > 3) {
+      lines.length = 3;
+      let last = lines[2];
+      while (last.length > 3 && ctx.measureText(last + '…').width > maxTextWidth) last = last.slice(0, -1);
+      lines[2] = last + '…';
+    }
+    const textWidth = Math.max(0, ...lines.map(item => ctx.measureText(item).width));
+    const boxWidth = Math.max(76, Math.min(210, textWidth + 18));
+    const boxHeight = lines.length * 15 + 12;
+    const boxX = Math.max(5, Math.min(viewW - boxWidth - 5, x - boxWidth / 2));
+    const boxY = anchorY - boxHeight - 11;
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#f3ead3';
+    ctx.strokeStyle = '#8c7048';
+    ctx.lineWidth = 1.5;
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxWidth, boxHeight, 7);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+      ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+    }
+    ctx.beginPath();
+    ctx.moveTo(x - 5, boxY + boxHeight - 1);
+    ctx.lineTo(x, boxY + boxHeight + 7);
+    ctx.lineTo(x + 5, boxY + boxHeight - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#2b261d';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach((item,index)=>ctx.fillText(item,x,boxY+9+index*15));
+    ctx.restore();
+  }
+
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
@@ -3678,6 +3908,8 @@ function updateOnlinePlayerCount() {
       y - 31,
       `${race} · ${cls}`
     );
+    drawSpeechBubble(localChatBubble, x, y - 38);
+    if(localChatBubble && Date.now()>localChatBubble.expiresAt)localChatBubble=null;
     ctx.restore();
   }
 
@@ -3718,6 +3950,11 @@ function updateOnlinePlayerCount() {
         y - 31,
         `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`
       );
+      const remoteBubble=remoteChatBubbles.get(String(remote.accountId||''));
+      if(remoteBubble){
+        if(Date.now()>remoteBubble.expiresAt)remoteChatBubbles.delete(String(remote.accountId||''));
+        else drawSpeechBubble(remoteBubble,x,y-38);
+      }
     }
   }
 
@@ -4678,6 +4915,14 @@ function updateOnlinePlayerCount() {
 
   function ensureQuestJournalButton() {
     if (questJournalButton) return questJournalButton;
+
+    const existingButton=document.getElementById('questJournalButton');
+    if(existingButton){
+      questJournalButton=existingButton;
+      questJournalButton.classList.add('quest-journal-button');
+      questJournalButton.addEventListener('click',openQuestJournal);
+      return questJournalButton;
+    }
 
     const actionBar = document.querySelector('.world-action-buttons');
     if (!actionBar) {
@@ -5865,6 +6110,7 @@ function updateOnlinePlayerCount() {
   async function startGame() {
     ensureQuestJournalButton();
     ensureWorldChat();
+    ensureSocialButtons();
 
     // Картинки заданий загружаются только при открытии конкретного задания.
     // Массовая предзагрузка всех заданий не должна задерживать вход в игру.
