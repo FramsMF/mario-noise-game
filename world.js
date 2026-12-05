@@ -356,11 +356,12 @@
         console.warn('Не удалось сохранить токен сессии в браузере:', storageError);
       }
       currentUserMetadata = {};
-      if (authData.profile && typeof authData.profile === 'object') {
-        applySavedProfile(authData.profile);
-      } else {
-        applySavedProfile(initialProfile);
-      }
+      const loginProfile = chooseNewestProfile(
+        authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile,
+        currentAccountId
+      );
+      applySavedProfile(loginProfile);
+      writeLocalProfileBackup(buildPlayerProfileSnapshot(), currentAccountId);
 
       try {
         localStorage.setItem('bal-rpg-character', JSON.stringify({
@@ -468,14 +469,88 @@ function updateOnlinePlayerCount() {
   let accountNickname = '';
   let accountSessionToken = '';
   const ACCOUNT_SESSION_STORAGE_KEY = 'bal-rpg-session-token';
+  const ACCOUNT_PROFILE_CACHE_PREFIX = 'bal-rpg-profile-cache-v2:';
   let loadedAccountProfile = null;
   let lastProfileSave = 0;
   let profileSaveInFlight = false;
   let profileSaveQueued = false;
   let profileSaveTimer = null;
+  let profileSaveRetryCount = 0;
 
   const PROFILE_SAVE_MIN_INTERVAL = 15000;
   const PROFILE_AUTOSAVE_INTERVAL = 60000;
+
+  function getProfileCacheKey(accountId = currentAccountId) {
+    const id = String(accountId || '').trim();
+    return id ? ACCOUNT_PROFILE_CACHE_PREFIX + id : '';
+  }
+
+  function readLocalProfileBackup(accountId = currentAccountId) {
+    const key = getProfileCacheKey(accountId);
+    if (!key) return null;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const profile = JSON.parse(raw);
+      return profile && typeof profile === 'object' ? profile : null;
+    } catch (error) {
+      console.warn('[Profile] Не удалось прочитать локальную резервную копию:', error);
+      return null;
+    }
+  }
+
+  function writeLocalProfileBackup(profile, accountId = currentAccountId) {
+    const key = getProfileCacheKey(accountId);
+    if (!key || !profile || typeof profile !== 'object') return false;
+    try {
+      const savedAt = Date.parse(profile.updated_at) || Date.now();
+      localStorage.setItem(key, JSON.stringify({
+        ...profile,
+        __localSavedAt: savedAt
+      }));
+      return true;
+    } catch (error) {
+      console.warn('[Profile] Не удалось записать локальную резервную копию:', error);
+      return false;
+    }
+  }
+
+  function chooseNewestProfile(serverProfile, accountId) {
+    const server = serverProfile && typeof serverProfile === 'object' ? serverProfile : {};
+    const local = readLocalProfileBackup(accountId);
+    if (!local) return server;
+
+    const serverTime = Date.parse(server.updated_at) || 0;
+    const localTime = Number(local.__localSavedAt) || Date.parse(local.updated_at) || 0;
+    if (localTime <= serverTime) return server;
+
+    const restored = { ...local };
+    delete restored.__localSavedAt;
+    console.warn('[Profile] Восстановлена более свежая локальная копия профиля.');
+    return restored;
+  }
+
+  function buildPlayerProfileSnapshot() {
+    const profile = ensurePlayerProfile();
+    return {
+      version: 1,
+      nickname: playerNickname || 'Игрок',
+      race: playerRace || 'human',
+      class: playerClass || 'mage',
+      coins: Math.max(0, Number(coins) || 0),
+      hp: Math.max(0, Math.min(getPlayerMaxHp(), Number(playerHp) || 0)),
+      x: Number(player.x) || 0,
+      y: Number(player.y) || 0,
+      worldId: currentWorldId,
+      inventory: Array.isArray(profile.inventory) ? profile.inventory : [],
+      equipment: profile.equipment && typeof profile.equipment === 'object' ? profile.equipment : {},
+      mobKills: profile.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
+      completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
+      activeQuest: profile.activeQuest || null,
+      shopBuyback: profile.shopBuyback && typeof profile.shopBuyback === 'object' ? profile.shopBuyback : {},
+      updated_at: new Date().toISOString()
+    };
+  }
 
   function applySavedProfile(profile) {
     if (!profile || typeof profile !== 'object') return;
@@ -638,38 +713,31 @@ function updateOnlinePlayerCount() {
   }
 
   async function savePlayerProfile(force = false) {
-    if (!globalSupabase || !currentAccountId || !accountSessionToken || nicknameOverlay?.classList.contains('open')) return;
+    // Сначала синхронная копия в браузер: перезагрузка страницы не должна
+    // уничтожать прогресс, даже если сетевой запрос не успеет завершиться.
+    let profile;
+    try {
+      profile = buildPlayerProfileSnapshot();
+      if (currentAccountId) writeLocalProfileBackup(profile, currentAccountId);
+    } catch (snapshotError) {
+      console.error('[Profile] Не удалось подготовить снимок профиля:', snapshotError);
+      return false;
+    }
+
+    if (!globalSupabase || !currentAccountId || !accountSessionToken || nicknameOverlay?.classList.contains('open')) {
+      return false;
+    }
 
     const now = Date.now();
     const elapsed = now - lastProfileSave;
-    // Явные игровые действия (покупка, экипировка, квест) сохраняем сразу.
-    // Ограничение частоты оставляем только для фонового автосохранения.
-    if (!force && lastProfileSave && elapsed < PROFILE_AUTOSAVE_INTERVAL) return;
+    if (!force && lastProfileSave && elapsed < PROFILE_AUTOSAVE_INTERVAL) return false;
     if (profileSaveInFlight) {
       profileSaveQueued = true;
-      return;
+      return false;
     }
 
     profileSaveInFlight = true;
     lastProfileSave = now;
-    const profile = {
-      version: 1,
-      nickname: playerNickname || 'Игрок',
-      race: playerRace || 'human',
-      class: playerClass || 'mage',
-      coins: Math.max(0, Number(coins) || 0),
-      hp: Math.max(0, Math.min(getPlayerMaxHp(), Number(playerHp) || 0)),
-      x: Number(player.x) || 0,
-      y: Number(player.y) || 0,
-      worldId: currentWorldId,
-      inventory: Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [],
-      equipment: loadedAccountProfile?.equipment && typeof loadedAccountProfile.equipment === 'object' ? loadedAccountProfile.equipment : {},
-      mobKills: loadedAccountProfile?.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
-      completedQuests: Array.isArray(loadedAccountProfile?.completedQuests) ? loadedAccountProfile.completedQuests : [],
-      activeQuest: loadedAccountProfile?.activeQuest || null,
-      shopBuyback: loadedAccountProfile?.shopBuyback && typeof loadedAccountProfile.shopBuyback === 'object' ? loadedAccountProfile.shopBuyback : {},
-      updated_at: new Date().toISOString()
-    };
 
     try {
       const { data, error } = await globalSupabase.schema('public').rpc('bal_save_player_profile_v2', {
@@ -677,12 +745,30 @@ function updateOnlinePlayerCount() {
         p_profile: profile
       });
       if (error) throw error;
-      // Не подменяем живой профиль ответом сервера: пока RPC выполнялся,
-      // игрок мог изменить инвентарь или квесты. Локальное состояние остаётся главным.
+
+      const saveResult = Array.isArray(data) ? data[0] : data;
+      if (!saveResult || typeof saveResult !== 'object' || !saveResult.profile) {
+        throw new Error('Supabase не подтвердил сохранение игрового профиля. Проверь функцию bal_save_player_profile_v2.');
+      }
+
+      profileSaveRetryCount = 0;
+      // Локальная копия остаётся синхронной и с той же отметкой времени,
+      // что и профиль, переданный серверу.
+      writeLocalProfileBackup(profile, currentAccountId);
       refreshQuestJournalIfOpen();
+      return true;
     } catch (error) {
-      console.warn('Не удалось сохранить игровой профиль:', error);
-      // Не запускаем частые повторные запросы при сетевой ошибке.
+      console.error('[Profile] Не удалось сохранить игровой профиль в Supabase:', error);
+      if (message) {
+        const details = String(error?.message || error?.details || 'неизвестная ошибка').slice(0, 180);
+        message.textContent = 'Не удалось синхронизировать прогресс с облаком. Резервная копия сохранена в этом браузере. Ошибка: ' + details;
+      }
+      // Делаем ограниченное число повторных попыток, не создавая бесконечный цикл.
+      if (profileSaveRetryCount < 2 && currentAccountId && accountSessionToken) {
+        profileSaveRetryCount++;
+        scheduleProfileSave(5000 * profileSaveRetryCount);
+      }
+      return false;
     } finally {
       profileSaveInFlight = false;
       if (profileSaveQueued) {
@@ -691,7 +777,6 @@ function updateOnlinePlayerCount() {
       }
     }
   }
-
   window.addEventListener('pagehide', () => {
     if (currentAccountId && accountSessionToken) savePlayerProfile(true);
   });
@@ -748,7 +833,9 @@ function updateOnlinePlayerCount() {
       currentAccountId = String(data.account_id);
       accountSessionToken = savedToken;
       accountNickname = String(data.profile.nickname || '');
-      applySavedProfile(data.profile);
+      const restoredProfile = chooseNewestProfile(data.profile, currentAccountId);
+      applySavedProfile(restoredProfile);
+      writeLocalProfileBackup(buildPlayerProfileSnapshot(), currentAccountId);
 
       const emailInput = document.getElementById('accountEmail');
       if (emailInput && data.profile.email) emailInput.value = String(data.profile.email);
