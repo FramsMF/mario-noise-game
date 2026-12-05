@@ -242,7 +242,7 @@ create or replace function public.bal_register_player_v2(
 language plpgsql
 security definer
 set search_path = public, extensions
-as $
+as $bal_register_v2$
 declare
   v_nickname text := left(trim(coalesce(p_nickname,'')), 30);
   v_id uuid;
@@ -283,7 +283,7 @@ begin
 exception when unique_violation then
   raise exception 'Этот никнейм уже занят. Выбери другой.';
 end;
-$;
+$bal_register_v2$;
 
 create or replace function public.bal_login_player_v2(
   p_nickname text, p_password text
@@ -291,7 +291,7 @@ create or replace function public.bal_login_player_v2(
 language plpgsql
 security definer
 set search_path = public, extensions
-as $
+as $bal_login_v2$
 declare
   v_row public.bal_player_accounts%rowtype;
   v_session_token text;
@@ -318,7 +318,7 @@ begin
     'expires_at', v_expires_at
   );
 end;
-$;
+$bal_login_v2$;
 
 revoke all on function public.bal_register_player_v2(text,text,text,jsonb) from public;
 revoke all on function public.bal_login_player_v2(text,text) from public;
