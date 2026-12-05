@@ -1230,6 +1230,9 @@ function updateOnlinePlayerCount() {
 
     editorLevel = level;
     editorItemCatalog = Array.isArray(level.itemCatalog) ? level.itemCatalog : [];
+    if (loadedAccountProfile && Number.isFinite(Number(loadedAccountProfile.hp))) {
+      playerHp = Math.max(0, Math.min(getPlayerMaxHp(), Number(loadedAccountProfile.hp)));
+    }
     WORLD_W = Math.max(TILE, Number(level.world.width) || WORLD_W);
     WORLD_H = Math.max(TILE, Number(level.world.height) || WORLD_H);
     WORLD_COLS = Math.max(1, Math.ceil(WORLD_W / TILE));
@@ -2224,7 +2227,7 @@ function updateOnlinePlayerCount() {
     currentBattleMob = mob;
 
     if (playerHp <= 0) {
-      playerHp = PLAYER_MAX_HP;
+      playerHp = getPlayerMaxHp();
     }
 
     mob.maxHp = mob.maxHp || MOB_MAX_HP;
