@@ -153,11 +153,25 @@ begin
     'hex'
   );
 
-  select a, s.expires_at
-    into v_row, v_expires_at
+  -- Сначала читаем составную запись аккаунта в rowtype-переменную.
+  select a.*
+    into v_row
   from public.bal_player_sessions s
   join public.bal_player_accounts a on a.id = s.account_id
   where s.token_hash = v_token_hash
+    and s.expires_at > now();
+
+  if not found then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  -- Срок действия читаем отдельно: PL/pgSQL не принимает rowtype
+  -- переменную вместе с другими целями в одном INTO.
+  select s.expires_at
+    into v_expires_at
+  from public.bal_player_sessions s
+  where s.token_hash = v_token_hash
+    and s.account_id = v_row.id
     and s.expires_at > now();
 
   if not found then
