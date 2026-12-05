@@ -705,7 +705,7 @@ function updateOnlinePlayerCount() {
   }
 
   function sendPresence(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) {
+    if (!globalChannel || !globalOnlineReady || !currentAccountId || !playerNickname) {
       return Promise.resolve(false);
     }
 
@@ -729,7 +729,7 @@ function updateOnlinePlayerCount() {
   }
 
   function sendMovement(force = false) {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !currentAccountId || !playerNickname) return;
 
     const now = Date.now();
     const x = Number(player.x) || 0;
@@ -757,7 +757,7 @@ function updateOnlinePlayerCount() {
   }
 
   function sendPlayerSnapshot() {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !currentAccountId || !playerNickname) return;
 
     globalChannel.send({
       type: 'broadcast',
@@ -769,7 +769,7 @@ function updateOnlinePlayerCount() {
   }
 
   function requestPlayerSync() {
-    if (!globalChannel || !globalOnlineReady || !playerNickname) return;
+    if (!globalChannel || !globalOnlineReady || !currentAccountId || !playerNickname) return;
 
     globalChannel.send({
       type: 'broadcast',
@@ -785,7 +785,7 @@ function updateOnlinePlayerCount() {
   }
 
   function announceCurrentPlayer() {
-    if (!playerNickname) return;
+    if (!currentAccountId || !playerNickname) return;
 
     sendPresence(true).then(tracked => {
       if (!tracked) return;
