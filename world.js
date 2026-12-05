@@ -5124,16 +5124,9 @@ function updateOnlinePlayerCount() {
   `;
 
   document.head.appendChild(loadingStyle);
-  const forceHideLoadingScreen = document.createElement('style');
-  forceHideLoadingScreen.id = 'ballomaniaForceHideLoadingScreen';
-  forceHideLoadingScreen.textContent = '#ballomaniaLoadingScreen, #ballomaniaLoadingBackground, #ballomaniaLoadingBottom { display:none !important; visibility:hidden !important; pointer-events:none !important; }';
-  document.head.appendChild(forceHideLoadingScreen);
-  document.getElementById('ballomaniaLoadingScreen')?.remove();
 
   const loadingScreen = document.createElement('div');
   loadingScreen.id = 'ballomaniaLoadingScreen';
-  loadingScreen.style.display = 'none';
-  loadingScreen.setAttribute('aria-hidden', 'true');
 
   const loadingBackground = document.createElement('div');
   loadingBackground.id = 'ballomaniaLoadingBackground';
@@ -5155,10 +5148,9 @@ function updateOnlinePlayerCount() {
   loadingBottom.append(loadingText, loadingTrack);
   loadingScreen.append(loadingBackground, loadingBottom);
 
-  // ВРЕМЕННЫЙ ТЕСТ: не добавляем экран загрузки в DOM.
-  // Инициализация игры продолжается как обычно, но визуальная заставка
-  // не может перекрывать игровой экран или перехватывать ввод.
-  // После проверки эту строку можно вернуть: document.body.appendChild(loadingScreen);
+  // Показываем заставку только на этапе подготовки игрового мира.
+  // Ожидание загрузки всех изображений в неё не входит: ресурсы догружаются в фоне.
+  document.body.appendChild(loadingScreen);
 
   let loadingProgress = 0;
 
@@ -5339,19 +5331,23 @@ function updateOnlinePlayerCount() {
 
     window.addEventListener('resize', resize);
 
-    // Рассчитываем камеру и ждём декодирования изображений первого экрана.
-    // Пока это происходит, загрузочный экран остаётся поверх canvas.
+    // Рассчитываем камеру и сразу запускаем игровой цикл.
+    // Не ждём интернет-загрузку изображений: они появляются по мере готовности.
     resize();
-    await waitForVisibleWorldImages();
-
-    // Остальные изображения текущей области загружаются в фоне.
     warmCurrentAreaImages();
-
-    resize();
     drawMiniMap();
+    draw();
 
-    // Запускаем игровой цикл.
+    // Экран загрузки будет закрыт после первого кадра игрового мира.
     requestAnimationFrame(loop);
+
+    // Подготовка изображений стартовой области идёт отдельно и не блокирует вход.
+    waitForVisibleWorldImages().then(() => {
+      warmCurrentAreaImages();
+      draw();
+    }).catch(error => {
+      console.warn('[World] Фоновая загрузка изображений стартовой области:', error);
+    });
   }
 
   // =========================================================
