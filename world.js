@@ -1328,7 +1328,7 @@ function updateOnlinePlayerCount() {
     const style=document.createElement('style');
     style.id='ballomaniaWorldChatStyles';
     style.textContent=`
-      .world-chat{position:absolute;left:14px;bottom:14px;z-index:24;width:min(340px,calc(100% - 24px));height:278px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
+      .world-chat{position:absolute;left:12px;bottom:12px;z-index:24;width:min(300px,calc(100% - 24px));height:226px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
       .world-chat:before{content:"";position:absolute;inset:5px;border:1px solid #786947;pointer-events:none}
       .world-chat-header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:5px 10px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
       .world-chat-title{font-size:15px;color:#f0dfbd;text-shadow:0 2px 3px #000}
@@ -1360,7 +1360,7 @@ function updateOnlinePlayerCount() {
       .world-player-context button{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #5b4d36;background:transparent;color:#e7dfc9;font:13px Georgia,serif;cursor:pointer}
       .world-player-context button:hover{background:#665236;color:#fff0c6}
       .world-player-context button:disabled{opacity:.45;cursor:default}
-      @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(305px,calc(100% - 16px));height:248px}.world-chat-tab{font-size:10px;padding:6px 1px}}
+      @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(280px,calc(100% - 16px));height:210px}.world-chat-tab{font-size:10px;padding:6px 1px}}
     `;
     document.head.appendChild(style);
     const panel=document.createElement('section');
@@ -1470,7 +1470,7 @@ function updateOnlinePlayerCount() {
       }
     }
     appendChatMessage(worldChatTab,{...payload,text:textValue,encrypted:false});
-    if(worldChatTab==='world') localChatBubble={text:textValue,expiresAt:Date.now()+4800};
+    if(worldChatTab==='world') localChatBubble={text:textValue,expiresAt:Date.now()+5200};
     chat.input.value='';
     worldChatChannel.send({type:'broadcast',event:'world-chat-message',payload})
       .catch(error=>console.warn('[Chat] Не удалось отправить сообщение:',error));
@@ -1480,7 +1480,7 @@ function updateOnlinePlayerCount() {
     if(!payload||!payload.id||payload.fromAccountId===currentAccountId)return;
     if(payload.channel==='world'&&payload.text){
       appendChatMessage('world',payload);
-      if(payload.fromAccountId)remoteChatBubbles.set(String(payload.fromAccountId),{text:String(payload.text),expiresAt:Date.now()+4800});
+      if(payload.fromAccountId)remoteChatBubbles.set(String(payload.fromAccountId),{text:String(payload.text),expiresAt:Date.now()+5200});
     }
     else if(payload.channel==='dm'&&payload.toAccountId===currentAccountId){
       try {
@@ -4913,98 +4913,107 @@ function updateOnlinePlayerCount() {
   let selectedJournalQuestKey = '';
   let questJournalButton = null;
 
+  function ensureQuestJournalStyles() {
+    if (document.getElementById('ballomaniaQuestJournalStyles')) return;
+      const style = document.createElement('style');
+      style.id = 'ballomaniaQuestJournalStyles';
+      style.textContent = `
+        .quest-journal-button.has-active-quest{border-color:#f1d27b;box-shadow:0 4px 0 #14271b,0 7px 18px #0008,inset 0 0 0 2px #f1d27b44}
+        .quest-journal-overlay{position:fixed;inset:0;z-index:15000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(3,8,14,.8);backdrop-filter:blur(3px);font-family:Arial,sans-serif}
+        .quest-journal-overlay.open{display:flex}
+        .quest-journal-window{width:min(920px,96vw);height:min(620px,88vh);display:flex;flex-direction:column;overflow:hidden;border:2px solid #927548;border-radius:12px;background:linear-gradient(145deg,#27364a,#111c2b 72%);color:#e8e2d2;box-shadow:0 22px 70px #000c}
+        .quest-journal-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid #796644;background:linear-gradient(90deg,#3c4b5b,#1b2938)}
+        .quest-journal-title{margin:0;color:#f1d99d;font-size:22px;letter-spacing:.3px}
+        .quest-journal-close{width:36px;height:36px;border:1px solid #927548;border-radius:7px;background:#344354;color:#fff;font-size:24px;cursor:pointer}
+        .quest-journal-body{flex:1;min-height:0;display:grid;grid-template-columns:280px minmax(0,1fr)}
+        .quest-journal-sidebar{min-height:0;overflow:auto;padding:14px;background:rgba(8,15,24,.55);border-right:1px solid #66583f}
+        .quest-journal-group-title{margin:8px 0 9px;color:#c8ae76;font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:1px}
+        .quest-journal-entry{display:block;width:100%;margin:0 0 7px;padding:10px 11px;text-align:left;border:1px solid #4d5c69;border-radius:6px;background:linear-gradient(110deg,#26394c,#1b2a3a);color:#e4eaf0;cursor:pointer}
+        .quest-journal-entry:hover{border-color:#c0a36a;background:#34465a}
+        .quest-journal-entry.active{border-color:#e0bd70;background:linear-gradient(110deg,#574a30,#293747);color:#fff0c6}
+        .quest-journal-entry small{display:block;margin-top:4px;color:#aebdca;font-size:10px}
+        .quest-journal-empty-list{padding:10px 3px;color:#93a2ad;font-size:12px;line-height:1.5}
+        .quest-journal-details{min-height:0;overflow:auto;padding:25px 28px;background:radial-gradient(ellipse at 70% 5%,rgba(113,133,147,.13),transparent 55%)}
+        .quest-journal-status{display:inline-block;margin-bottom:13px;padding:5px 9px;border:1px solid #8e794e;border-radius:4px;background:#403927;color:#f3d99a;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase}
+        .quest-journal-quest-title{margin:0 0 12px;color:#f3d99a;font-size:25px}
+        .quest-journal-description{margin:0 0 22px;color:#d5dce1;font-size:14px;line-height:1.65;white-space:pre-wrap}
+        .quest-journal-info{margin:0 0 13px;padding:12px 14px;border:1px solid #4b5c68;border-radius:7px;background:rgba(10,18,27,.55);font-size:13px;line-height:1.55;color:#e6e3da}
+        .quest-journal-info b{display:block;margin-bottom:4px;color:#c9b27f;font-size:10px;letter-spacing:.7px;text-transform:uppercase}
+        .quest-journal-progress{height:12px;margin-top:10px;overflow:hidden;border:1px solid #53606a;border-radius:10px;background:#101820}
+        .quest-journal-progress span{display:block;height:100%;background:linear-gradient(90deg,#8b9f55,#d2bd73);transition:width .2s}
+        .quest-journal-hint{margin-top:15px;color:#a8b7c1;font-size:12px;line-height:1.5}
+        .quest-journal-footer{display:flex;justify-content:flex-end;padding:11px 16px;border-top:1px solid #66583f;background:#182636}
+        .quest-journal-footer button{padding:9px 20px;border:1px solid #927548;border-radius:6px;background:#344354;color:#f2ead7;cursor:pointer}
+        @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}.quest-journal-sidebar{padding:9px}.quest-journal-details{padding:16px}.quest-journal-title{font-size:18px}.quest-journal-quest-title{font-size:20px}.quest-journal-entry{padding:8px;font-size:11px}}
+      `;
+      style.textContent += `
+        .quest-journal-overlay{background:rgba(13,9,5,.82)}
+        .quest-journal-window{position:relative;border:3px ridge #8d7951;border-radius:3px;background:linear-gradient(145deg,#302c23,#171813 44%,#25231c);color:#e7dfc9;box-shadow:0 22px 70px #000d,inset 0 0 26px #000a}
+        .quest-journal-window:before{content:"";position:absolute;inset:7px;border:1px solid #786947;pointer-events:none;z-index:0}
+        .quest-journal-header{position:relative;z-index:1;padding:14px 18px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
+        .quest-journal-title{color:#f0dfbd;font:normal 24px Georgia,serif;text-shadow:0 2px 3px #000}
+        .quest-journal-close{border:1px solid #8a7650;border-radius:0;background:linear-gradient(#514938,#211f19);color:#e5d6b6}
+        .quest-journal-body{position:relative;z-index:1;grid-template-columns:290px minmax(0,1fr)}
+        .quest-journal-sidebar{background:linear-gradient(180deg,#211f19dd,#100f0ddd);border-right:1px solid #786947}
+        .quest-journal-group-title{color:#d3b77e;font:bold 11px Georgia,serif;letter-spacing:1.2px}
+        .quest-journal-entry{border:1px solid #5e513a;border-radius:2px;background:linear-gradient(110deg,#3c3529,#211f19);color:#e7dfc9;box-shadow:inset 0 1px #fff1}
+        .quest-journal-entry:hover{border-color:#b59a65;background:linear-gradient(110deg,#51452f,#2b261d)}
+        .quest-journal-entry.active{border-color:#d2b36f;background:linear-gradient(110deg,#705b37,#3c3020);color:#fff0c6;box-shadow:inset 0 0 0 1px #d2b36f66,0 2px 7px #0008}
+        .quest-journal-entry small{color:#c5b18d}
+        .quest-journal-empty-list{color:#b7a98e}
+        .quest-journal-details{background:linear-gradient(135deg,#d9c49b18,#8b693014),repeating-linear-gradient(0deg,transparent 0 29px,#a17a4320 30px 31px)}
+        .quest-journal-status{border:1px solid #a17b49;border-radius:2px;background:linear-gradient(#78603a,#4a3821);color:#fff0c6}
+        .quest-journal-quest-title{color:#f0d8a8;font:normal 27px Georgia,serif;text-shadow:0 2px 3px #000}
+        .quest-journal-description{color:#e7dfc9}
+        .quest-journal-info{border:1px solid #756344;border-radius:2px;background:linear-gradient(120deg,#352f24dd,#1d1b16dd);color:#e5dcc8}
+        .quest-journal-info b{color:#d5b77c}
+        .quest-journal-progress{border:1px solid #806b49;border-radius:0;background:#17140f}
+        .quest-journal-progress span{background:linear-gradient(90deg,#79532c,#d6b56c)}
+        .quest-journal-hint{color:#cbb995}
+        .quest-journal-footer{position:relative;z-index:1;border-top:1px solid #786947;background:linear-gradient(#302c23,#171813)}
+        .quest-journal-footer button{border:2px ridge #9a875c;border-radius:0;background:linear-gradient(#6b6048,#29251d);color:#f2e5c9}
+        @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}}
+      `;
+      document.head.appendChild(style);
+  }
+
   function ensureQuestJournalButton() {
-    if (questJournalButton) return questJournalButton;
-
-    const existingButton=document.getElementById('questJournalButton');
-    if(existingButton){
-      questJournalButton=existingButton;
-      questJournalButton.classList.add('quest-journal-button');
-      questJournalButton.addEventListener('click',openQuestJournal);
-      return questJournalButton;
-    }
-
     const actionBar = document.querySelector('.world-action-buttons');
-    if (!actionBar) {
-      console.warn('Не найден контейнер .world-action-buttons для кнопки заданий.');
-      return null;
+    const candidates = Array.from(document.querySelectorAll('#questJournalButton, .quest-journal-button'));
+    questJournalButton = candidates.find(button => actionBar && actionBar.contains(button)) || candidates[0] || null;
+
+    // На странице должна оставаться одна кнопка журнала, даже если старый HTML
+    // или повторная инициализация оставили дубликаты.
+    for (const duplicate of candidates) {
+      if (duplicate !== questJournalButton) duplicate.remove();
     }
 
-    questJournalButton = document.createElement('button');
+    if (!questJournalButton) {
+      if (!actionBar) {
+        console.warn('Не найден контейнер .world-action-buttons для кнопки заданий.');
+        return null;
+      }
+      questJournalButton = document.createElement('button');
+      questJournalButton.innerHTML = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 3.5h12a2 2 0 0 1 2 2v15H6a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3Z"/>
+          <path d="M6 3.5v17M9 8h7M9 12h7M9 16h5"/>
+        </svg>
+      `;
+      actionBar.appendChild(questJournalButton);
+    } else if (actionBar && !actionBar.contains(questJournalButton)) {
+      actionBar.appendChild(questJournalButton);
+    }
+
     questJournalButton.type = 'button';
     questJournalButton.id = 'questJournalButton';
-    questJournalButton.className = 'world-action-button quest-journal-button';
+    questJournalButton.classList.add('world-action-button', 'quest-journal-button');
     questJournalButton.title = 'Журнал заданий';
     questJournalButton.setAttribute('aria-label', 'Журнал заданий');
-    questJournalButton.innerHTML = `
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 3.5h12a2 2 0 0 1 2 2v15H6a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3Z"/>
-        <path d="M6 3.5v17M9 8h7M9 12h7M9 16h5"/>
-      </svg>
-    `;
-    questJournalButton.addEventListener('click', openQuestJournal);
-    actionBar.appendChild(questJournalButton);
+    questJournalButton.onclick = openQuestJournal;
 
-    const style = document.createElement('style');
-    style.id = 'ballomaniaQuestJournalStyles';
-    style.textContent = `
-      .quest-journal-button.has-active-quest{border-color:#f1d27b;box-shadow:0 4px 0 #14271b,0 7px 18px #0008,inset 0 0 0 2px #f1d27b44}
-      .quest-journal-overlay{position:fixed;inset:0;z-index:15000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(3,8,14,.8);backdrop-filter:blur(3px);font-family:Arial,sans-serif}
-      .quest-journal-overlay.open{display:flex}
-      .quest-journal-window{width:min(920px,96vw);height:min(620px,88vh);display:flex;flex-direction:column;overflow:hidden;border:2px solid #927548;border-radius:12px;background:linear-gradient(145deg,#27364a,#111c2b 72%);color:#e8e2d2;box-shadow:0 22px 70px #000c}
-      .quest-journal-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid #796644;background:linear-gradient(90deg,#3c4b5b,#1b2938)}
-      .quest-journal-title{margin:0;color:#f1d99d;font-size:22px;letter-spacing:.3px}
-      .quest-journal-close{width:36px;height:36px;border:1px solid #927548;border-radius:7px;background:#344354;color:#fff;font-size:24px;cursor:pointer}
-      .quest-journal-body{flex:1;min-height:0;display:grid;grid-template-columns:280px minmax(0,1fr)}
-      .quest-journal-sidebar{min-height:0;overflow:auto;padding:14px;background:rgba(8,15,24,.55);border-right:1px solid #66583f}
-      .quest-journal-group-title{margin:8px 0 9px;color:#c8ae76;font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:1px}
-      .quest-journal-entry{display:block;width:100%;margin:0 0 7px;padding:10px 11px;text-align:left;border:1px solid #4d5c69;border-radius:6px;background:linear-gradient(110deg,#26394c,#1b2a3a);color:#e4eaf0;cursor:pointer}
-      .quest-journal-entry:hover{border-color:#c0a36a;background:#34465a}
-      .quest-journal-entry.active{border-color:#e0bd70;background:linear-gradient(110deg,#574a30,#293747);color:#fff0c6}
-      .quest-journal-entry small{display:block;margin-top:4px;color:#aebdca;font-size:10px}
-      .quest-journal-empty-list{padding:10px 3px;color:#93a2ad;font-size:12px;line-height:1.5}
-      .quest-journal-details{min-height:0;overflow:auto;padding:25px 28px;background:radial-gradient(ellipse at 70% 5%,rgba(113,133,147,.13),transparent 55%)}
-      .quest-journal-status{display:inline-block;margin-bottom:13px;padding:5px 9px;border:1px solid #8e794e;border-radius:4px;background:#403927;color:#f3d99a;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase}
-      .quest-journal-quest-title{margin:0 0 12px;color:#f3d99a;font-size:25px}
-      .quest-journal-description{margin:0 0 22px;color:#d5dce1;font-size:14px;line-height:1.65;white-space:pre-wrap}
-      .quest-journal-info{margin:0 0 13px;padding:12px 14px;border:1px solid #4b5c68;border-radius:7px;background:rgba(10,18,27,.55);font-size:13px;line-height:1.55;color:#e6e3da}
-      .quest-journal-info b{display:block;margin-bottom:4px;color:#c9b27f;font-size:10px;letter-spacing:.7px;text-transform:uppercase}
-      .quest-journal-progress{height:12px;margin-top:10px;overflow:hidden;border:1px solid #53606a;border-radius:10px;background:#101820}
-      .quest-journal-progress span{display:block;height:100%;background:linear-gradient(90deg,#8b9f55,#d2bd73);transition:width .2s}
-      .quest-journal-hint{margin-top:15px;color:#a8b7c1;font-size:12px;line-height:1.5}
-      .quest-journal-footer{display:flex;justify-content:flex-end;padding:11px 16px;border-top:1px solid #66583f;background:#182636}
-      .quest-journal-footer button{padding:9px 20px;border:1px solid #927548;border-radius:6px;background:#344354;color:#f2ead7;cursor:pointer}
-      @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}.quest-journal-sidebar{padding:9px}.quest-journal-details{padding:16px}.quest-journal-title{font-size:18px}.quest-journal-quest-title{font-size:20px}.quest-journal-entry{padding:8px;font-size:11px}}
-    `;
-    style.textContent += `
-      .quest-journal-overlay{background:rgba(13,9,5,.82)}
-      .quest-journal-window{position:relative;border:3px ridge #8d7951;border-radius:3px;background:linear-gradient(145deg,#302c23,#171813 44%,#25231c);color:#e7dfc9;box-shadow:0 22px 70px #000d,inset 0 0 26px #000a}
-      .quest-journal-window:before{content:"";position:absolute;inset:7px;border:1px solid #786947;pointer-events:none;z-index:0}
-      .quest-journal-header{position:relative;z-index:1;padding:14px 18px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
-      .quest-journal-title{color:#f0dfbd;font:normal 24px Georgia,serif;text-shadow:0 2px 3px #000}
-      .quest-journal-close{border:1px solid #8a7650;border-radius:0;background:linear-gradient(#514938,#211f19);color:#e5d6b6}
-      .quest-journal-body{position:relative;z-index:1;grid-template-columns:290px minmax(0,1fr)}
-      .quest-journal-sidebar{background:linear-gradient(180deg,#211f19dd,#100f0ddd);border-right:1px solid #786947}
-      .quest-journal-group-title{color:#d3b77e;font:bold 11px Georgia,serif;letter-spacing:1.2px}
-      .quest-journal-entry{border:1px solid #5e513a;border-radius:2px;background:linear-gradient(110deg,#3c3529,#211f19);color:#e7dfc9;box-shadow:inset 0 1px #fff1}
-      .quest-journal-entry:hover{border-color:#b59a65;background:linear-gradient(110deg,#51452f,#2b261d)}
-      .quest-journal-entry.active{border-color:#d2b36f;background:linear-gradient(110deg,#705b37,#3c3020);color:#fff0c6;box-shadow:inset 0 0 0 1px #d2b36f66,0 2px 7px #0008}
-      .quest-journal-entry small{color:#c5b18d}
-      .quest-journal-empty-list{color:#b7a98e}
-      .quest-journal-details{background:linear-gradient(135deg,#d9c49b18,#8b693014),repeating-linear-gradient(0deg,transparent 0 29px,#a17a4320 30px 31px)}
-      .quest-journal-status{border:1px solid #a17b49;border-radius:2px;background:linear-gradient(#78603a,#4a3821);color:#fff0c6}
-      .quest-journal-quest-title{color:#f0d8a8;font:normal 27px Georgia,serif;text-shadow:0 2px 3px #000}
-      .quest-journal-description{color:#e7dfc9}
-      .quest-journal-info{border:1px solid #756344;border-radius:2px;background:linear-gradient(120deg,#352f24dd,#1d1b16dd);color:#e5dcc8}
-      .quest-journal-info b{color:#d5b77c}
-      .quest-journal-progress{border:1px solid #806b49;border-radius:0;background:#17140f}
-      .quest-journal-progress span{background:linear-gradient(90deg,#79532c,#d6b56c)}
-      .quest-journal-hint{color:#cbb995}
-      .quest-journal-footer{position:relative;z-index:1;border-top:1px solid #786947;background:linear-gradient(#302c23,#171813)}
-      .quest-journal-footer button{border:2px ridge #9a875c;border-radius:0;background:linear-gradient(#6b6048,#29251d);color:#f2e5c9}
-      @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}}
-    `;
-    document.head.appendChild(style);
+    // Стили нужны и для кнопки, заданной непосредственно в HTML.
+    ensureQuestJournalStyles();
     updateQuestJournalButton();
     return questJournalButton;
   }
