@@ -1214,24 +1214,29 @@ function updateOnlinePlayerCount() {
   }
 
   function warmCurrentAreaImages() {
-    // Фоновая подгрузка ограничена ближайшей областью, чтобы не забивать
-    // канал и память изображениями дальних регионов.
-    const marginX = Math.max(520, viewW * 1.25);
-    const marginY = Math.max(420, viewH * 1.25);
-    const left = camera.x - marginX;
-    const top = camera.y - marginY;
-    const right = camera.x + viewW + marginX;
-    const bottom = camera.y + viewH + marginY;
+    // Загружаем все изображения только текущей локации.
+    // Соседнюю область начинаем подготавливать заранее у её границы.
+    const bounds = getCurrentAreaBounds();
+    const preloadNextDistance = Math.max(900, viewW * 1.5);
+    const targetRanges = [{ left: bounds.left, right: bounds.right }];
+
+    if (player.x - bounds.left <= preloadNextDistance && bounds.left > 0) {
+      const previousBoundary = [...regionBoundaries].reverse().find(value => value < bounds.left);
+      targetRanges.push({ left: previousBoundary ?? 0, right: bounds.left });
+    }
+    if (bounds.right - player.x <= preloadNextDistance && bounds.right < WORLD_W) {
+      const nextBoundary = regionBoundaries.find(value => value > bounds.right);
+      targetRanges.push({ left: bounds.right, right: nextBoundary ?? WORLD_W });
+    }
+
     const sources = [...new Set(editorObjects
       .filter(obj => {
-        if (!obj || obj.visible === false || !obj.src || !isCurrentAreaObject(obj)) return false;
-        const x = Number(obj.x) || 0;
-        const y = Number(obj.y) || 0;
-        const width = Math.max(1, Number(obj.width) || 1);
-        const height = Math.max(1, Number(obj.height) || 1);
-        return x < right && x + width > left && y < bottom && y + height > top;
+        if (!obj || obj.visible === false || !obj.src) return false;
+        const centerX = (Number(obj.x) || 0) + Math.max(1, Number(obj.width) || 1) / 2;
+        return targetRanges.some(range => centerX >= range.left && centerX < range.right);
       })
       .map(obj => obj.src))];
+
     let nextIndex = 0;
     const workerCount = Math.min(2, sources.length);
     for (let worker = 0; worker < workerCount; worker++) {
@@ -1240,13 +1245,10 @@ function updateOnlinePlayerCount() {
           const src = sources[nextIndex++];
           await waitForImageReady(getEditorImage(src));
         }
-      })().catch(error => console.warn('[World] Фоновая загрузка изображений:', error));
+      })().catch(error => console.warn('[World] Фоновая загрузка локации:', error));
     }
   }
 
-  // =========================================================
-  // ЗАГРУЗКА УРОВНЯ ИЗ РЕДАКТОРА
-  // =========================================================
   async function readSavedEditorLevelFromDatabase(key = 'current') {
     if (!('indexedDB' in window)) return null;
     return new Promise(resolve => {
@@ -1442,9 +1444,8 @@ function updateOnlinePlayerCount() {
       .sort((a, b) => a - b);
     console.info('[World] Границы областей:', regionBoundaries);
 
-    for (const obj of editorObjects) {
-      if (obj.src) getEditorImage(obj.src);
-    }
+    // Не запускаем загрузку изображений всего мира сразу.
+    // Ресурсы запрашиваются для текущей и ближайшей локации по мере игры.
 
     const spawn = level.spawn || {};
     if (Number.isFinite(Number(spawn.x))) player.x = Number(spawn.x);
@@ -1512,14 +1513,18 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
-  function getCurrentAreaBounds() {
+  function getAreaBoundsForX(worldX) {
     let left = 0;
     let right = WORLD_W;
     for (const boundary of regionBoundaries) {
-      if (player.x >= boundary) left = boundary;
+      if (worldX >= boundary) left = boundary;
       else { right = boundary; break; }
     }
     return { left, right };
+  }
+
+  function getCurrentAreaBounds() {
+    return getAreaBoundsForX(player.x);
   }
 
   function isCurrentAreaObject(obj) {
