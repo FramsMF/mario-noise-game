@@ -24,19 +24,19 @@
   // Настройки персонажей.
   const CHARACTERS = [
     {
-      image: "images/luigi.png",
+      image: "assets/interface/avatars/luigi.png",
       color: "#d3f77d"
     },
     {
-      image: "images/mario.png",
+      image: "assets/interface/avatars/mario.png",
       color: "#dc9146"
     },
     {
-      image: "images/luigi.png",
+      image: "assets/interface/avatars/luigi.png",
       color: "#8ab8ff"
     },
     {
-      image: "images/mario.png",
+      image: "assets/interface/avatars/mario.png",
       color: "#f7a4c6"
     }
   ];

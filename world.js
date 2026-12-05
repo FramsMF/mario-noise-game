@@ -87,7 +87,7 @@
     if (!taskImageElements.has(taskId)) {
       const image = new Image();
       image.decoding = 'async';
-      image.src = `${taskId}.png`;
+      image.src = `assets/tasks/${taskId}.png`;
       taskImageElements.set(taskId, image);
     }
     return taskImageElements.get(taskId);
@@ -2316,7 +2316,7 @@ function updateOnlinePlayerCount() {
       };
 
       const cachedTaskImage = taskImageElements.get(currentTaskId);
-      battleTaskImage.src = cachedTaskImage?.src || `${currentTaskId}.png`;
+      battleTaskImage.src = cachedTaskImage?.src || `assets/tasks/${currentTaskId}.png`;
     }
 
     if (battleAnswer) {
@@ -4841,7 +4841,7 @@ function updateOnlinePlayerCount() {
     #ballomaniaLoadingBackground {
       position: absolute;
       inset: 0;
-      background-image: url("background.png");
+      background-image: url("assets/interface/backgrounds/background.png");
       background-position: center;
       background-repeat: no-repeat;
       background-size: cover;
