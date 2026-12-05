@@ -3792,11 +3792,17 @@ function updateOnlinePlayerCount() {
     card.append(head,balance,goods,selling);overlay.appendChild(card);
     overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
     document.body.appendChild(overlay);npcShopOverlay=overlay;
-    const categories=Array.isArray(npc.shop.categories)?npc.shop.categories:[];
-    const available=QUEST_ITEMS.filter(item=>categories.includes(item.category));
+    const configuredItems=Array.isArray(npc.shop.items)?npc.shop.items:[];
+    const available=configuredItems.length
+      ? configuredItems.map(entry=>{
+          const config=typeof entry==='string'?{itemId:entry}:entry;
+          const item=getQuestItem(config.itemId||config.id);
+          return {...item,price:Math.max(1,Number(config.price)||Number(item.price)||10)};
+        }).filter(item=>item.id)
+      : QUEST_ITEMS.filter(item=>(npc.shop?.categories||[]).includes(item.category));
     function refresh(){
       balance.textContent='Баланс: '+Math.max(0,Number(coins)||0)+' ОГЭшек 🪙';grid.replaceChildren();
-      if(!available.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Товары не выбраны. Настрой категории в редакторе.';grid.appendChild(empty);}
+      if(!available.length){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Товары не выбраны. Добавь конкретные предметы в ассортимент торговца через world-edit.';grid.appendChild(empty);}
       for(const item of available){
         const row=document.createElement('div');row.className='npc-shop-item';
         const info=document.createElement('div');info.className='info';info.textContent=item.icon+' '+item.name;
