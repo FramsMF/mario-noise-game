@@ -374,6 +374,7 @@
       lastProfileSave = Date.now();
       updateCoins();
       updateBattleBars();
+      initializeChatEncryption().then(() => announceCurrentPlayer());
       announceCurrentPlayer();
       draw();
     } catch (error) {
@@ -871,6 +872,7 @@ function updateOnlinePlayerCount() {
     return {
       characterId: myCharacterId,
       accountId: currentAccountId || '',
+      dmPublicKey: chatDmPublicKey || null,
       sessionId: myPresenceKey,
       nickname: playerNickname || 'Игрок',
       race: playerRace || 'human',
@@ -909,6 +911,7 @@ function updateOnlinePlayerCount() {
         sessionId: id,
         characterId: String(payload.characterId),
         accountId: String(payload.accountId || ''),
+        dmPublicKey: payload.dmPublicKey || null,
         nickname: payload.nickname || 'Игрок',
         race: payload.race || 'human',
         class: payload.class || 'mage',
@@ -935,6 +938,7 @@ function updateOnlinePlayerCount() {
 
     remote.characterId = String(payload.characterId);
     remote.accountId = String(payload.accountId || remote.accountId || '');
+    remote.dmPublicKey = payload.dmPublicKey || remote.dmPublicKey || null;
     remote.nickname = payload.nickname || remote.nickname || 'Игрок';
     remote.race = payload.race || remote.race || 'human';
     remote.class = payload.class || remote.class || 'mage';
@@ -1177,6 +1181,106 @@ function updateOnlinePlayerCount() {
   let worldContextMenu = null;
   const CHAT_EMOJIS = ['😀','😄','😂','😉','😊','😍','😎','🤔','😮','😢','👍','👎','❤️','🔥','✨','🎉','⚔️','🛡️','🪙','🐺'];
   const CHAT_MAX_MESSAGES = 90;
+  let chatDmPrivateKey = null;
+  let chatDmPublicKey = null;
+
+  function bytesToBase64(bytes) {
+    let binary='';
+    for(const byte of new Uint8Array(bytes))binary+=String.fromCharCode(byte);
+    return btoa(binary);
+  }
+
+  function base64ToBytes(value) {
+    const binary=atob(String(value||''));
+    const bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function initializeChatEncryption() {
+    if(!currentAccountId||!window.crypto?.subtle)return false;
+    const storageKey='ballomania-dm-keys-v1:'+currentAccountId;
+    try {
+      const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
+      if(saved?.privateKey&&saved?.publicKey){
+        chatDmPrivateKey=await window.crypto.subtle.importKey(
+          'jwk',saved.privateKey,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']
+        );
+        chatDmPublicKey=saved.publicKey;
+        return true;
+      }
+    } catch(error) {
+      console.warn('[Chat] Не удалось восстановить ключ личных сообщений, создаём новый:',error);
+    }
+    try {
+      const pair=await window.crypto.subtle.generateKey(
+        {name:'ECDH',namedCurve:'P-256'},true,['deriveBits']
+      );
+      const privateJwk=await window.crypto.subtle.exportKey('jwk',pair.privateKey);
+      const publicJwk=await window.crypto.subtle.exportKey('jwk',pair.publicKey);
+      localStorage.setItem(storageKey,JSON.stringify({privateKey:privateJwk,publicKey:publicJwk}));
+      chatDmPrivateKey=pair.privateKey;
+      chatDmPublicKey=publicJwk;
+      return true;
+    } catch(error) {
+      console.warn('[Chat] Шифрование ЛС недоступно:',error);
+      chatDmPrivateKey=null;chatDmPublicKey=null;
+      return false;
+    }
+  }
+
+  async function deriveDirectMessageKey(sharedBits,salt,usage) {
+    const material=await window.crypto.subtle.importKey('raw',sharedBits,'HKDF',false,['deriveKey']);
+    return window.crypto.subtle.deriveKey(
+      {name:'HKDF',hash:'SHA-256',salt,info:new TextEncoder().encode('ballomania-direct-message-v1')},
+      material,{name:'AES-GCM',length:256},false,[usage]
+    );
+  }
+
+  async function encryptDirectMessage(recipientPublicJwk,plainText) {
+    if(!chatDmPrivateKey||!recipientPublicJwk||!window.crypto?.subtle) {
+      throw new Error('Не удалось получить ключ шифрования адресата. Попроси его обновить игру и снова открыть мир.');
+    }
+    const recipientKey=await window.crypto.subtle.importKey(
+      'jwk',recipientPublicJwk,{name:'ECDH',namedCurve:'P-256'},false,[]
+    );
+    const ephemeral=await window.crypto.subtle.generateKey(
+      {name:'ECDH',namedCurve:'P-256'},true,['deriveBits']
+    );
+    const shared=await window.crypto.subtle.deriveBits(
+      {name:'ECDH',public:recipientKey},ephemeral.privateKey,256
+    );
+    const salt=window.crypto.getRandomValues(new Uint8Array(16));
+    const iv=window.crypto.getRandomValues(new Uint8Array(12));
+    const key=await deriveDirectMessageKey(shared,salt,'encrypt');
+    const encrypted=await window.crypto.subtle.encrypt(
+      {name:'AES-GCM',iv},key,new TextEncoder().encode(plainText)
+    );
+    return {
+      encrypted:true,
+      cipherText:bytesToBase64(encrypted),
+      cipherIv:bytesToBase64(iv),
+      cipherSalt:bytesToBase64(salt),
+      ephemeralPublicKey:await window.crypto.subtle.exportKey('jwk',ephemeral.publicKey)
+    };
+  }
+
+  async function decryptDirectMessage(payload) {
+    if(!chatDmPrivateKey||!payload?.encrypted)throw new Error('Нет ключа для расшифровки личного сообщения.');
+    const ephemeralKey=await window.crypto.subtle.importKey(
+      'jwk',payload.ephemeralPublicKey,{name:'ECDH',namedCurve:'P-256'},false,[]
+    );
+    const shared=await window.crypto.subtle.deriveBits(
+      {name:'ECDH',public:ephemeralKey},chatDmPrivateKey,256
+    );
+    const salt=base64ToBytes(payload.cipherSalt);
+    const iv=base64ToBytes(payload.cipherIv);
+    const key=await deriveDirectMessageKey(shared,salt,'decrypt');
+    const decrypted=await window.crypto.subtle.decrypt(
+      {name:'AES-GCM',iv},key,base64ToBytes(payload.cipherText)
+    );
+    return new TextDecoder().decode(decrypted);
+  }
 
   function chatStorageKey(tab) {
     return `ballomania-chat-v1:${currentAccountId || 'guest'}:${currentWorldId || 'main'}:${tab}`;
@@ -1321,7 +1425,7 @@ function updateOnlinePlayerCount() {
     log.scrollTop=log.scrollHeight;
   }
 
-  function sendWorldChatMessage() {
+  async function sendWorldChatMessage() {
     const chat=ensureWorldChat();const textValue=String(chat.input.value||'').trim();
     if(!textValue||textValue.length>400)return;
     if(!currentAccountId||!globalChannel||!globalOnlineReady){
@@ -1329,25 +1433,47 @@ function updateOnlinePlayerCount() {
       return;
     }
     if(worldChatTab==='announcements'||(worldChatTab==='clan'&&!ensurePlayerProfile().clanId)||
-       (worldChatTab==='dm'&&!worldChatTarget?.accountId))return;
+       (worldChatTab==='dm'&&(!worldChatTarget?.accountId||!worldChatTarget?.dmPublicKey)))return;
     const payload={
       id:(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():`chat-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       channel:worldChatTab,fromAccountId:currentAccountId,fromNickname:playerNickname||'Игрок',
       toAccountId:worldChatTab==='dm'?worldChatTarget.accountId:'',
       toNickname:worldChatTab==='dm'?worldChatTarget.nickname:'',
       clanId:worldChatTab==='clan'?ensurePlayerProfile().clanId:'',
-      text:textValue,sentAt:new Date().toISOString()
+      text:worldChatTab==='dm'?'':textValue,sentAt:new Date().toISOString()
     };
-    appendChatMessage(worldChatTab,payload);chat.input.value='';
+    if(worldChatTab==='dm'){
+      try {
+        Object.assign(payload,await encryptDirectMessage(worldChatTarget.dmPublicKey,textValue));
+      } catch(error) {
+        if(message)message.textContent=error.message||'Не удалось зашифровать ЛС.';
+        return;
+      }
+    }
+    appendChatMessage(worldChatTab,{...payload,text:textValue,encrypted:false});
+    chat.input.value='';
     globalChannel.send({type:'broadcast',event:'world-chat-message',payload})
       .catch(error=>console.warn('[Chat] Не удалось отправить сообщение:',error));
   }
 
-  function handleWorldChatMessage({payload}) {
-    if(!payload||!payload.id||!payload.text||payload.fromAccountId===currentAccountId)return;
-    if(payload.channel==='world')appendChatMessage('world',payload);
-    else if(payload.channel==='dm'&&payload.toAccountId===currentAccountId)appendChatMessage('dm',payload);
-    else if(payload.channel==='clan'&&payload.clanId&&payload.clanId===ensurePlayerProfile().clanId)appendChatMessage('clan',payload);
+  async function handleWorldChatMessage({payload}) {
+    if(!payload||!payload.id||payload.fromAccountId===currentAccountId)return;
+    if(payload.channel==='world'&&payload.text)appendChatMessage('world',payload);
+    else if(payload.channel==='dm'&&payload.toAccountId===currentAccountId){
+      try {
+        const plainText=await decryptDirectMessage(payload);
+        appendChatMessage('dm',{...payload,text:plainText,encrypted:false});
+      } catch(error) {
+        console.warn('[Chat] Не удалось расшифровать ЛС:',error);
+        appendChatMessage('dm',{
+          id:payload.id,fromNickname:payload.fromNickname,
+          text:'Не удалось расшифровать сообщение на этом устройстве.',
+          sentAt:payload.sentAt,system:true
+        });
+      }
+    } else if(payload.channel==='clan'&&payload.text&&payload.clanId&&payload.clanId===ensurePlayerProfile().clanId) {
+      appendChatMessage('clan',payload);
+    }
   }
 
   function handleWorldAnnouncement({payload}) {
@@ -1380,9 +1506,11 @@ function updateOnlinePlayerCount() {
     const already=ensurePlayerProfile().friends.some(friend=>friend?.accountId===remote.accountId);
     add.textContent=already?'✓ Уже в друзьях':'Добавить в друзья';add.disabled=already||!remote.accountId;
     add.addEventListener('click',()=>addPlayerToFriends(remote));
-    const dm=document.createElement('button');dm.type='button';dm.textContent='Написать в ЛС';dm.disabled=!remote.accountId;
+    const dm=document.createElement('button');dm.type='button';
+    dm.textContent=remote.dmPublicKey?'Написать в ЛС':'ЛС недоступны: нет ключа';
+    dm.disabled=!remote.accountId||!remote.dmPublicKey;
     dm.addEventListener('click',()=>{
-      worldChatTarget={accountId:remote.accountId,nickname:String(remote.nickname||'Игрок')};
+      worldChatTarget={accountId:remote.accountId,nickname:String(remote.nickname||'Игрок'),dmPublicKey:remote.dmPublicKey};
       const chat=ensureWorldChat();worldChatCollapsed=false;chat.panel.classList.remove('collapsed');chat.collapse.textContent='−';
       switchWorldChatTab('dm');chat.input.value=worldChatTarget.nickname+', ';chat.input.focus();
       chat.input.setSelectionRange(chat.input.value.length,chat.input.value.length);closeWorldPlayerContextMenu();
@@ -5712,6 +5840,10 @@ function updateOnlinePlayerCount() {
         resolve(null);
       }, 10000))
     ]);
+    if (currentAccountId) {
+      const cryptoReady = await initializeChatEncryption();
+      if (cryptoReady) console.info('[Chat] Ключ шифрования личных сообщений готов.');
+    }
 
     // Если портал не передал карту, продолжаем в последнем сохранённом мире.
     if (!hasWorldRouteOverride) {
