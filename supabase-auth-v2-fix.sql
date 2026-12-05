@@ -1,0 +1,128 @@
+-- Точечное исправление функций авторизации v2.
+-- Выполнить в Supabase SQL Editor после основной миграции supabase-nickname-auth.sql.
+-- Скрипт не удаляет аккаунты, игровые профили или сессии.
+
+create or replace function public.bal_login_player_v2(
+  p_nickname text,
+  p_password text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $bal_login_player_v2$
+declare
+  v_row public.bal_player_accounts%rowtype;
+  v_session_token text;
+  v_expires_at timestamptz := now() + interval '24 hours';
+begin
+  select *
+    into v_row
+  from public.bal_player_accounts
+  where nickname_key = lower(left(trim(coalesce(p_nickname, '')), 30));
+
+  if not found
+     or crypt(coalesce(p_password, ''), v_row.password_hash) <> v_row.password_hash then
+    raise exception 'Неверный никнейм или пароль.';
+  end if;
+
+  v_session_token := encode(gen_random_bytes(32), 'hex');
+
+  delete from public.bal_player_sessions
+  where expires_at <= now();
+
+  insert into public.bal_player_sessions(account_id, token_hash, expires_at)
+  values (
+    v_row.id,
+    encode(digest(convert_to(v_session_token, 'UTF8'), 'sha256'), 'hex'),
+    v_expires_at
+  );
+
+  return jsonb_build_object(
+    'account_id', v_row.id,
+    'profile', v_row.profile,
+    'session_token', v_session_token,
+    'expires_at', v_expires_at
+  );
+end;
+$bal_login_player_v2$;
+
+create or replace function public.bal_register_player_v2(
+  p_nickname text,
+  p_password text,
+  p_email text,
+  p_profile jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $bal_register_player_v2$
+declare
+  v_nickname text := left(trim(coalesce(p_nickname, '')), 30);
+  v_id uuid;
+  v_profile jsonb := coalesce(p_profile, '{}'::jsonb);
+  v_session_token text;
+  v_expires_at timestamptz := now() + interval '24 hours';
+begin
+  if length(v_nickname) < 3 then
+    raise exception 'Никнейм должен содержать минимум 3 символа.';
+  end if;
+  if length(coalesce(p_password, '')) < 8 then
+    raise exception 'Пароль должен содержать минимум 8 символов.';
+  end if;
+
+  insert into public.bal_player_accounts(
+    nickname, nickname_key, password_hash, email, profile
+  )
+  values (
+    v_nickname,
+    lower(v_nickname),
+    crypt(p_password, gen_salt('bf', 12)),
+    left(trim(coalesce(p_email, '')), 254),
+    jsonb_set(v_profile, '{nickname}', to_jsonb(v_nickname), true)
+  )
+  returning id into v_id;
+
+  v_profile := jsonb_set(v_profile, '{nickname}', to_jsonb(v_nickname), true);
+  v_session_token := encode(gen_random_bytes(32), 'hex');
+
+  delete from public.bal_player_sessions
+  where expires_at <= now();
+
+  insert into public.bal_player_sessions(account_id, token_hash, expires_at)
+  values (
+    v_id,
+    encode(digest(convert_to(v_session_token, 'UTF8'), 'sha256'), 'hex'),
+    v_expires_at
+  );
+
+  return jsonb_build_object(
+    'account_id', v_id,
+    'profile', v_profile,
+    'session_token', v_session_token,
+    'expires_at', v_expires_at
+  );
+exception
+  when unique_violation then
+    raise exception 'Этот никнейм уже занят. Выбери другой.';
+end;
+$bal_register_player_v2$;
+
+revoke all on function public.bal_login_player_v2(text, text) from public;
+revoke all on function public.bal_register_player_v2(text, text, text, jsonb) from public;
+
+grant execute on function public.bal_login_player_v2(text, text) to anon, authenticated;
+grant execute on function public.bal_register_player_v2(text, text, text, jsonb) to anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+-- Проверка: после выполнения должны вернуться две строки ниже.
+select
+  n.nspname as schema_name,
+  p.proname as function_name,
+  pg_get_function_arguments(p.oid) as arguments,
+  pg_get_function_result(p.oid) as result_type
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('bal_login_player_v2', 'bal_register_player_v2')
+order by p.proname;
