@@ -79,6 +79,36 @@
   const TASK_IDS = Object.keys(BALLOMANIA_CONTENT);
   let previousTaskId = '';
 
+  // Картинки заданий заранее загружаются и повторно используются в боях.
+  const taskImageElements = new Map();
+  let taskImagesPreloadPromise = null;
+
+  function getTaskImageElement(taskId) {
+    if (!taskImageElements.has(taskId)) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = `${taskId}.png`;
+      taskImageElements.set(taskId, image);
+    }
+    return taskImageElements.get(taskId);
+  }
+
+  function preloadTaskImages() {
+    if (taskImagesPreloadPromise) return taskImagesPreloadPromise;
+    taskImagesPreloadPromise = (async () => {
+      let nextIndex = 0;
+      const workerCount = Math.min(4, TASK_IDS.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (nextIndex < TASK_IDS.length) {
+          const taskId = TASK_IDS[nextIndex++];
+          await waitForImageReady(getTaskImageElement(taskId));
+        }
+      });
+      await Promise.all(workers);
+    })();
+    return taskImagesPreloadPromise;
+  }
+
   // =========================================================
   // ПЕРСОНАЖ
   // =========================================================
@@ -230,6 +260,7 @@
   // Данные, экспортируемые из world-editor.html.
   let editorLevel = null;
   let editorObjects = [];
+  let editorRenderObjects = [];
   let editorMapObjects = [];
   let editorColliders = [];
   let editorItemCatalog = [];
@@ -1091,6 +1122,91 @@ function updateOnlinePlayerCount() {
     return image;
   }
 
+ 
+  // Ждём декодирования изображения, а не только завершения загрузки файла.
+  function waitForImageReady(image) {
+    if (!image) return Promise.resolve(false);
+
+    const decodeIfPossible = async () => {
+      if (!image.naturalWidth) return false;
+      if (typeof image.decode === 'function') {
+        try { await image.decode(); } catch (_) {}
+      }
+      return image.naturalWidth > 0;
+    };
+
+    if (image.complete) return decodeIfPossible();
+
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = async success => {
+        if (settled) return;
+        settled = true;
+        image.removeEventListener('load', onLoad);
+        image.removeEventListener('error', onError);
+        resolve(success ? await decodeIfPossible() : false);
+      };
+      const onLoad = () => { finish(true); };
+      const onError = () => { finish(false); };
+      image.addEventListener('load', onLoad, { once: true });
+      image.addEventListener('error', onError, { once: true });
+      if (image.complete) finish(image.naturalWidth > 0);
+    });
+  }
+
+  async function waitForVisibleWorldImages() {
+    const left = camera.x - 120;
+    const top = camera.y - 120;
+    const right = camera.x + viewW + 120;
+    const bottom = camera.y + viewH + 120;
+    const sources = [...new Set(editorObjects
+      .filter(obj => obj && obj.visible !== false && obj.src && isCurrentAreaObject(obj))
+      .filter(obj => {
+        const x = Number(obj.x) || 0;
+        const y = Number(obj.y) || 0;
+        const width = Math.max(1, Number(obj.width) || 1);
+        const height = Math.max(1, Number(obj.height) || 1);
+        return x < right && x + width > left && y < bottom && y + height > top;
+      })
+      .map(obj => obj.src))];
+
+    if (!sources.length) return;
+
+    setLoadingProgress(58, 'Загружаем изображения карты...');
+    let completed = 0;
+    const results = await Promise.all(sources.map(async src => {
+      const ok = await waitForImageReady(getEditorImage(src));
+      completed++;
+      setLoadingProgress(
+        58 + (completed / sources.length) * 27,
+        `Подготавливаем карту... ${completed} / ${sources.length}`
+      );
+      return { src, ok };
+    }));
+
+    const failed = results.filter(result => !result.ok);
+    if (failed.length) {
+      console.warn('[World] Часть видимых изображений не загрузилась:', failed.map(item => item.src));
+    }
+    draw();
+  }
+
+  function warmCurrentAreaImages() {
+    const sources = [...new Set(editorObjects
+      .filter(obj => obj && obj.visible !== false && obj.src && isCurrentAreaObject(obj))
+      .map(obj => obj.src))];
+    let nextIndex = 0;
+    const workerCount = Math.min(3, sources.length);
+    for (let worker = 0; worker < workerCount; worker++) {
+      (async () => {
+        while (nextIndex < sources.length) {
+          const src = sources[nextIndex++];
+          await waitForImageReady(getEditorImage(src));
+        }
+      })().catch(error => console.warn('[World] Фоновая загрузка изображений:', error));
+    }
+  }
+
   // =========================================================
   // ЗАГРУЗКА УРОВНЯ ИЗ РЕДАКТОРА
   // =========================================================
@@ -1253,6 +1369,14 @@ function updateOnlinePlayerCount() {
       ? level.objects.filter(obj => obj && obj.visible !== false)
       : [];
     editorMapObjects = editorObjects.filter(obj => obj.type === 'map');
+    // Сортируем статические объекты один раз при загрузке уровня.
+    editorRenderObjects = editorObjects
+      .filter(obj => obj.type !== 'map')
+      .slice()
+      .sort((a, b) =>
+        (Number(a.y) + Number(a.height)) -
+        (Number(b.y) + Number(b.height))
+      );
 
     editorColliders = Array.isArray(level.colliders)
       ? level.colliders.map(collider => ({
@@ -1375,24 +1499,16 @@ function updateOnlinePlayerCount() {
   }
 
   function drawEditorObjects() {
-    const objects = editorObjects
-      .filter(obj => obj.type !== 'map' && isCurrentAreaObject(obj))
-      .slice()
-      .sort((a, b) =>
-        (Number(a.y) + Number(a.height)) -
-        (Number(b.y) + Number(b.height))
-      );
-
-    for (const obj of objects) {
+    for (const obj of editorRenderObjects) {
+      if (!isCurrentAreaObject(obj)) continue;
       drawEditorObject(obj);
-      if (obj.type === 'npc' && obj.visible !== false && visible(Number(obj.x) + Number(obj.width) / 2, Number(obj.y), 100)) {
+      if (obj.type === 'npc' && visible(Number(obj.x) + Number(obj.width) / 2, Number(obj.y), 100)) {
         const labelX = Number(obj.x) + Number(obj.width) / 2 - camera.x;
         const labelY = Number(obj.y) - camera.y - 12;
         drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, obj.shop?.enabled ? 'Торговец' : 'Задание');
       }
     }
   }
-
   function isInNatureZone(x) {
     return currentWorldId === 'main'
       ? (!editorMapObjects.length || x >= natureStartX)
@@ -2182,7 +2298,8 @@ function updateOnlinePlayerCount() {
         }
       };
 
-      battleTaskImage.src = `${currentTaskId}.png`;
+      const cachedTaskImage = taskImageElements.get(currentTaskId);
+      battleTaskImage.src = cachedTaskImage?.src || `${currentTaskId}.png`;
     }
 
     if (battleAnswer) {
@@ -2423,7 +2540,7 @@ function updateOnlinePlayerCount() {
         battleLocked = false;
         setNextTask();
         updateBattleBars();
-      }, 750);
+      }, 160);
 
     } else {
       const damageTaken = Math.max(1, PLAYER_DAMAGE - getEquipmentBonuses().defense);
@@ -2471,7 +2588,7 @@ function updateOnlinePlayerCount() {
         battleLocked = false;
         setNextTask();
         updateBattleBars();
-      }, 750);
+      }, 160);
     }
   }
 
@@ -4919,6 +5036,9 @@ function updateOnlinePlayerCount() {
   async function startGame() {
     ensureQuestJournalButton();
 
+    // Иллюстрации заданий загружаются параллельно с аккаунтом и картой.
+    const taskImagesReady = preloadTaskImages();
+
     // Инициализируем Supabase.
     await initializeAccount();
 
@@ -4959,7 +5079,17 @@ function updateOnlinePlayerCount() {
 
     window.addEventListener('resize', resize);
 
-    // Настраиваем игровой экран.
+    // Рассчитываем камеру и ждём декодирования изображений первого экрана.
+    // Пока это происходит, загрузочный экран остаётся поверх canvas.
+    resize();
+    await waitForVisibleWorldImages();
+
+    // Остальные изображения текущей области загружаются в фоне.
+    warmCurrentAreaImages();
+
+    // Картинки заданий готовы к быстрой смене после ответа.
+    await taskImagesReady;
+
     resize();
     drawMiniMap();
 
