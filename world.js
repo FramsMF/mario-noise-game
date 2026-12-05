@@ -1146,9 +1146,11 @@ function updateOnlinePlayerCount() {
 
     return new Promise(resolve => {
       let settled = false;
+      const timeoutId = window.setTimeout(() => finish(false), 8000);
       const finish = async success => {
         if (settled) return;
         settled = true;
+        window.clearTimeout(timeoutId);
         image.removeEventListener('load', onLoad);
         image.removeEventListener('error', onError);
         resolve(success ? await decodeIfPossible() : false);
@@ -1174,7 +1176,7 @@ function updateOnlinePlayerCount() {
 
     const requiredObjects = editorObjects.filter(obj => {
       if (!obj || obj.visible === false || !obj.src) return false;
-      if (obj.type !== 'map' && !isCurrentAreaObject(obj)) return false;
+      if (!isCurrentAreaObject(obj)) return false;
       const x = Number(obj.x) || 0;
       const y = Number(obj.y) || 0;
       const width = Math.max(1, Number(obj.width) || 1);
@@ -5264,8 +5266,8 @@ function updateOnlinePlayerCount() {
   async function startGame() {
     ensureQuestJournalButton();
 
-    // Иллюстрации заданий загружаются параллельно с аккаунтом и картой.
-    const taskImagesReady = preloadTaskImages();
+    // Картинки заданий загружаются только при открытии конкретного задания.
+    // Массовая предзагрузка всех заданий не должна задерживать вход в игру.
 
     // Инициализируем Supabase.
     await initializeAccount();
@@ -5314,9 +5316,6 @@ function updateOnlinePlayerCount() {
 
     // Остальные изображения текущей области загружаются в фоне.
     warmCurrentAreaImages();
-
-    // Картинки заданий готовы к быстрой смене после ответа.
-    await taskImagesReady;
 
     resize();
     drawMiniMap();
