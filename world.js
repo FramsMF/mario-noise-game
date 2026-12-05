@@ -1322,7 +1322,7 @@ function updateOnlinePlayerCount() {
     const style=document.createElement('style');
     style.id='ballomaniaWorldChatStyles';
     style.textContent=`
-      .world-chat{position:fixed;left:18px;bottom:18px;z-index:12000;width:min(390px,calc(100vw - 28px));height:350px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
+      .world-chat{position:fixed;left:18px;bottom:18px;z-index:900;width:min(390px,calc(100vw - 28px));height:350px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
       .world-chat:before{content:"";position:absolute;inset:5px;border:1px solid #786947;pointer-events:none}
       .world-chat-header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:5px 10px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
       .world-chat-title{font-size:15px;color:#f0dfbd;text-shadow:0 2px 3px #000}
