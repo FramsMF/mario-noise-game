@@ -157,11 +157,24 @@ begin
     'hex'
   );
 
-  select a, s.expires_at
-  into v_row, v_expires_at
+  -- Получаем запись аккаунта отдельно от срока действия сессии:
+  -- PL/pgSQL не разрешает смешивать rowtype и скаляр в одном INTO.
+  select a.*
+  into v_row
   from public.bal_player_sessions s
   join public.bal_player_accounts a on a.id = s.account_id
   where s.token_hash = v_token_hash
+    and s.expires_at > now();
+
+  if not found then
+    raise exception using message = 'SESSION_EXPIRED';
+  end if;
+
+  select s.expires_at
+  into v_expires_at
+  from public.bal_player_sessions s
+  where s.token_hash = v_token_hash
+    and s.account_id = v_row.id
     and s.expires_at > now();
 
   if not found then
