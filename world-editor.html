@@ -56,7 +56,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
       <div class="section">
         <div class="panel-title">Библиотека ресурсов</div>
         <div class="row" style="margin-bottom:7px">
-          <select id="assetCategory"><option value="maps">Карты</option><option value="objects">Объекты</option><option value="all">Все</option></select>
+          <select id="assetCategory"><option value="maps">Карты</option><option value="objects">Объекты</option><option value="tasks">Задания</option><option value="all">Все</option></select>
           <button id="uploadBtn">+ PNG</button>
           <input class="hidden" type="file" id="imageFiles" accept="image/*" multiple>
         </div>
@@ -444,7 +444,7 @@ function drawAssetList() {
   const root = $('assetList');
   root.innerHTML='';
   const filter = $('assetCategory').value;
-  const assets = state.assets.filter(a => filter==='all' || (filter==='maps' ? a.category==='maps' : a.category==='objects'));
+  const assets = state.assets.filter(a => filter==='all' || a.category===filter);
   for (const asset of assets) {
     const el = document.createElement('div');
     el.className = 'asset' + (state.selectedAsset?.id===asset.id?' selected':'');
