@@ -157,7 +157,7 @@ begin
     'hex'
   );
 
-  select a.*, s.expires_at
+  select a, s.expires_at
   into v_row, v_expires_at
   from public.bal_player_sessions s
   join public.bal_player_accounts a on a.id = s.account_id
