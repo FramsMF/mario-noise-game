@@ -126,6 +126,53 @@
     };
   }
 
+  function getEquipmentBonuses() {
+    const totals = { attack: 0, defense: 0, hp: 0 };
+    const equipped = loadedAccountProfile?.equipment || {};
+    for (const item of Object.values(equipped)) {
+      if (!item) continue;
+      const id = typeof item === 'string' ? item : String(item.itemId || item.id || '');
+      const definition = editorItemCatalog.find(entry => entry.id === id) || (typeof item === 'object' ? item : null);
+      if (!definition) continue;
+      totals.attack += Number(definition.attack) || 0;
+      totals.defense += Number(definition.defense) || 0;
+      totals.hp += Number(definition.hp) || 0;
+    }
+    return totals;
+  }
+
+  function getPlayerMaxHp() {
+    return PLAYER_MAX_HP + getEquipmentBonuses().hp;
+  }
+
+  function getEquipmentSlotForItem(item) {
+    const id = typeof item === 'string' ? item : String(item?.itemId || item?.id || '');
+    const definition = editorItemCatalog.find(entry => entry.id === id) || (typeof item === 'object' ? item : null);
+    const raw = String(definition?.slot || '').toLowerCase().replace(/[_\s-]/g, '');
+    const slots = {
+      helmet: 'head', head: 'head', amulet: 'amulet', neck: 'neck',
+      chest: 'chest', ring: 'ring', waist: 'waist', boots: 'feet',
+      feet: 'feet', legs: 'legs', weapon: 'mainHand', mainhand: 'mainHand',
+      shield: 'offHand', offhand: 'offHand'
+    };
+    return slots[raw] || null;
+  }
+
+  function getItemDisplay(item) {
+    const id = typeof item === 'string' ? item : String(item?.itemId || item?.id || '');
+    const definition = editorItemCatalog.find(entry => entry.id === id);
+    return {
+      id,
+      name: definition?.name || (typeof item === 'object' ? item.name || item.title : '') || id || 'Предмет',
+      image: definition?.image || (typeof item === 'object' && typeof item.icon === 'string' && /^(data:image\/|https?:\/\/|[./])/i.test(item.icon) ? item.icon : ''),
+      icon: (typeof item === 'object' ? item.icon : '') || definition?.icon || '📦',
+      attack: Number(definition?.attack ?? item?.attack) || 0,
+      defense: Number(definition?.defense ?? item?.defense) || 0,
+      hp: Number(definition?.hp ?? item?.hp) || 0,
+      description: definition?.description || (typeof item === 'object' ? item.description : '') || ''
+    };
+  }
+
   let savedCharacter = null;
 
   try {
@@ -244,6 +291,7 @@
         x: Number(player.x) || WORLD_W / 2,
         y: Number(player.y) || WORLD_H / 2,
         inventory: [],
+        equipment: {},
         mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
         completedQuests: [],
         activeQuest: null,
@@ -399,13 +447,14 @@ function updateOnlinePlayerCount() {
     coins = Math.max(0, Number(profile.coins) || 0);
     const savedHp = Number(profile.hp);
     playerHp = Number.isFinite(savedHp)
-      ? Math.max(0, Math.min(PLAYER_MAX_HP, savedHp))
-      : PLAYER_MAX_HP;
+      ? Math.max(0, Math.min(getPlayerMaxHp(), savedHp))
+      : getPlayerMaxHp();
     if (Number.isFinite(Number(profile.x))) player.x = Number(profile.x);
     if (Number.isFinite(Number(profile.y))) player.y = Number(profile.y);
     loadedAccountProfile = {
       ...profile,
       inventory: Array.isArray(profile.inventory) ? profile.inventory : [],
+      equipment: profile.equipment && typeof profile.equipment === 'object' ? profile.equipment : {},
       mobKills: {
         slime: Math.max(0, Number(profile.mobKills?.slime) || 0),
         wolf: Math.max(0, Number(profile.mobKills?.wolf) || 0),
@@ -423,6 +472,7 @@ function updateOnlinePlayerCount() {
   function ensurePlayerProfile() {
     if (!loadedAccountProfile) loadedAccountProfile = {};
     if (!Array.isArray(loadedAccountProfile.inventory)) loadedAccountProfile.inventory = [];
+    if (!loadedAccountProfile.equipment || typeof loadedAccountProfile.equipment !== 'object') loadedAccountProfile.equipment = {};
     if (!Array.isArray(loadedAccountProfile.completedQuests)) loadedAccountProfile.completedQuests = [];
     if (!loadedAccountProfile.mobKills || typeof loadedAccountProfile.mobKills !== 'object') {
       loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0, golem: 0 };
@@ -566,6 +616,7 @@ function updateOnlinePlayerCount() {
       y: Number(player.y) || 0,
       worldId: currentWorldId,
       inventory: Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [],
+      equipment: loadedAccountProfile?.equipment && typeof loadedAccountProfile.equipment === 'object' ? loadedAccountProfile.equipment : {},
       mobKills: loadedAccountProfile?.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
       completedQuests: Array.isArray(loadedAccountProfile?.completedQuests) ? loadedAccountProfile.completedQuests : [],
       activeQuest: loadedAccountProfile?.activeQuest || null,
@@ -2018,7 +2069,7 @@ function updateOnlinePlayerCount() {
   const MOB_DAMAGE = 25;
   const MOB_MAX_HP = 100;
 
-  let playerHp = PLAYER_MAX_HP;
+  let playerHp = getPlayerMaxHp();
   let currentBattleMob = null;
   let currentTaskId = '';
   let battleLocked = false;
@@ -2121,12 +2172,12 @@ function updateOnlinePlayerCount() {
   function updateBattleBars() {
     if (battlePlayerHp) {
       battlePlayerHp.style.width =
-        `${Math.max(0, playerHp / PLAYER_MAX_HP) * 100}%`;
+        `${Math.max(0, playerHp / getPlayerMaxHp()) * 100}%`;
     }
 
     if (battlePlayerHpText) {
       battlePlayerHpText.textContent =
-        `${playerHp}/${PLAYER_MAX_HP}`;
+        `${playerHp}/${getPlayerMaxHp()}`;
     }
 
     if (currentBattleMob) {
@@ -2319,7 +2370,7 @@ function updateOnlinePlayerCount() {
     if (correct) {
       currentBattleMob.hp = Math.max(
         0,
-        currentBattleMob.hp - MOB_DAMAGE
+        currentBattleMob.hp - (MOB_DAMAGE + getEquipmentBonuses().attack)
       );
 
       updateBattleBars();
@@ -2331,7 +2382,7 @@ function updateOnlinePlayerCount() {
 
       if (battleFeedback) {
         battleFeedback.textContent =
-          `Верно! Противник получил ${MOB_DAMAGE} урона. Следующее задание...`;
+          `Верно! Противник получил ${MOB_DAMAGE + getEquipmentBonuses().attack} урона. Следующее задание...`;
       }
 
       window.setTimeout(() => {
@@ -2348,17 +2399,15 @@ function updateOnlinePlayerCount() {
       }, 750);
 
     } else {
-      playerHp = Math.max(
-        0,
-        playerHp - PLAYER_DAMAGE
-      );
+      const damageTaken = Math.max(1, PLAYER_DAMAGE - getEquipmentBonuses().defense);
+      playerHp = Math.max(0, playerHp - damageTaken);
 
       updateBattleBars();
 
       if (playerHp <= 0) {
         if (battleFeedback) {
           battleFeedback.textContent =
-            `Неверно. Ты получил ${PLAYER_DAMAGE} урона. Здоровье закончилось — бой окончен. Закрой окно, чтобы восстановить силы.`;
+            `Неверно. Ты получил ${damageTaken} урона. Здоровье закончилось — бой окончен. Закрой окно, чтобы восстановить силы.`;
         }
 
         if (battleAnswer) {
@@ -2381,7 +2430,7 @@ function updateOnlinePlayerCount() {
 
       if (battleFeedback) {
         battleFeedback.textContent =
-          `Неверно. Ты получил ${PLAYER_DAMAGE} урона. Попробуй следующее задание.`;
+          `Неверно. Ты получил ${damageTaken} урона. Попробуй следующее задание.`;
       }
 
       window.setTimeout(() => {
@@ -4352,66 +4401,199 @@ function updateOnlinePlayerCount() {
   const mapPanelContent = document.getElementById('mapPanelContent');
   const largeMapCanvas = document.getElementById('largeMapCanvas');
 
+  let selectedInventoryIndex = -1;
+
+  function appendItemArt(host, item) {
+    const display = getItemDisplay(item);
+    if (display.image) {
+      const img = document.createElement('img');
+      img.src = display.image;
+      img.alt = display.name;
+      img.draggable = false;
+      host.appendChild(img);
+    } else {
+      const icon = document.createElement('span');
+      icon.className = 'inventory-fallback-icon';
+      icon.textContent = display.icon || '📦';
+      host.appendChild(icon);
+    }
+  }
+
+  function renderInventoryDetails() {
+    const host = document.getElementById('inventoryItemDetails');
+    const button = document.getElementById('equipSelectedButton');
+    const inventory = ensurePlayerProfile().inventory;
+    const item = inventory[selectedInventoryIndex];
+    if (!host || !button) return;
+    host.querySelector('.inventory-item-detail-text, .inventory-item-empty')?.remove();
+    if (item == null) {
+      const empty = document.createElement('div');
+      empty.className = 'inventory-item-empty';
+      empty.textContent = 'Выбери предмет, чтобы посмотреть характеристики';
+      host.prepend(empty);
+      button.disabled = true;
+      button.textContent = 'Надеть';
+      return;
+    }
+    const d = getItemDisplay(item);
+    const details = document.createElement('div');
+    details.className = 'inventory-item-detail-text';
+    const title = document.createElement('b');
+    title.textContent = d.name;
+    const info = document.createElement('div');
+    info.textContent = [d.description, d.attack ? 'Атака +' + d.attack : '', d.defense ? 'Защита +' + d.defense : '', d.hp ? 'Здоровье +' + d.hp : ''].filter(Boolean).join(' · ') || 'Нет дополнительных характеристик';
+    details.append(title, info);
+    host.prepend(details);
+    button.disabled = !getEquipmentSlotForItem(item);
+    button.textContent = 'Надеть';
+  }
+
+  function addEquipmentItemToBag(item) {
+    if (!item) return;
+    const bag = ensurePlayerProfile().inventory;
+    const id = typeof item === 'string' ? item : String(item.itemId || item.id || '');
+    const existing = bag.find(entry => String(typeof entry === 'string' ? entry : entry?.itemId || entry?.id || '') === id);
+    if (existing && typeof existing === 'object') {
+      existing.quantity = Math.max(1, Number(existing.quantity ?? existing.count ?? 1) || 1) + 1;
+    } else if (!existing) {
+      bag.push(typeof item === 'string' ? { itemId: id, id, quantity: 1 } : { ...item, itemId: id, id, quantity: 1 });
+    } else {
+      const index = bag.indexOf(existing);
+      bag[index] = { itemId: id, id, quantity: 2 };
+    }
+  }
+
+  function equipInventoryItem(index, forcedSlot = '') {
+    const profile = ensurePlayerProfile();
+    const bag = profile.inventory;
+    const item = bag[index];
+    if (!item) return false;
+    const targetSlot = forcedSlot || getEquipmentSlotForItem(item);
+    if (!targetSlot || (forcedSlot && getEquipmentSlotForItem(item) !== forcedSlot)) {
+      if (message) message.textContent = 'Этот предмет нельзя надеть в выбранный слот.';
+      return false;
+    }
+    const oldEquipment = profile.equipment[targetSlot];
+    const oneItem = typeof item === 'string'
+      ? { itemId: item, id: item, quantity: 1 }
+      : { ...item, itemId: item.itemId || item.id, id: item.itemId || item.id, quantity: 1 };
+    const quantity = typeof item === 'string' ? 1 : Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
+    if (quantity > 1 && typeof item === 'object') item.quantity = quantity - 1;
+    else bag.splice(index, 1);
+    if (oldEquipment) addEquipmentItemToBag(oldEquipment);
+    profile.equipment[targetSlot] = oneItem;
+    playerHp = Math.min(playerHp, getPlayerMaxHp());
+    selectedInventoryIndex = -1;
+    savePlayerProfile(true);
+    updateBattleBars();
+    renderInventory();
+    return true;
+  }
+
+  function unequipItem(slotId) {
+    const profile = ensurePlayerProfile();
+    const item = profile.equipment[slotId];
+    if (!item) return;
+    if (profile.inventory.length >= 80) {
+      if (message) message.textContent = 'В рюкзаке нет свободной ячейки.';
+      return;
+    }
+    addEquipmentItemToBag(item);
+    delete profile.equipment[slotId];
+    savePlayerProfile(true);
+    updateBattleBars();
+    renderInventory();
+  }
+
   function renderInventory() {
     if (inventoryAvatar) inventoryAvatar.textContent = player.emoji || classIcons[playerClass] || '🧙';
     if (inventoryPlayerName) inventoryPlayerName.textContent = playerNickname || 'Игрок';
-    if (inventoryPlayerRaceClass) {
-      inventoryPlayerRaceClass.textContent = `${raceNames[playerRace] || 'Человек'} · ${classNames[playerClass] || 'Волшебник'}`;
-    }
-    if (inventoryPlayerHp) {
-      const hpPercent = Math.max(0, Math.min(100, Number(playerHp) || 0));
-      inventoryPlayerHp.style.width = `${hpPercent}%`;
-    }
-    if (inventoryPlayerHpText) inventoryPlayerHpText.textContent = `${Math.max(0, Number(playerHp) || 0)} / ${PLAYER_MAX_HP}`;
+    if (inventoryPlayerRaceClass) inventoryPlayerRaceClass.textContent = `${raceNames[playerRace] || 'Человек'} · ${classNames[playerClass] || 'Волшебник'}`;
+    const bonuses = getEquipmentBonuses();
+    const maxHp = getPlayerMaxHp();
+    if (inventoryPlayerHp) inventoryPlayerHp.style.width = `${Math.max(0, Math.min(100, playerHp / maxHp * 100))}%`;
+    if (inventoryPlayerHpText) inventoryPlayerHpText.textContent = `${Math.max(0, Number(playerHp) || 0)} / ${maxHp}`;
     if (inventoryPlayerCoins) inventoryPlayerCoins.textContent = String(Math.max(0, Number(coins) || 0));
+    const attackValue = document.getElementById('equipmentAttackValue');
+    const defenseValue = document.getElementById('equipmentDefenseValue');
+    const hpValue = document.getElementById('equipmentHpValue');
+    if (attackValue) attackValue.textContent = String(bonuses.attack);
+    if (defenseValue) defenseValue.textContent = String(bonuses.defense);
+    if (hpValue) hpValue.textContent = String(bonuses.hp);
 
-    if (!inventoryGrid) return;
-    inventoryGrid.replaceChildren();
-    const items = Array.isArray(loadedAccountProfile?.inventory) ? loadedAccountProfile.inventory : [];
-
-    // Ровно 8 столбцов × 10 строк = 80 ячеек.
-    for (let index = 0; index < 80; index++) {
-      const slot = document.createElement('div');
-      slot.className = 'inventory-slot';
-      slot.setAttribute('role', 'gridcell');
-      slot.setAttribute('aria-label', `Ячейка ${index + 1}`);
-
-      const item = items[index];
-      if (item != null) {
-        const icon = typeof item === 'string'
-          ? item
-          : String(item.icon || item.emoji || item.symbol || '📦');
-        const itemName = typeof item === 'string'
-          ? item
-          : String(item.name || item.title || 'Предмет');
+    const equipment = ensurePlayerProfile().equipment;
+    document.querySelectorAll('[data-equipment-slot]').forEach(slot => {
+      const slotId = slot.dataset.equipmentSlot;
+      const item = equipment[slotId];
+      slot.replaceChildren();
+      if (item) {
+        appendItemArt(slot, item);
+        const d = getItemDisplay(item);
+        slot.title = `${d.name} · Атака +${d.attack} · Защита +${d.defense} · Здоровье +${d.hp}`;
         slot.classList.add('has-item');
-        const itemId = typeof item === 'string' ? item : String(item.itemId || item.id || '');
-        const itemDefinition = editorItemCatalog.find(definition => definition.id === itemId);
-        const imageSrc = itemDefinition?.image || (typeof item === 'object' ? item.icon : '');
-        if (imageSrc && /^(data:image\\/|https?:\\/\/|[./])/i.test(imageSrc)) {
-          const image = document.createElement('img');
-          image.src = imageSrc; image.alt = itemName;
-          image.style.cssText = 'width:80%;height:80%;object-fit:contain;image-rendering:pixelated';
-          slot.appendChild(image);
-        } else {
-          slot.textContent = icon;
-        }
-        const quantity = typeof item === 'string' ? 1 : Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
-        if (quantity > 1) {
-          const countBadge = document.createElement('span');
-          countBadge.className = 'inventory-slot-count';
-          countBadge.textContent = String(quantity);
-          slot.appendChild(countBadge);
-        }
-        slot.title = quantity > 1 ? `${itemName} × ${quantity}` : itemName;
-        slot.setAttribute('aria-label', `Ячейка ${index + 1}: ${itemName}, количество ${quantity}`);
       } else {
-        slot.textContent = '';
+        const mark = document.createElement('span');
+        mark.className = 'empty-slot-mark';
+        mark.textContent = '✧';
+        slot.appendChild(mark);
+        slot.title = 'Пустой слот — перетащи сюда подходящий предмет';
+        slot.classList.remove('has-item');
       }
+    });
 
-      inventoryGrid.appendChild(slot);
+    if (inventoryGrid) {
+      inventoryGrid.replaceChildren();
+      const items = ensurePlayerProfile().inventory;
+      for (let index = 0; index < 80; index++) {
+        const slot = document.createElement('div');
+        slot.className = 'inventory-slot';
+        slot.dataset.inventoryIndex = String(index);
+        slot.setAttribute('role', 'gridcell');
+        slot.setAttribute('aria-label', `Ячейка ${index + 1}`);
+        const item = items[index];
+        if (item != null) {
+          slot.classList.add('has-item');
+          if (index === selectedInventoryIndex) slot.classList.add('selected');
+          appendItemArt(slot, item);
+          const quantity = typeof item === 'string' ? 1 : Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
+          const d = getItemDisplay(item);
+          if (quantity > 1) {
+            const badge = document.createElement('span');
+            badge.className = 'inventory-slot-count';
+            badge.textContent = String(quantity);
+            slot.appendChild(badge);
+          }
+          slot.title = `${d.name}${quantity > 1 ? ' × ' + quantity : ''}`;
+          slot.setAttribute('aria-label', `Ячейка ${index + 1}: ${d.name}, количество ${quantity}`);
+          slot.draggable = true;
+          slot.addEventListener('dragstart', event => {
+            event.dataTransfer.setData('text/plain', String(index));
+            event.dataTransfer.effectAllowed = 'move';
+          });
+          slot.addEventListener('click', () => {
+            selectedInventoryIndex = index;
+            renderInventory();
+          });
+        }
+        inventoryGrid.appendChild(slot);
+      }
     }
+    renderInventoryDetails();
   }
+
+  document.querySelectorAll('[data-equipment-slot]').forEach(slot => {
+    slot.addEventListener('click', () => unequipItem(slot.dataset.equipmentSlot));
+    slot.addEventListener('dragover', event => { event.preventDefault(); slot.classList.add('drag-over'); });
+    slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+    slot.addEventListener('drop', event => {
+      event.preventDefault(); slot.classList.remove('drag-over');
+      const index = Number(event.dataTransfer.getData('text/plain'));
+      if (Number.isInteger(index)) equipInventoryItem(index, slot.dataset.equipmentSlot);
+    });
+  });
+  document.getElementById('equipSelectedButton')?.addEventListener('click', () => {
+    if (selectedInventoryIndex >= 0) equipInventoryItem(selectedInventoryIndex);
+  });
 
   function openWorldPanel(type) {
     if (!worldPanelOverlay) return;
@@ -4433,6 +4615,7 @@ function updateOnlinePlayerCount() {
     button.addEventListener('click', () => openWorldPanel(button.dataset.worldPanel));
   });
   document.getElementById('worldPanelClose')?.addEventListener('click', () => worldPanelOverlay?.classList.remove('open'));
+  document.getElementById('equipmentPanelClose')?.addEventListener('click', () => worldPanelOverlay?.classList.remove('open'));
   worldPanelOverlay?.addEventListener('click', event => {
     if (event.target === worldPanelOverlay) worldPanelOverlay.classList.remove('open');
   });
