@@ -1205,13 +1205,25 @@ function updateOnlinePlayerCount() {
         if (!ok) console.warn('[World] Не удалось загрузить изображение:', src);
       }
     });
-    await Promise.all(workers);
+    // Даже если отдельный файл завис или сервер не отвечает, запуск игры
+    // не должен ждать его бесконечно. Недостающие изображения появятся позже
+    // при повторной загрузке/переходе к соответствующей области.
+    await Promise.race([
+      Promise.all(workers),
+      new Promise(resolve => window.setTimeout(() => {
+        console.warn('[World] Превышено время ожидания изображений стартовой области. Запускаем игру без оставшихся файлов.');
+        resolve(null);
+      }, 12000))
+    ]);
 
     if (needsProceduralTree) {
-      const ok = await waitForImageReady(treeSprite);
+      const treeReady = await Promise.race([
+        waitForImageReady(treeSprite),
+        new Promise(resolve => window.setTimeout(() => resolve(false), 1500))
+      ]);
       completed++;
       setLoadingProgress(55 + (completed / Math.max(1, total)) * 40, 'Подготавливаем декорации...');
-      if (!ok) console.warn('[World] Не удалось загрузить tree1.png');
+      if (!treeReady) console.warn('[World] tree1.png пока недоступен, продолжаем запуск.');
     }
     draw();
   }
