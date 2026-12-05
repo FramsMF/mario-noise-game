@@ -3823,7 +3823,7 @@ function updateOnlinePlayerCount() {
     ctx.filter = 'none';
     ctx.font = '12px Arial';
     const maxTextWidth = 190;
-    const words = String(bubble.text).replace(/\\s+/g, ' ').trim().split(' ');
+    const words = String(bubble.text).replace(/\s+/g, ' ').trim().split(' ');
     const lines = [];
     let line = '';
     for (const word of words) {
