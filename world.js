@@ -298,7 +298,7 @@
         updated_at: new Date().toISOString()
       };
 
-      const { data, error } = await globalSupabase.rpc(
+      const { data, error } = await globalSupabase.schema('public').rpc(
         mode === 'signup' ? 'bal_register_player_v2' : 'bal_login_player_v2',
         mode === 'signup'
           ? { p_nickname: nickname, p_password: password, p_email: email, p_profile: initialProfile }
@@ -644,7 +644,7 @@ function updateOnlinePlayerCount() {
     };
 
     try {
-      const { data, error } = await globalSupabase.rpc('bal_save_player_profile', {
+      const { data, error } = await globalSupabase.schema('public').rpc('bal_save_player_profile', {
         p_session_token: accountSessionToken,
         p_profile: profile
       });
@@ -674,6 +674,7 @@ function updateOnlinePlayerCount() {
     }
 
     globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+      db: { schema: 'public' },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
     });
 
@@ -688,7 +689,7 @@ function updateOnlinePlayerCount() {
     if (!savedToken) return;
 
     try {
-      const { data, error } = await globalSupabase.rpc('bal_restore_player', {
+      const { data, error } = await globalSupabase.schema('public').rpc('bal_restore_player', {
         p_session_token: savedToken
       });
 
@@ -949,6 +950,7 @@ function updateOnlinePlayerCount() {
     try {
       if (!globalSupabase) {
         globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+          db: { schema: 'public' },
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
         });
       }
