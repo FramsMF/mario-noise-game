@@ -1295,7 +1295,8 @@ function updateOnlinePlayerCount() {
   }
 
   function chatStorageKey(tab) {
-    return `ballomania-chat-v1:${currentAccountId || 'guest'}:${currentWorldId || 'main'}:${tab}`;
+    // Чат общий для всего сервера, поэтому история не зависит от локации.
+    return `ballomania-chat-v1:${currentAccountId || 'guest'}:${tab}`;
   }
 
   function readChatHistory(tab) {
