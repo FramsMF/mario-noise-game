@@ -4604,7 +4604,7 @@ function updateOnlinePlayerCount() {
     slot.addEventListener('drop', event => {
       event.preventDefault(); slot.classList.remove('drag-over');
       const rawIndex = event.dataTransfer.getData('text/plain');
-      if (!/^\\d+$/.test(rawIndex)) return;
+      if (!/^\d+$/.test(rawIndex)) return;
       const index = Number(rawIndex);
       if (Number.isInteger(index)) equipInventoryItem(index, slot.dataset.equipmentSlot);
     });
