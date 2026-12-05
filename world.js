@@ -547,6 +547,8 @@ function updateOnlinePlayerCount() {
       mobKills: profile.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
       activeQuest: profile.activeQuest || null,
+      friends: Array.isArray(profile.friends) ? profile.friends : [],
+      clanId: String(profile.clanId || ''),
       shopBuyback: profile.shopBuyback && typeof profile.shopBuyback === 'object' ? profile.shopBuyback : {},
       updated_at: new Date().toISOString()
     };
@@ -572,7 +574,9 @@ function updateOnlinePlayerCount() {
         golem: Math.max(0, Number(profile.mobKills?.golem) || 0)
       },
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
-      activeQuest: profile.activeQuest && typeof profile.activeQuest === 'object' ? profile.activeQuest : null
+      activeQuest: profile.activeQuest && typeof profile.activeQuest === 'object' ? profile.activeQuest : null,
+      friends: Array.isArray(profile.friends) ? profile.friends : [],
+      clanId: String(profile.clanId || '')
     };
     const savedHp = Number(profile.hp);
     playerHp = Number.isFinite(savedHp)
@@ -588,6 +592,8 @@ function updateOnlinePlayerCount() {
     if (!Array.isArray(loadedAccountProfile.inventory)) loadedAccountProfile.inventory = [];
     if (!loadedAccountProfile.equipment || typeof loadedAccountProfile.equipment !== 'object') loadedAccountProfile.equipment = {};
     if (!Array.isArray(loadedAccountProfile.completedQuests)) loadedAccountProfile.completedQuests = [];
+    if (!Array.isArray(loadedAccountProfile.friends)) loadedAccountProfile.friends = [];
+    if (loadedAccountProfile.clanId == null) loadedAccountProfile.clanId = '';
     if (!loadedAccountProfile.mobKills || typeof loadedAccountProfile.mobKills !== 'object') {
       loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0, golem: 0 };
     }
@@ -864,6 +870,7 @@ function updateOnlinePlayerCount() {
   function multiplayerPayload() {
     return {
       characterId: myCharacterId,
+      accountId: currentAccountId || '',
       sessionId: myPresenceKey,
       nickname: playerNickname || 'Игрок',
       race: playerRace || 'human',
@@ -901,6 +908,7 @@ function updateOnlinePlayerCount() {
         key: id,
         sessionId: id,
         characterId: String(payload.characterId),
+        accountId: String(payload.accountId || ''),
         nickname: payload.nickname || 'Игрок',
         race: payload.race || 'human',
         class: payload.class || 'mage',
@@ -926,6 +934,7 @@ function updateOnlinePlayerCount() {
     }
 
     remote.characterId = String(payload.characterId);
+    remote.accountId = String(payload.accountId || remote.accountId || '');
     remote.nickname = payload.nickname || remote.nickname || 'Игрок';
     remote.race = payload.race || remote.race || 'human';
     remote.class = payload.class || remote.class || 'mage';
@@ -1094,6 +1103,8 @@ function updateOnlinePlayerCount() {
         .on('presence', { event: 'leave' }, syncOtherPlayers)
         .on('broadcast', { event: 'player-move' }, handleRemoteMovement)
         .on('broadcast', { event: 'player-sync' }, handleRemoteMovement)
+        .on('broadcast', { event: 'world-chat-message' }, handleWorldChatMessage)
+        .on('broadcast', { event: 'world-chat-announcement' }, handleWorldAnnouncement)
         .on('broadcast', { event: 'player-sync-request' }, ({ payload }) => {
           if (
             !payload ||
@@ -1156,7 +1167,245 @@ function updateOnlinePlayerCount() {
     globalChannel = null;
   }
 
-  function updateOtherPlayers(dt) {
+  // =========================================================
+  // ЧАТ МИРА, ЛИЧНЫЕ СООБЩЕНИЯ И СПИСОК ДРУЗЕЙ
+  // =========================================================
+  let worldChat = null;
+  let worldChatTab = 'world';
+  let worldChatTarget = null;
+  let worldChatCollapsed = false;
+  let worldContextMenu = null;
+  const CHAT_EMOJIS = ['😀','😄','😂','😉','😊','😍','😎','🤔','😮','😢','👍','👎','❤️','🔥','✨','🎉','⚔️','🛡️','🪙','🐺'];
+  const CHAT_MAX_MESSAGES = 90;
+
+  function chatStorageKey(tab) {
+    return `ballomania-chat-v1:${currentAccountId || 'guest'}:${currentWorldId || 'main'}:${tab}`;
+  }
+
+  function readChatHistory(tab) {
+    try {
+      const data = JSON.parse(localStorage.getItem(chatStorageKey(tab)) || '[]');
+      return Array.isArray(data) ? data.slice(-CHAT_MAX_MESSAGES) : [];
+    } catch (_) { return []; }
+  }
+
+  function saveChatHistory(tab, entries) {
+    try { localStorage.setItem(chatStorageKey(tab),JSON.stringify(entries.slice(-CHAT_MAX_MESSAGES))); }
+    catch (error) { console.warn('[Chat] Не удалось сохранить историю:',error); }
+  }
+
+  function appendChatMessage(tab, entry) {
+    const history = readChatHistory(tab);
+    if (entry.id && history.some(item=>item.id===entry.id)) return;
+    history.push(entry);
+    saveChatHistory(tab,history);
+    if (worldChat && worldChatTab===tab) renderWorldChatMessages();
+  }
+
+  function ensureWorldChat() {
+    if (worldChat) return worldChat;
+    const style=document.createElement('style');
+    style.id='ballomaniaWorldChatStyles';
+    style.textContent=`
+      .world-chat{position:fixed;left:18px;bottom:18px;z-index:12000;width:min(390px,calc(100vw - 28px));height:350px;display:flex;flex-direction:column;overflow:hidden;border:2px ridge #8d7951;outline:1px solid #c0a878;background:linear-gradient(145deg,#302c23,#171813 42%,#25231c);color:#e7dfc9;font-family:Georgia,serif;box-shadow:0 14px 45px #000c,inset 0 0 20px #0008}
+      .world-chat:before{content:"";position:absolute;inset:5px;border:1px solid #786947;pointer-events:none}
+      .world-chat-header{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:5px 10px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
+      .world-chat-title{font-size:15px;color:#f0dfbd;text-shadow:0 2px 3px #000}
+      .world-chat-collapse{width:28px;height:26px;border:1px solid #8a7650;background:linear-gradient(#514938,#211f19);color:#f0dfbd;font-size:18px;cursor:pointer}
+      .world-chat-body{position:relative;z-index:1;display:flex;flex:1;min-height:0;flex-direction:column;padding:7px 8px 6px}
+      .world-chat-log{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 4px 8px;background:#0808067a;border:1px solid #514735}
+      .world-chat-line{padding:5px 7px;border-left:2px solid #9c8151;background:#302b21bb;font:12px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+      .world-chat-line.system{border-left-color:#c6a96c;color:#e8d4a7;font-style:italic}
+      .world-chat-line .chat-name{color:#e4c78b;font-weight:bold}
+      .world-chat-line .chat-time{float:right;color:#a99a7e;font-size:10px;margin-left:8px}
+      .world-chat-empty{margin:auto;padding:16px;color:#b8aa8e;text-align:center;font:12px/1.5 Arial,sans-serif}
+      .world-chat-compose{display:flex;gap:5px;margin-top:7px}
+      .world-chat-emoji{flex:0 0 34px;width:34px;height:34px;border:1px solid #88734e;background:linear-gradient(#5a4c36,#29231a);color:#f5e6c7;font-size:18px;cursor:pointer}
+      .world-chat-input{min-width:0;flex:1;height:34px;padding:6px 9px;border:1px solid #756344;background:#171510;color:#f2e8d5;font:12px Arial,sans-serif;outline:none}
+      .world-chat-input:focus{border-color:#d5b77c;box-shadow:0 0 0 1px #d5b77c55}
+      .world-chat-input:disabled{opacity:.55}
+      .world-chat-send{padding:0 12px;border:2px ridge #9a875c;background:linear-gradient(#6b6048,#29251d);color:#f2e5c9;font:13px Georgia,serif;cursor:pointer}
+      .world-chat-send:disabled{opacity:.45;cursor:default}
+      .world-chat-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:7px}
+      .world-chat-tab{min-width:0;padding:7px 3px;border:1px solid #64563f;background:linear-gradient(#40392d,#211f19);color:#cfc1a5;font:11px Georgia,serif;cursor:pointer}
+      .world-chat-tab.active{border-color:#c8a86b;background:linear-gradient(#806846,#49351f);color:#fff0c6;box-shadow:inset 0 0 0 1px #f4d79b33}
+      .world-chat-emoji-picker{position:absolute;left:8px;bottom:88px;z-index:5;display:none;grid-template-columns:repeat(5,34px);gap:3px;padding:7px;border:1px solid #9a8155;background:#211d16;box-shadow:0 5px 18px #000b}
+      .world-chat-emoji-picker.open{display:grid}
+      .world-chat-emoji-picker button{height:32px;border:1px solid #5f513b;background:#3a3123;font-size:18px;cursor:pointer}
+      .world-chat.collapsed{height:auto}
+      .world-chat.collapsed .world-chat-body{display:none}
+      .world-chat.collapsed .world-chat-header{border-bottom:0}
+      .world-player-context{position:fixed;z-index:16000;min-width:190px;padding:5px;border:2px ridge #8d7951;background:linear-gradient(145deg,#302c23,#171813);box-shadow:0 8px 25px #000c;font-family:Georgia,serif}
+      .world-player-context button{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #5b4d36;background:transparent;color:#e7dfc9;font:13px Georgia,serif;cursor:pointer}
+      .world-player-context button:hover{background:#665236;color:#fff0c6}
+      .world-player-context button:disabled{opacity:.45;cursor:default}
+      @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(350px,calc(100vw - 16px));height:300px}.world-chat-tab{font-size:10px;padding:7px 1px}}
+    `;
+    document.head.appendChild(style);
+    const panel=document.createElement('section');
+    panel.className='world-chat';panel.id='worldChat';panel.setAttribute('aria-label','Игровой чат');
+    const header=document.createElement('header');header.className='world-chat-header';
+    const title=document.createElement('strong');title.className='world-chat-title';title.textContent='Чат мира';
+    const collapse=document.createElement('button');collapse.type='button';collapse.className='world-chat-collapse';collapse.textContent='−';collapse.title='Свернуть чат';
+    header.append(title,collapse);
+    const body=document.createElement('div');body.className='world-chat-body';
+    const log=document.createElement('div');log.className='world-chat-log';
+    const emojiPicker=document.createElement('div');emojiPicker.className='world-chat-emoji-picker';
+    const compose=document.createElement('div');compose.className='world-chat-compose';
+    const emojiButton=document.createElement('button');emojiButton.type='button';emojiButton.className='world-chat-emoji';emojiButton.textContent='☺';emojiButton.title='Эмодзи';
+    const input=document.createElement('input');input.type='text';input.className='world-chat-input';input.maxLength=400;input.placeholder='Напиши сообщение…';
+    const send=document.createElement('button');send.type='button';send.className='world-chat-send';send.textContent='Отправить';
+    compose.append(emojiButton,input,send);
+    for(const emoji of CHAT_EMOJIS){
+      const button=document.createElement('button');button.type='button';button.textContent=emoji;
+      button.addEventListener('click',()=>{input.value+=emoji;input.focus();emojiPicker.classList.remove('open');});
+      emojiPicker.appendChild(button);
+    }
+    const tabs=document.createElement('nav');tabs.className='world-chat-tabs';
+    const tabButtons={};
+    for(const [key,label] of [['world','Общий'],['announcements','Объявления'],['dm','ЛС'],['clan','Клан']]){
+      const button=document.createElement('button');button.type='button';button.className='world-chat-tab';button.textContent=label;
+      button.addEventListener('click',()=>switchWorldChatTab(key));tabs.appendChild(button);tabButtons[key]=button;
+    }
+    body.append(log,emojiPicker,compose,tabs);panel.append(header,body);document.body.appendChild(panel);
+    collapse.addEventListener('click',()=>{
+      worldChatCollapsed=!worldChatCollapsed;panel.classList.toggle('collapsed',worldChatCollapsed);
+      collapse.textContent=worldChatCollapsed?'+':'−';collapse.title=worldChatCollapsed?'Развернуть чат':'Свернуть чат';
+      try{localStorage.setItem('ballomania-chat-collapsed',worldChatCollapsed?'1':'0');}catch(_){}
+    });
+    emojiButton.addEventListener('click',()=>emojiPicker.classList.toggle('open'));
+    send.addEventListener('click',sendWorldChatMessage);
+    input.addEventListener('keydown',event=>{if(event.key==='Enter')sendWorldChatMessage();if(event.key==='Escape')emojiPicker.classList.remove('open');});
+    document.addEventListener('pointerdown',event=>{if(!panel.contains(event.target))emojiPicker.classList.remove('open');});
+    try{worldChatCollapsed=localStorage.getItem('ballomania-chat-collapsed')==='1';}catch(_){}
+    panel.classList.toggle('collapsed',worldChatCollapsed);collapse.textContent=worldChatCollapsed?'+':'−';
+    worldChat={panel,title,log,input,send,tabButtons,emojiPicker,collapse};
+    switchWorldChatTab('world');
+    return worldChat;
+  }
+
+  function switchWorldChatTab(tab) {
+    const chat=ensureWorldChat();worldChatTab=tab;
+    const labels={world:'Общий чат',announcements:'Объявления',dm:'Личные сообщения',clan:'Клановый чат'};
+    chat.title.textContent=labels[tab]||'Чат';
+    Object.entries(chat.tabButtons).forEach(([key,button])=>button.classList.toggle('active',key===tab));
+    const noClan=tab==='clan'&&!ensurePlayerProfile().clanId;
+    chat.input.disabled=tab==='announcements'||noClan|| (tab==='dm'&&!worldChatTarget?.accountId);
+    chat.send.disabled=chat.input.disabled;
+    chat.input.placeholder=tab==='announcements'?'Объявления публикуются администрацией':
+      noClan?'Сначала вступи в клан':
+      tab==='dm'&&!worldChatTarget?.accountId?'Выбери игрока и нажми «Написать в ЛС»':
+      tab==='dm'?`Сообщение для ${worldChatTarget.nickname}…`:'Напиши сообщение…';
+    renderWorldChatMessages();
+  }
+
+  function renderWorldChatMessages() {
+    if(!worldChat)return;
+    const log=worldChat.log;log.replaceChildren();
+    const history=readChatHistory(worldChatTab);
+    if(!history.length){
+      const empty=document.createElement('div');empty.className='world-chat-empty';
+      empty.textContent=worldChatTab==='announcements'?'Здесь будут появляться объявления сервера.':
+        worldChatTab==='clan'&&!ensurePlayerProfile().clanId?'Ты пока не состоишь в клане.':
+        worldChatTab==='dm'?'Личные сообщения появятся здесь после начала переписки.':'Пока сообщений нет. Начни разговор!';
+      log.appendChild(empty);return;
+    }
+    for(const entry of history){
+      const line=document.createElement('div');line.className='world-chat-line'+(entry.system?' system':'');
+      const time=document.createElement('span');time.className='chat-time';
+      time.textContent=new Date(entry.sentAt||Date.now()).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+      const name=document.createElement('span');name.className='chat-name';name.textContent=entry.system?'Система':(entry.fromNickname||'Игрок');
+      const content=document.createElement('span');content.textContent=': '+String(entry.text||'');
+      line.append(time,name,content);log.appendChild(line);
+    }
+    log.scrollTop=log.scrollHeight;
+  }
+
+  function sendWorldChatMessage() {
+    const chat=ensureWorldChat();const textValue=String(chat.input.value||'').trim();
+    if(!textValue||textValue.length>400)return;
+    if(!currentAccountId||!globalChannel||!globalOnlineReady){
+      if(message)message.textContent=!currentAccountId?'Войди в аккаунт, чтобы пользоваться чатом.':'Чат недоступен: нет подключения к онлайн-миру.';
+      return;
+    }
+    if(worldChatTab==='announcements'||(worldChatTab==='clan'&&!ensurePlayerProfile().clanId)||
+       (worldChatTab==='dm'&&!worldChatTarget?.accountId))return;
+    const payload={
+      id:(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():`chat-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      channel:worldChatTab,fromAccountId:currentAccountId,fromNickname:playerNickname||'Игрок',
+      toAccountId:worldChatTab==='dm'?worldChatTarget.accountId:'',
+      toNickname:worldChatTab==='dm'?worldChatTarget.nickname:'',
+      clanId:worldChatTab==='clan'?ensurePlayerProfile().clanId:'',
+      text:textValue,sentAt:new Date().toISOString()
+    };
+    appendChatMessage(worldChatTab,payload);chat.input.value='';
+    globalChannel.send({type:'broadcast',event:'world-chat-message',payload})
+      .catch(error=>console.warn('[Chat] Не удалось отправить сообщение:',error));
+  }
+
+  function handleWorldChatMessage({payload}) {
+    if(!payload||!payload.id||!payload.text||payload.fromAccountId===currentAccountId)return;
+    if(payload.channel==='world')appendChatMessage('world',payload);
+    else if(payload.channel==='dm'&&payload.toAccountId===currentAccountId)appendChatMessage('dm',payload);
+    else if(payload.channel==='clan'&&payload.clanId&&payload.clanId===ensurePlayerProfile().clanId)appendChatMessage('clan',payload);
+  }
+
+  function handleWorldAnnouncement({payload}) {
+    if(!payload||!payload.text)return;
+    appendChatMessage('announcements',{
+      id:payload.id||`announcement-${Date.now()}`,fromNickname:payload.title||'Объявление сервера',
+      text:payload.text,sentAt:payload.sentAt||new Date().toISOString(),system:true
+    });
+  }
+
+  function addPlayerToFriends(remote) {
+    if(!remote?.accountId||remote.accountId===currentAccountId)return;
+    const profile=ensurePlayerProfile();
+    if(!profile.friends.some(friend=>friend?.accountId===remote.accountId)){
+      profile.friends.push({accountId:remote.accountId,nickname:String(remote.nickname||'Игрок').slice(0,30),addedAt:new Date().toISOString()});
+      savePlayerProfile(true);
+    }
+    closeWorldPlayerContextMenu();
+    if(message)message.textContent=`${remote.nickname||'Игрок'} добавлен в список друзей.`;
+  }
+
+  function closeWorldPlayerContextMenu() {
+    worldContextMenu?.remove();worldContextMenu=null;
+  }
+
+  function openWorldPlayerContextMenu(remote,clientX,clientY) {
+    if(!remote)return;closeWorldPlayerContextMenu();
+    const menu=document.createElement('div');menu.className='world-player-context';menu.setAttribute('role','menu');
+    const add=document.createElement('button');add.type='button';
+    const already=ensurePlayerProfile().friends.some(friend=>friend?.accountId===remote.accountId);
+    add.textContent=already?'✓ Уже в друзьях':'Добавить в друзья';add.disabled=already||!remote.accountId;
+    add.addEventListener('click',()=>addPlayerToFriends(remote));
+    const dm=document.createElement('button');dm.type='button';dm.textContent='Написать в ЛС';dm.disabled=!remote.accountId;
+    dm.addEventListener('click',()=>{
+      worldChatTarget={accountId:remote.accountId,nickname:String(remote.nickname||'Игрок')};
+      const chat=ensureWorldChat();worldChatCollapsed=false;chat.panel.classList.remove('collapsed');chat.collapse.textContent='−';
+      switchWorldChatTab('dm');chat.input.value=worldChatTarget.nickname+', ';chat.input.focus();
+      chat.input.setSelectionRange(chat.input.value.length,chat.input.value.length);closeWorldPlayerContextMenu();
+    });
+    menu.append(add,dm);document.body.appendChild(menu);
+    menu.style.left=Math.max(8,Math.min(clientX,window.innerWidth-menu.offsetWidth-8))+'px';
+    menu.style.top=Math.max(8,Math.min(clientY,window.innerHeight-menu.offsetHeight-8))+'px';
+    worldContextMenu=menu;
+    const dismiss=event=>{if(!menu.contains(event.target)){closeWorldPlayerContextMenu();document.removeEventListener('pointerdown',dismiss,true);}};
+    document.addEventListener('pointerdown',dismiss,true);
+  }
+
+  function findRemotePlayerAt(screenX,screenY) {
+    let closest=null;let best=38;
+    for(const remote of otherPlayers.values()){
+      if(!visible(remote.x,remote.y,55))continue;
+      const distance=Math.hypot(screenX-(remote.x-camera.x),screenY-(remote.y-camera.y));
+      if(distance<best){best=distance;closest=remote;}
+    }
+    return closest;
+  }
+
+    function updateOtherPlayers(dt) {
     const blend = 1 - Math.exp(-Math.max(0, dt) * 18);
 
     for (const remote of otherPlayers.values()) {
@@ -4316,6 +4565,34 @@ function updateOnlinePlayerCount() {
       .quest-journal-footer button{padding:9px 20px;border:1px solid #927548;border-radius:6px;background:#344354;color:#f2ead7;cursor:pointer}
       @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}.quest-journal-sidebar{padding:9px}.quest-journal-details{padding:16px}.quest-journal-title{font-size:18px}.quest-journal-quest-title{font-size:20px}.quest-journal-entry{padding:8px;font-size:11px}}
     `;
+    style.textContent += `
+      .quest-journal-overlay{background:rgba(13,9,5,.82)}
+      .quest-journal-window{border:3px ridge #8d7951;border-radius:3px;background:linear-gradient(145deg,#302c23,#171813 44%,#25231c);color:#e7dfc9;box-shadow:0 22px 70px #000d,inset 0 0 26px #000a}
+      .quest-journal-window:before{content:"";position:absolute;inset:7px;border:1px solid #786947;pointer-events:none;z-index:0}
+      .quest-journal-header{position:relative;z-index:1;padding:14px 18px;border-bottom:1px solid #786947;background:linear-gradient(90deg,#514938,#211f19)}
+      .quest-journal-title{color:#f0dfbd;font:normal 24px Georgia,serif;text-shadow:0 2px 3px #000}
+      .quest-journal-close{border:1px solid #8a7650;border-radius:0;background:linear-gradient(#514938,#211f19);color:#e5d6b6}
+      .quest-journal-body{position:relative;z-index:1;grid-template-columns:290px minmax(0,1fr)}
+      .quest-journal-sidebar{background:linear-gradient(180deg,#211f19dd,#100f0ddd);border-right:1px solid #786947}
+      .quest-journal-group-title{color:#d3b77e;font:bold 11px Georgia,serif;letter-spacing:1.2px}
+      .quest-journal-entry{border:1px solid #5e513a;border-radius:2px;background:linear-gradient(110deg,#3c3529,#211f19);color:#e7dfc9;box-shadow:inset 0 1px #fff1}
+      .quest-journal-entry:hover{border-color:#b59a65;background:linear-gradient(110deg,#51452f,#2b261d)}
+      .quest-journal-entry.active{border-color:#d2b36f;background:linear-gradient(110deg,#705b37,#3c3020);color:#fff0c6;box-shadow:inset 0 0 0 1px #d2b36f66,0 2px 7px #0008}
+      .quest-journal-entry small{color:#c5b18d}
+      .quest-journal-empty-list{color:#b7a98e}
+      .quest-journal-details{background:linear-gradient(135deg,#d9c49b18,#8b693014),repeating-linear-gradient(0deg,transparent 0 29px,#a17a4320 30px 31px)}
+      .quest-journal-status{border:1px solid #a17b49;border-radius:2px;background:linear-gradient(#78603a,#4a3821);color:#fff0c6}
+      .quest-journal-quest-title{color:#f0d8a8;font:normal 27px Georgia,serif;text-shadow:0 2px 3px #000}
+      .quest-journal-description{color:#e7dfc9}
+      .quest-journal-info{border:1px solid #756344;border-radius:2px;background:linear-gradient(120deg,#352f24dd,#1d1b16dd);color:#e5dcc8}
+      .quest-journal-info b{color:#d5b77c}
+      .quest-journal-progress{border:1px solid #806b49;border-radius:0;background:#17140f}
+      .quest-journal-progress span{background:linear-gradient(90deg,#79532c,#d6b56c)}
+      .quest-journal-hint{color:#cbb995}
+      .quest-journal-footer{position:relative;z-index:1;border-top:1px solid #786947;background:linear-gradient(#302c23,#171813)}
+      .quest-journal-footer button{border:2px ridge #9a875c;border-radius:0;background:linear-gradient(#6b6048,#29251d);color:#f2e5c9}
+      @media(max-width:640px){.quest-journal-body{grid-template-columns:125px minmax(0,1fr)}}
+    `;
     document.head.appendChild(style);
     updateQuestJournalButton();
     return questJournalButton;
@@ -4673,6 +4950,17 @@ function updateOnlinePlayerCount() {
       player.target = path[path.length - 1];
     }
   });
+
+  canvas.addEventListener('contextmenu',event=>{
+    event.preventDefault();
+    if(battleOverlay?.classList.contains('open')||nicknameOverlay?.classList.contains('open')||
+       isPortalMenuOpen()||isNpcQuestDialogOpen())return;
+    const point=canvasPoint(event);
+    const remote=findRemotePlayerAt(point.x,point.y);
+    if(remote)openWorldPlayerContextMenu(remote,event.clientX,event.clientY);
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeWorldPlayerContextMenu();});
+  window.addEventListener('resize',closeWorldPlayerContextMenu);
 
   function updatePlayer(dt) {
     if (
@@ -5410,6 +5698,7 @@ function updateOnlinePlayerCount() {
 
   async function startGame() {
     ensureQuestJournalButton();
+    ensureWorldChat();
 
     // Картинки заданий загружаются только при открытии конкретного задания.
     // Массовая предзагрузка всех заданий не должна задерживать вход в игру.
