@@ -258,6 +258,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
       <label>Атака <input id="gearAttack" type="number" value="0" min="0" step="1"></label>
       <label>Защита <input id="gearDefense" type="number" value="0" min="0" step="1"></label>
       <label>Здоровье <input id="gearHp" type="number" value="0" step="1"></label>
+      <label>Базовая цена (ОГЭшки) <input id="gearPrice" type="number" value="10" min="1" step="1"></label>
       <label>Доп. описание <input id="gearDescription" placeholder="Например: древний стальной шлем"></label>
     </div>
     <div class="small muted" style="margin:8px 0">Вероятность выпадения (%) — от 0 до 100 для каждого типа моба.</div>
@@ -1228,7 +1229,7 @@ function renderGearList(){
     const row=document.createElement('div');
     row.style.cssText='display:grid;grid-template-columns:54px minmax(130px,1fr) minmax(180px,2fr) auto;gap:10px;align-items:center;padding:8px;border:1px solid #64765a;border-radius:8px;margin:6px 0;background:#1d3024';
     const img=document.createElement('img');img.width=48;img.height=48;img.style.cssText='object-fit:contain;image-rendering:pixelated;background:#101b14';img.src=item.image||'';if(!item.image)img.alt='Нет иконки';
-    const title=document.createElement('div');title.innerHTML='<b></b><div class="small muted"></div>';title.querySelector('b').textContent=item.name;title.querySelector('.muted').textContent=item.id+' · '+item.slot;
+    const title=document.createElement('div');title.innerHTML='<b></b><div class="small muted"></div>';title.querySelector('b').textContent=item.name;title.querySelector('.muted').textContent=item.id+' · '+item.slot+' · '+(Number(item.price)||10)+' ОГЭшек';
     const stats=document.createElement('div');stats.className='small';stats.textContent='Атака '+(item.attack||0)+' · Защита '+(item.defense||0)+' · Здоровье '+(item.hp||0)+' | Дроп: '+['slime','wolf','boar','golem'].map(k=>({slime:'слайм',wolf:'волк',boar:'кабан',golem:'голем'}[k])+': '+(item.drops?.[k]||0)+'%').join(', ');
     const del=document.createElement('button');del.textContent='Удалить';del.className='danger';del.addEventListener('click',()=>{state.itemCatalog=state.itemCatalog.filter(x=>x.id!==item.id);setDirty();renderGearList();});
     row.append(img,title,stats,del);host.append(row);
@@ -1255,7 +1256,7 @@ $('addGearBtn').addEventListener('click',()=>{
   if(state.itemCatalog.some(x=>x.id===id)){alert('Предмет с таким ID уже существует.');return;}
   const n=id=>Math.max(0,Number($(id).value)||0);
   const drops={slime:Math.min(100,n('dropSlime')),wolf:Math.min(100,n('dropWolf')),boar:Math.min(100,n('dropBoar')),golem:Math.min(100,n('dropGolem'))};
-  state.itemCatalog.push({id,name,slot:$('gearSlot').value,image:gearImageData,attack:n('gearAttack'),defense:n('gearDefense'),hp:Number($('gearHp').value)||0,description:$('gearDescription').value.trim(),drops});
+  state.itemCatalog.push({id,name,slot:$('gearSlot').value,image:gearImageData,attack:n('gearAttack'),defense:n('gearDefense'),hp:Number($('gearHp').value)||0,price:Math.max(1,Math.floor(Number($('gearPrice').value)||10)),description:$('gearDescription').value.trim(),drops});
   setDirty();renderGearList();resetGearForm();
 });
 
