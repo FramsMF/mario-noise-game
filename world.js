@@ -164,7 +164,7 @@
     return {
       id,
       name: definition?.name || (typeof item === 'object' ? item.name || item.title : '') || id || 'Предмет',
-      image: definition?.image || (typeof item === 'object' && typeof item.icon === 'string' && /^(data:image\/|https?:\/\/|[./])/i.test(item.icon) ? item.icon : ''),
+      image: definition?.image || (typeof item === 'object' && item.image ? item.image : '') || (typeof item === 'object' && typeof item.icon === 'string' && /^(data:image\/|https?:\/\/|[./])/i.test(item.icon) ? item.icon : ''),
       icon: (typeof item === 'object' ? item.icon : '') || definition?.icon || '📦',
       attack: Number(definition?.attack ?? item?.attack) || 0,
       defense: Number(definition?.defense ?? item?.defense) || 0,
