@@ -642,13 +642,8 @@ function updateOnlinePlayerCount() {
 
     const now = Date.now();
     const elapsed = now - lastProfileSave;
-    if (lastProfileSave && elapsed < PROFILE_SAVE_MIN_INTERVAL) {
-      if (force) {
-        profileSaveQueued = true;
-        scheduleProfileSave(PROFILE_SAVE_MIN_INTERVAL - elapsed);
-      }
-      return;
-    }
+    // Явные игровые действия (покупка, экипировка, квест) сохраняем сразу.
+    // Ограничение частоты оставляем только для фонового автосохранения.
     if (!force && lastProfileSave && elapsed < PROFILE_AUTOSAVE_INTERVAL) return;
     if (profileSaveInFlight) {
       profileSaveQueued = true;
@@ -682,10 +677,8 @@ function updateOnlinePlayerCount() {
         p_profile: profile
       });
       if (error) throw error;
-      if (data?.profile) loadedAccountProfile = data.profile;
-      // Не заменяем актуальный локальный профиль снимком, созданным до await.
-      // За время запроса игрок мог сдать квест или изменить инвентарь.
-      // Если есть очередь сохранения, следующий запрос запишет уже новое состояние.
+      // Не подменяем живой профиль ответом сервера: пока RPC выполнялся,
+      // игрок мог изменить инвентарь или квесты. Локальное состояние остаётся главным.
       refreshQuestJournalIfOpen();
     } catch (error) {
       console.warn('Не удалось сохранить игровой профиль:', error);
@@ -694,11 +687,19 @@ function updateOnlinePlayerCount() {
       profileSaveInFlight = false;
       if (profileSaveQueued) {
         profileSaveQueued = false;
-        const timeSinceSave = Date.now() - lastProfileSave;
-        scheduleProfileSave(Math.max(250, PROFILE_SAVE_MIN_INTERVAL - timeSinceSave));
+        scheduleProfileSave(250);
       }
     }
   }
+
+  window.addEventListener('pagehide', () => {
+    if (currentAccountId && accountSessionToken) savePlayerProfile(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && currentAccountId && accountSessionToken) {
+      savePlayerProfile(true);
+    }
+  });
 
   async function initializeAccount() {
     if (!window.supabase?.createClient) {
@@ -3666,20 +3667,26 @@ function updateOnlinePlayerCount() {
 
     const style = document.createElement('style');
     style.textContent = `
-      .npc-quest-overlay{position:fixed;inset:0;z-index:14000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,14,10,.78);backdrop-filter:blur(3px);font-family:Arial,sans-serif}
+      .npc-quest-overlay{position:fixed;inset:0;z-index:14000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(12,8,4,.78);backdrop-filter:blur(3px);font-family:Georgia,'Times New Roman',serif}
       .npc-quest-overlay.open{display:flex}
-      .npc-quest-card{width:min(760px,96vw);height:min(800px,92vh);max-height:92vh;overflow:auto;padding:62px 42px 42px;border:0;border-radius:0;background:linear-gradient(#10130c55,#10130c77),url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#f4ead2;box-shadow:none}
-      .npc-quest-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
-      .npc-quest-head h2{margin:0;color:#f0d48e;font-size:22px}
-      .npc-quest-close{width:36px;height:36px;border:1px solid #b69a5e;border-radius:8px;background:#405d3d;color:#fff;font-size:23px;cursor:pointer}
-      .npc-quest-npc{margin:0 0 3px;color:#b9d4aa;font-size:13px}
-      .npc-quest-description{white-space:pre-wrap;line-height:1.5;margin:13px 0;padding:12px;border-radius:9px;background:#101f17a8;border:1px solid #718b5b}
-      .npc-quest-meta{font-size:13px;line-height:1.6;color:#dfebd2}
-      .npc-quest-status{margin-top:13px;padding:11px;border-radius:8px;background:#18271edb;color:#ffe9ad;border:1px solid #88784f;line-height:1.45}
-      .npc-quest-actions{display:flex;gap:8px;margin-top:16px}
-      .npc-quest-actions button{flex:1;padding:11px;border:1px solid #c5a96a;border-radius:8px;background:#6f934a;color:#fff;font-weight:bold;cursor:pointer}
-      .npc-quest-actions button:hover{filter:brightness(1.12)}
-      .npc-quest-actions .secondary{background:#354c3a;border-color:#788b6b}
+      .npc-quest-card{position:relative;width:min(980px,96vw);height:min(760px,92vh);max-height:92vh;overflow:hidden;padding:8.5% 8.2% 7.5%;background:url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#4a321d;box-shadow:0 22px 65px #000b}
+      .npc-quest-close-hit{position:absolute;right:5.1%;top:3.3%;width:7%;height:8%;padding:0;border:0;background:transparent;cursor:pointer;z-index:5}
+      .npc-quest-pages{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:5.2%;width:100%;height:100%;min-height:0}
+      .npc-quest-left,.npc-quest-right{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:3% 2.5%}
+      .npc-quest-section-title{flex:none;margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid #9a784a;color:#5b3b20;font:bold clamp(16px,2vw,23px) Georgia,serif;text-align:center;text-shadow:0 1px #fff4d2}
+      .npc-quest-list{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:3px}
+      .npc-quest-entry{width:100%;padding:11px 12px;text-align:left;border:1px solid #9a784a;background:linear-gradient(135deg,#e8d3a8,#c9a879);color:#4b321d;font: bold 14px Georgia,serif;cursor:pointer;box-shadow:inset 0 0 0 1px #f7e7c6}
+      .npc-quest-entry.active{border-color:#6d431f;background:linear-gradient(135deg,#f1dfb9,#d8b986);box-shadow:inset 0 0 0 2px #9a6b35,0 2px 5px #65401c55}
+      .npc-quest-entry small{display:block;margin-top:5px;color:#74512d;font:11px Arial,sans-serif}
+      .npc-quest-empty{padding:12px;color:#80603b;font:13px Arial,sans-serif;line-height:1.5}
+      .npc-quest-npc{flex:none;margin:0 0 9px;color:#78532e;font:italic 12px Georgia,serif;text-align:center}
+      .npc-quest-description{flex:1;min-height:70px;overflow:auto;white-space:pre-wrap;line-height:1.55;margin:0 0 10px;padding:10px 12px;border:1px solid #b49465;background:#f1dfbd99;color:#4b3824;font:14px Georgia,serif}
+      .npc-quest-meta{flex:none;margin:4px 0;font:12px/1.5 Arial,sans-serif;color:#5b432a}
+      .npc-quest-status{flex:none;margin-top:9px;padding:9px 11px;border:1px solid #a17b49;background:#ddc397;color:#533719;font:12px/1.45 Arial,sans-serif}
+      .npc-quest-actions{display:flex;gap:8px;margin-top:12px}
+      .npc-quest-actions button{width:100%;padding:10px 14px;border:2px ridge #a17b49;background:linear-gradient(#987346,#624522);color:#fff0cf;font:bold 14px Georgia,serif;cursor:pointer;text-shadow:0 1px #39230e}
+      .npc-quest-actions button:hover{filter:brightness(1.1)}
+      @media(max-width:620px){.npc-quest-card{width:100vw;height:88vh;padding:14% 7% 10%}.npc-quest-pages{gap:3%;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.npc-quest-left,.npc-quest-right{padding:2% 1%}.npc-quest-entry{padding:8px 6px;font-size:11px}.npc-quest-description{font-size:12px;padding:7px}.npc-quest-meta,.npc-quest-status{font-size:10px}}
     `;
     document.head.appendChild(style);
 
@@ -3690,18 +3697,29 @@ function updateOnlinePlayerCount() {
     const card = document.createElement('div');
     card.className = 'npc-quest-card';
 
-    const head = document.createElement('div');
-    head.className = 'npc-quest-head';
-    const title = document.createElement('h2');
-    title.textContent = 'Задание';
-    const close = document.createElement('button');
-    close.className = 'npc-quest-close';
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Закрыть');
-    close.addEventListener('click', () => overlay.classList.remove('open'));
-    head.append(title, close);
+    const closeHit = document.createElement('button');
+    closeHit.className = 'npc-quest-close-hit';
+    closeHit.type = 'button';
+    closeHit.setAttribute('aria-label', 'Закрыть книгу');
+    closeHit.title = 'Закрыть';
+    closeHit.addEventListener('click', () => overlay.classList.remove('open'));
 
+    const pages = document.createElement('div');
+    pages.className = 'npc-quest-pages';
+    const left = document.createElement('section');
+    left.className = 'npc-quest-left';
+    const listTitle = document.createElement('h3');
+    listTitle.className = 'npc-quest-section-title';
+    listTitle.textContent = 'Задания';
+    const questList = document.createElement('div');
+    questList.className = 'npc-quest-list';
+    left.append(listTitle, questList);
+
+    const right = document.createElement('section');
+    right.className = 'npc-quest-right';
+    const title = document.createElement('h2');
+    title.className = 'npc-quest-section-title';
+    title.textContent = 'Выбери задание';
     const npcName = document.createElement('p');
     npcName.className = 'npc-quest-npc';
     const description = document.createElement('div');
@@ -3716,28 +3734,24 @@ function updateOnlinePlayerCount() {
     actions.className = 'npc-quest-actions';
     const action = document.createElement('button');
     action.type = 'button';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'secondary';
-    cancel.textContent = 'Закрыть';
-    cancel.addEventListener('click', () => overlay.classList.remove('open'));
     action.addEventListener('click', () => {
       if (!currentNpcObject) return;
       if (npcQuestActionMode === 'accept') acceptNpcQuest(currentNpcObject);
       else if (npcQuestActionMode === 'turnin') turnInNpcQuest(currentNpcObject);
     });
-    actions.append(action, cancel);
-    card.append(head, npcName, description, requirement, reward, status, actions);
+    actions.append(action);
+    right.append(title, npcName, description, requirement, reward, status, actions);
+    pages.append(left, right);
+    card.append(closeHit, pages);
     overlay.appendChild(card);
     overlay.addEventListener('click', event => {
       if (event.target === overlay) overlay.classList.remove('open');
     });
     document.body.appendChild(overlay);
 
-    npcQuestDialog = { overlay, title, npcName, description, requirement, reward, status, action };
+    npcQuestDialog = { overlay, title, npcName, description, requirement, reward, status, action, questList };
     return npcQuestDialog;
   }
-
   function isNpcQuestDialogOpen() {
     return !!npcQuestDialog?.overlay.classList.contains('open');
   }
@@ -3771,12 +3785,25 @@ function updateOnlinePlayerCount() {
     const completed = isQuestCompleted(profile, questKey);
     const active = profile.activeQuest;
 
+    dialog.questList.replaceChildren();
+    const entry = document.createElement('button');
+    entry.type = 'button';
+    entry.className = 'npc-quest-entry active';
+    entry.innerHTML = '';
+    const entryName = document.createElement('span');
+    entryName.textContent = questName || 'Новое задание';
+    const entryState = document.createElement('small');
+    entryState.textContent = completed ? 'Выполнено' : active?.questKey === questKey ? 'В процессе' : 'Доступно';
+    entry.append(entryName, entryState);
+    dialog.questList.appendChild(entry);
+
     dialog.title.textContent = questName || 'Задание';
     dialog.npcName.textContent = `Персонаж: ${String(npc.name || 'НПС')}`;
     dialog.description.textContent = quest.description || 'Этот персонаж пока не рассказал, что нужно сделать.';
     dialog.requirement.textContent = questRequirementText(quest);
     dialog.reward.textContent = questRewardText(quest);
     dialog.action.hidden = true;
+    dialog.action.textContent = '';
     npcQuestActionMode = '';
 
     if (!questName) {
@@ -3806,7 +3833,6 @@ function updateOnlinePlayerCount() {
 
     dialog.overlay.classList.add('open');
   }
-
   function openNpcQuest(npc) {
     currentNpcObject = npc;
     renderNpcQuestDialog(npc);
@@ -4838,15 +4864,24 @@ function updateOnlinePlayerCount() {
     if (!item) return;
     const bag = ensurePlayerProfile().inventory;
     const id = typeof item === 'string' ? item : String(item.itemId || item.id || '');
-    const existing = bag.find(entry => String(typeof entry === 'string' ? entry : entry?.itemId || entry?.id || '') === id);
-    if (existing && typeof existing === 'object') {
-      existing.quantity = Math.max(1, Number(existing.quantity ?? existing.count ?? 1) || 1) + 1;
-    } else if (!existing) {
-      bag.push(typeof item === 'string' ? { itemId: id, id, quantity: 1 } : { ...item, itemId: id, id, quantity: 1 });
-    } else {
-      const index = bag.indexOf(existing);
-      bag[index] = { itemId: id, id, quantity: 2 };
+    if (!id) return;
+    const existingIndex = bag.findIndex(entry =>
+      String(typeof entry === 'string' ? entry : entry?.itemId || entry?.id || '') === id
+    );
+    if (existingIndex >= 0) {
+      const existing = bag[existingIndex];
+      if (typeof existing === 'string') {
+        bag[existingIndex] = { itemId: id, id, quantity: 2 };
+      } else {
+        existing.itemId = id;
+        existing.id = id;
+        existing.quantity = Math.max(1, Number(existing.quantity ?? existing.count ?? 1) || 1) + 1;
+      }
+      return;
     }
+    bag.push(typeof item === 'string'
+      ? { itemId: id, id, quantity: 1 }
+      : { ...item, itemId: id, id, quantity: 1 });
   }
 
   function equipInventoryItem(index, forcedSlot = '') {
@@ -4864,8 +4899,12 @@ function updateOnlinePlayerCount() {
       ? { itemId: item, id: item, quantity: 1 }
       : { ...item, itemId: item.itemId || item.id, id: item.itemId || item.id, quantity: 1 };
     const quantity = typeof item === 'string' ? 1 : Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
-    if (quantity > 1 && typeof item === 'object') item.quantity = quantity - 1;
-    else bag.splice(index, 1);
+    // Перемещаем ровно одну единицу из сумки в слот экипировки.
+    if (quantity > 1 && typeof item === 'object') {
+      item.quantity = quantity - 1;
+    } else {
+      bag.splice(index, 1);
+    }
     if (oldEquipment) addEquipmentItemToBag(oldEquipment);
     profile.equipment[targetSlot] = oneItem;
     playerHp = Math.min(playerHp, getPlayerMaxHp());
@@ -4880,7 +4919,11 @@ function updateOnlinePlayerCount() {
     const profile = ensurePlayerProfile();
     const item = profile.equipment[slotId];
     if (!item) return;
-    if (profile.inventory.length >= 80) {
+    const itemId = typeof item === 'string' ? item : String(item.itemId || item.id || '');
+    const alreadyStacked = profile.inventory.some(entry =>
+      String(typeof entry === 'string' ? entry : entry?.itemId || entry?.id || '') === itemId
+    );
+    if (profile.inventory.length >= 80 && !alreadyStacked) {
       if (message) message.textContent = 'В рюкзаке нет свободной ячейки.';
       return;
     }
