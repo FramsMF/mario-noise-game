@@ -266,6 +266,7 @@
   let editorItemCatalog = [];
   let natureStartX = 0;
   let regionBoundaries = [];
+  let warmedAreaSignature = '';
 
   const editorImageCache = new Map();
   let portalMenuElement = null;
@@ -1229,6 +1230,10 @@ function updateOnlinePlayerCount() {
       targetRanges.push({ left: bounds.right, right: nextBoundary ?? WORLD_W });
     }
 
+    const signature = targetRanges.map(range => `${range.left}:${range.right}`).join('|');
+    if (signature === warmedAreaSignature) return;
+    warmedAreaSignature = signature;
+
     const sources = [...new Set(editorObjects
       .filter(obj => {
         if (!obj || obj.visible === false || !obj.src) return false;
@@ -1394,6 +1399,7 @@ function updateOnlinePlayerCount() {
       return false;
     }
 
+    warmedAreaSignature = '';
     editorLevel = level;
     editorItemCatalog = Array.isArray(level.itemCatalog) ? level.itemCatalog : [];
     if (loadedAccountProfile && Number.isFinite(Number(loadedAccountProfile.hp))) {
@@ -5007,6 +5013,7 @@ function updateOnlinePlayerCount() {
     updateOtherPlayers(dt);
     if (timestamp - lastProfileSave > PROFILE_AUTOSAVE_INTERVAL) savePlayerProfile();
     updateCamera();
+    warmCurrentAreaImages();
     draw();
 
     if (timestamp - lastMiniMapTime > 180) {
