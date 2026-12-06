@@ -2244,7 +2244,11 @@ function updateOnlinePlayerCount() {
       const height = Math.max(1, Number(cloud.height) || image.naturalHeight);
       const speedX = Number.isFinite(Number(cloud.speedX)) ? Number(cloud.speedX) : 0;
       const speedY = Number.isFinite(Number(cloud.speedY)) ? Number(cloud.speedY) : 0;
-      const worldX = wrapCloudCoordinate((Number(cloud.x) || 0) + speedX * elapsed, WORLD_W, width);
+      // Облако циклично движется внутри своей территории, а не уходит на другой край всего мира.
+      const cloudArea = getAreaBoundsForX(Number(cloud.x) || 0);
+      const cloudAreaWidth = Math.max(1, cloudArea.right - cloudArea.left);
+      const relativeX = (Number(cloud.x) || 0) - cloudArea.left;
+      const worldX = cloudArea.left + wrapCloudCoordinate(relativeX + speedX * elapsed, cloudAreaWidth, width);
       const worldY = wrapCloudCoordinate((Number(cloud.y) || 0) + speedY * elapsed, WORLD_H, height);
       const x = worldX - camera.x;
       const y = worldY - camera.y;
