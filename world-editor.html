@@ -1116,7 +1116,7 @@ function buildExport() {
     name:activeWorldName,
     spawn:{x:state.spawn.x,y:state.spawn.y},
     camera:{zoom:0.68,focusX:0.5,focusY:0.72},
-    editorSettings:{mapsLocked:state.mapsLocked},
+    editorSettings:{mapsLocked:state.mapsLocked,cloudsConfigured:activeWorldId==='main'},
     itemCatalog:state.itemCatalog.map(item=>({...item,drops:{...(item.drops||{})}})),
     objects:state.objects.map(o=>({...o,masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined})),
     colliders:state.colliders.map(c=>({...c,destinations:Array.isArray(c.destinations)?c.destinations.map(d=>({...d})):[]}))
@@ -1208,7 +1208,7 @@ async function applyWorldSettingsToEditor(data,worldId='main') {
     const settings=await response.json();
     if(settings?.format!=='BallomaniaWorldSettings'||settings.worldId!=='main') return data;
     data.world={...(data.world||{}),boundaries:[...new Set([...(Array.isArray(data.world?.boundaries)?data.world.boundaries:[]),...(Array.isArray(settings.boundaries)?settings.boundaries:[])].map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<Number(data.world?.width||0)))].sort((a,b)=>a-b)};
-    if(Array.isArray(settings.clouds)) {
+    if(Array.isArray(settings.clouds) && !data.editorSettings?.cloudsConfigured) {
       if(!Array.isArray(data.objects)) data.objects=[];
       const existingCloudIds=new Set(data.objects.filter(item=>item?.type==='cloud'&&item.id).map(item=>String(item.id)));
       for(const cloud of settings.clouds) {
@@ -1216,6 +1216,7 @@ async function applyWorldSettingsToEditor(data,worldId='main') {
         data.objects.push({...cloud,masks:Array.isArray(cloud.masks)?cloud.masks.map(mask=>({...mask})):[]});
         existingCloudIds.add(String(cloud.id));
       }
+      data.editorSettings={...(data.editorSettings||{}),cloudsConfigured:true};
     }
     if(settings.portalDestinations&&Array.isArray(data.colliders)) {
       for(const [colliderId,destinations] of Object.entries(settings.portalDestinations)) {
