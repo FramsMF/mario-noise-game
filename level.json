@@ -20,7 +20,8 @@
     "focusY": 0.72
   },
   "editorSettings": {
-    "mapsLocked": true
+    "mapsLocked": true,
+    "cloudsConfigured": true
   },
   "itemCatalog": [
     {
@@ -1409,6 +1410,87 @@
         ],
         "categories": []
       }
+    },
+    {
+      "id": "ridge_cloud_2",
+      "type": "cloud",
+      "name": "Облако хребта 2",
+      "src": "assets/interface/cloud.png",
+      "x": 8251,
+      "y": 892,
+      "width": 1100,
+      "height": 587,
+      "visible": true,
+      "solid": false,
+      "opacity": 0.82,
+      "speedX": 10,
+      "speedY": -18,
+      "masks": []
+    },
+    {
+      "id": "cloud_66",
+      "type": "cloud",
+      "name": "cloud.png",
+      "src": "assets/interface/cloud.png",
+      "x": 8492,
+      "y": 394,
+      "width": 900,
+      "height": 480,
+      "visible": true,
+      "solid": false,
+      "opacity": 1,
+      "speedX": 18,
+      "speedY": -18,
+      "masks": [
+        {
+          "x": 9102,
+          "y": 299,
+          "width": 42,
+          "height": 163
+        },
+        {
+          "x": 9144,
+          "y": 323,
+          "width": 10,
+          "height": 77
+        },
+        {
+          "x": 8372,
+          "y": 785,
+          "width": 706,
+          "height": 66
+        },
+        {
+          "x": 9078,
+          "y": 787,
+          "width": 18,
+          "height": 18
+        },
+        {
+          "x": 8329,
+          "y": 279,
+          "width": 772,
+          "height": 507
+        },
+        {
+          "x": 8328,
+          "y": 236,
+          "width": 772,
+          "height": 42
+        },
+        {
+          "x": 8328,
+          "y": 182,
+          "width": 664,
+          "height": 53
+        },
+        {
+          "x": 8329,
+          "y": 143,
+          "width": 585,
+          "height": 41
+        }
+      ]
     }
   ],
   "colliders": [
