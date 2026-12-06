@@ -262,7 +262,9 @@
   let editorObjects = [];
   let editorRenderObjects = [];
   let editorMapObjects = [];
+  let editorCloudObjects = [];
   let editorColliders = [];
+  const cloudAnimationEpoch = performance.now();
   let editorItemCatalog = [];
   let natureStartX = 0;
   let regionBoundaries = [];
@@ -2081,9 +2083,10 @@ function updateOnlinePlayerCount() {
       ? level.objects.filter(obj => obj && obj.visible !== false)
       : [];
     editorMapObjects = editorObjects.filter(obj => obj.type === 'map');
-    // Сортируем статические объекты один раз при загрузке уровня.
+    editorCloudObjects = editorObjects.filter(obj => obj.type === 'cloud');
+    // Облака находятся между картой и обычными объектами.
     editorRenderObjects = editorObjects
-      .filter(obj => obj.type !== 'map')
+      .filter(obj => obj.type !== 'map' && obj.type !== 'cloud')
       .slice()
       .sort((a, b) =>
         (Number(a.y) + Number(a.height)) -
@@ -2210,6 +2213,45 @@ function updateOnlinePlayerCount() {
   function drawEditorMaps() {
     for (const obj of editorMapObjects) {
       if (isCurrentAreaObject(obj)) drawEditorObject(obj);
+    }
+  }
+
+  function wrapCloudCoordinate(value, span, size) {
+    const range = Math.max(1, span + size);
+    return ((value + size) % range + range) % range - size;
+  }
+
+  function drawEditorClouds() {
+    if (!editorCloudObjects.length) return;
+    const elapsed = Math.max(0, (performance.now() - cloudAnimationEpoch) / 1000);
+    for (const cloud of editorCloudObjects) {
+      if (!cloud || cloud.visible === false || !cloud.src || !isCurrentAreaObject(cloud)) continue;
+      const image = getEditorImage(cloud.src);
+      if (!image || !image.complete || !image.naturalWidth) continue;
+      const width = Math.max(1, Number(cloud.width) || image.naturalWidth);
+      const height = Math.max(1, Number(cloud.height) || image.naturalHeight);
+      const speedX = Number.isFinite(Number(cloud.speedX)) ? Number(cloud.speedX) : 0;
+      const speedY = Number.isFinite(Number(cloud.speedY)) ? Number(cloud.speedY) : 0;
+      const worldX = wrapCloudCoordinate((Number(cloud.x) || 0) + speedX * elapsed, WORLD_W, width);
+      const worldY = wrapCloudCoordinate((Number(cloud.y) || 0) + speedY * elapsed, WORLD_H, height);
+      const x = worldX - camera.x;
+      const y = worldY - camera.y;
+      if (x + width < -100 || y + height < -100 || x > viewW + 100 || y > viewH + 100) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, width, height);
+      for (const mask of (Array.isArray(cloud.masks) ? cloud.masks : [])) {
+        const mx = (Number(mask.x) || 0) - camera.x;
+        const my = (Number(mask.y) || 0) - camera.y;
+        const mw = Math.max(1, Number(mask.width) || 1);
+        const mh = Math.max(1, Number(mask.height) || 1);
+        ctx.rect(mx, my, mw, mh);
+      }
+      ctx.clip('evenodd');
+      ctx.globalAlpha = Number.isFinite(Number(cloud.opacity)) ? Number(cloud.opacity) : 1;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, x, y, width, height);
+      ctx.restore();
     }
   }
 
@@ -3970,6 +4012,7 @@ function updateOnlinePlayerCount() {
 
     drawGround();
     drawEditorMaps();
+    drawEditorClouds();
     drawDecorations();
     drawEditorObjects();
     drawMobs();
