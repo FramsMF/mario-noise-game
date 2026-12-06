@@ -733,7 +733,7 @@ function setTool(tool) {
     npc:'Выбери PNG персонажа в библиотеке и щёлкни по миру. В инспекторе настрой название квеста, условие и награду.',
     collider:'Протяни мышью прямоугольную область коллизии. Красная область будет непроходимой.',
     mobSpawn:'Протяни прямоугольник в лесу. В инспекторе выбери тип моба для этой области.',
-    cloud:'Выбери PNG облака в библиотеке и размести его в мире. Размер можно задать перетаскиванием.',
+    cloud:'Нажми на поле, чтобы разместить cloud.png. Перетаскивание задаёт размер облака.',
     cloudMask:'Выбери облако инструментом «Выбор», затем протяни прямоугольник в месте, где облако должно скрываться за склоном.',
     erase:'Щёлкни по объекту или коллайдеру, чтобы удалить его.'
   }[tool];
@@ -886,7 +886,7 @@ function syncInspector() {
   $('objSolid').checked=!!obj.solid;
   $('objVisible').parentElement.classList.toggle('hidden',isCollider);
   $('objSolid').parentElement.classList.toggle('hidden',isCollider);
-  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':'Объект')));
+  $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':(obj.type==='cloud'?'Облако':'Объект'))));
   $('objSource').textContent=obj.src?`PNG: ${obj.src}`:(isCollider?'Отдельная область взаимодействия':'');
   const isCloud=!isCollider && obj.type==='cloud';
   $('cloudInspector').classList.toggle('hidden',!isCloud);
@@ -1421,7 +1421,14 @@ $('imageFiles').addEventListener('change',async e=>{
   $('assetCategory').value='objects';drawAssetList();setDirty();e.target.value='';
 });
 
-document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.tool)));
+document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{
+  if(b.dataset.tool==='cloud'){
+    $('assetCategory').value='objects';
+    state.selectedAsset=state.assets.find(asset=>asset.name==='cloud.png')||state.selectedAsset;
+    drawAssetList();
+  }
+  setTool(b.dataset.tool);
+}));
 $('loadLayoutBtn').addEventListener('click',loadCurrentLayout);
 $('addColliderBtn').addEventListener('click',()=>setTool('collider'));
 $('cloudMaskToolBtn').addEventListener('click',()=>{
