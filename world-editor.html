@@ -43,6 +43,8 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
     <button data-tool="npc" title="N">♙ НПС</button>
     <button data-tool="collider" title="C">▧ Коллайдер</button>
     <button data-tool="mobSpawn" title="S">☘ Спавн мобов</button>
+    <button data-tool="cloud" title="K">☁ Облако</button>
+    <button data-tool="cloudMask" title="G">▧ Маска облака</button>
     <button id="openItemsBtn" type="button">⚔ Предметы</button>
     <button id="toggleMapLockBtn" title="Зафиксировать или разблокировать все блоки карты">🔓 Зафиксировать карты</button>
     <button data-tool="erase" title="E">⌫ Ластик</button>
@@ -110,6 +112,18 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
           <div class="checkrow"><input id="objSolid" type="checkbox"><label for="objSolid">Коллизия по всей области объекта</label></div>
           <div class="field"><label>Тип</label><input id="objType" type="text" disabled></div>
           <div class="small muted" id="objSource"></div>
+          <div id="cloudInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+            <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ ОБЛАКА</div>
+            <div class="grid2">
+              <div class="field"><label for="cloudSpeedX">Скорость X (ед./с)</label><input id="cloudSpeedX" type="number" step="0.5" min="-1000" max="1000"></div>
+              <div class="field"><label for="cloudSpeedY">Скорость Y (ед./с)</label><input id="cloudSpeedY" type="number" step="0.5" min="-1000" max="1000"></div>
+            </div>
+            <div class="small muted" style="margin-bottom:8px">X: плюс — вправо, минус — влево. Y: плюс — вниз, минус — вверх. Скорость указана в игровых единицах за секунду.</div>
+            <button id="cloudMaskToolBtn" type="button" style="width:100%;margin-bottom:6px">▧ Нарисовать маску на карте</button>
+            <button id="clearCloudMasksBtn" type="button" class="danger" style="width:100%;margin-bottom:8px">Удалить все маски</button>
+            <div class="small muted" style="margin-bottom:6px">Облако будет скрыто внутри масок. Можно добавить несколько прямоугольников, чтобы повторить контур склона.</div>
+            <div id="cloudMaskList"></div>
+          </div>
           <div id="portalColliderInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
             <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ ПОРТАЛА</div>
             <div class="field">
@@ -329,7 +343,8 @@ let worldCatalog = [
 
 const TOOL_NAMES = {
   select: 'Выбор', map: 'Блок карты', object: 'Объект', portal: 'Портал',
-  npc: 'НПС', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов', erase: 'Ластик'
+  npc: 'НПС', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов',
+  cloud: 'Облако', cloudMask: 'Маска облака', erase: 'Ластик'
 };
 
 // Единый каталог предметов, используемый редактором и игровым миром.
@@ -431,6 +446,7 @@ function loadDefaultAssets() {
   ];
   for (const src of nature) addAsset(src,src,'maps',400,492);
   addAsset('tree1.png','tree1.png','objects',256,256);
+  addAsset('cloud.png','assets/interface/cloud.png','objects',150,80);
   for (const key of [
     '50.1','100.1','150.1','200.1','250.1',
     '50.2','100.2','150.2','200.2','250.2',
@@ -462,7 +478,7 @@ function drawAssetList() {
       state.selectedAsset=asset;
       $('assetCategory').value = asset.category==='maps'?'maps':'objects';
       drawAssetList();
-      if (state.tool==='select') setTool(asset.category==='maps'?'map':'object');
+      if (state.tool==='select') setTool(asset.name==='cloud.png'?'cloud':(asset.category==='maps'?'map':'object'));
     });
     root.append(el);
   }
@@ -528,6 +544,15 @@ function drawSprite(obj) {
   const img=loadImage(obj.src);
   if (img.complete && img.naturalWidth>0) {
     ctx.save(); ctx.globalAlpha=obj.opacity??1;
+    if(obj.type==='cloud' && Array.isArray(obj.masks) && obj.masks.length){
+      ctx.beginPath();
+      ctx.rect(p.x,p.y,obj.width*state.zoom,obj.height*state.zoom);
+      for(const mask of obj.masks){
+        const mp=worldToScreen(Number(mask.x)||0,Number(mask.y)||0);
+        ctx.rect(mp.x,mp.y,Math.max(1,Number(mask.width)||1)*state.zoom,Math.max(1,Number(mask.height)||1)*state.zoom);
+      }
+      ctx.clip('evenodd');
+    }
     ctx.drawImage(img,p.x,p.y,obj.width*state.zoom,obj.height*state.zoom);
     ctx.restore();
     if(obj.type==='npc' && obj.visible!==false){
@@ -550,6 +575,31 @@ function drawSprite(obj) {
     ctx.strokeStyle='#d7b66d'; ctx.strokeRect(p.x,p.y,obj.width*state.zoom,obj.height*state.zoom);
     ctx.fillStyle='#fff'; ctx.font='11px Arial'; ctx.fillText(obj.name||'PNG не найден',p.x+5,p.y+16);
     ctx.restore();
+  }
+}
+
+function drawCloudMaskGuides() {
+  for(const cloud of state.objects.filter(obj=>obj.type==='cloud' && obj.visible!==false)){
+    for(let index=0;index<(Array.isArray(cloud.masks)?cloud.masks.length:0);index++){
+      const mask=cloud.masks[index];
+      const p=worldToScreen(Number(mask.x)||0,Number(mask.y)||0);
+      const w=Math.max(1,Number(mask.width)||1)*state.zoom;
+      const h=Math.max(1,Number(mask.height)||1)*state.zoom;
+      ctx.save();
+      ctx.fillStyle='rgba(190,95,220,.16)';
+      ctx.strokeStyle='rgba(225,160,255,.95)';
+      ctx.lineWidth=1.5;
+      ctx.setLineDash([6,4]);
+      ctx.fillRect(p.x,p.y,w,h);
+      ctx.strokeRect(p.x,p.y,w,h);
+      ctx.setLineDash([]);
+      if(state.zoom>.07){
+        ctx.font='bold 10px Arial';
+        ctx.fillStyle='#f3dcff';
+        ctx.fillText('МАСКА '+(index+1),p.x+5,p.y+13);
+      }
+      ctx.restore();
+    }
   }
 }
 
@@ -607,12 +657,17 @@ function drawSpawn() {
 }
 
 function drawPreview() {
-  if(!state.pointer || !['map','object','portal','npc','collider'].includes(state.tool)) return;
+  if(!state.pointer || !['map','object','portal','npc','collider','cloud','cloudMask'].includes(state.tool)) return;
   const size=state.selectedAsset?defaultSize(state.selectedAsset,state.tool):{w:100,h:100};
   const w=state.drag?.previewW || size.w;
   const h=state.drag?.previewH || size.h;
-  const p=worldToScreen(state.pointer.x,state.pointer.y);
-  ctx.save();ctx.globalAlpha=.45;ctx.strokeStyle=state.tool==='collider'?'#ff7770':(state.tool==='portal'?'#60dfff':(state.tool==='npc'?'#83e0a3':'#ffe08a'));ctx.setLineDash([5,4]);
+  const anchor=state.drag?.mode==='drawMask' ? {
+    x:Math.min(state.drag.start.x,state.pointer.x),
+    y:Math.min(state.drag.start.y,state.pointer.y)
+  } : state.pointer;
+  const p=worldToScreen(anchor.x,anchor.y);
+  const color=state.tool==='collider'?'#ff7770':(state.tool==='portal'?'#60dfff':(state.tool==='npc'?'#83e0a3':(state.tool==='cloudMask'?'#e3a6ff':'#ffe08a')));
+  ctx.save();ctx.globalAlpha=.75;ctx.strokeStyle=color;ctx.setLineDash([5,4]);
   ctx.strokeRect(p.x,p.y,w*state.zoom,h*state.zoom);ctx.setLineDash([]);ctx.restore();
 }
 
@@ -637,6 +692,7 @@ function draw() {
   const objects=state.objects.filter(o=>o.type!=='map').sort((a,b)=>(a.y+a.height)-(b.y+b.height));
   for(const o of maps) drawSprite(o);
   for(const o of objects) drawSprite(o);
+  drawCloudMaskGuides();
   drawSpawn();
   drawColliders();
   drawSelection();
@@ -667,7 +723,7 @@ function setTool(tool) {
   state.tool=tool;
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
   $('statusTool').textContent=`Инструмент: ${TOOL_NAMES[tool]}`;
-  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',collider:'crosshair',mobSpawn:'crosshair',erase:'not-allowed'};
+  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',collider:'crosshair',mobSpawn:'crosshair',cloud:'copy',cloudMask:'crosshair',erase:'not-allowed'};
   canvas.style.cursor=cursors[tool]||'default';
   $('stageTip').textContent={
     select:'Щёлкни по блоку или объекту, чтобы выбрать и переместить. Угловые маркеры — изменение размера.',
@@ -677,6 +733,8 @@ function setTool(tool) {
     npc:'Выбери PNG персонажа в библиотеке и щёлкни по миру. В инспекторе настрой название квеста, условие и награду.',
     collider:'Протяни мышью прямоугольную область коллизии. Красная область будет непроходимой.',
     mobSpawn:'Протяни прямоугольник в лесу. В инспекторе выбери тип моба для этой области.',
+    cloud:'Выбери PNG облака в библиотеке и размести его в мире. Размер можно задать перетаскиванием.',
+    cloudMask:'Выбери облако инструментом «Выбор», затем протяни прямоугольник в месте, где облако должно скрываться за склоном.',
     erase:'Щёлкни по объекту или коллайдеру, чтобы удалить его.'
   }[tool];
 }
@@ -774,6 +832,45 @@ function updateNpcQuestInspectorVisibility() {
   $('npcCoinsReward')?.classList.toggle('hidden',rewardType!=='coins');
 }
 
+function renderCloudMaskList(obj) {
+  const host=$('cloudMaskList');
+  if(!host)return;
+  host.replaceChildren();
+  const masks=Array.isArray(obj?.masks)?obj.masks:[];
+  if(!masks.length){
+    const empty=document.createElement('div');
+    empty.className='small muted';
+    empty.textContent='Масок пока нет. Нажми кнопку выше и нарисуй область маски на карте.';
+    host.appendChild(empty);
+    return;
+  }
+  masks.forEach((mask,index)=>{
+    const row=document.createElement('div');
+    row.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 28px;gap:4px;align-items:end;margin:5px 0;padding:6px;background:#171d22;border:1px solid #51415c;border-radius:6px';
+    for(const [key,label] of [['x','X'],['y','Y'],['width','Ш'],['height','В']]){
+      const wrap=document.createElement('label');
+      wrap.style.cssText='margin:0;font-size:9px';
+      wrap.textContent=label;
+      const input=document.createElement('input');
+      input.type='number';input.step='1';input.value=String(Math.round(Number(mask[key])||0));
+      input.style.cssText='padding:4px;font-size:10px;margin-top:2px';
+      input.addEventListener('change',()=>{
+        snapshot();
+        mask[key]=key==='width'||key==='height'?Math.max(1,Number(input.value)||1):(Number(input.value)||0);
+        setDirty();draw();
+      });
+      wrap.appendChild(input);row.appendChild(wrap);
+    }
+    const remove=document.createElement('button');
+    remove.type='button';remove.textContent='×';remove.title='Удалить маску';
+    remove.className='danger';remove.style.cssText='padding:4px 0;align-self:end';
+    remove.addEventListener('click',()=>{
+      snapshot();obj.masks.splice(index,1);setDirty();renderCloudMaskList(obj);draw();
+    });
+    row.appendChild(remove);host.appendChild(row);
+  });
+}
+
 function syncInspector() {
   const obj=findSelected();
   $('emptyInspector').classList.toggle('hidden',!!obj);
@@ -791,6 +888,13 @@ function syncInspector() {
   $('objSolid').parentElement.classList.toggle('hidden',isCollider);
   $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':'Объект')));
   $('objSource').textContent=obj.src?`PNG: ${obj.src}`:(isCollider?'Отдельная область взаимодействия':'');
+  const isCloud=!isCollider && obj.type==='cloud';
+  $('cloudInspector').classList.toggle('hidden',!isCloud);
+  if(isCloud){
+    $('cloudSpeedX').value=String(Number.isFinite(Number(obj.speedX))?Number(obj.speedX):-18);
+    $('cloudSpeedY').value=String(Number.isFinite(Number(obj.speedY))?Number(obj.speedY):0);
+    renderCloudMaskList(obj);
+  }
   $('colliderInspector').classList.toggle('hidden',!isCollider);
   $('portalColliderInspector').classList.toggle('hidden',!isCollider || obj.type!=='portal');
   $('mobSpawnSettings').classList.toggle('hidden',!isCollider || obj.type!=='mobSpawn');
@@ -852,6 +956,7 @@ function defaultSize(asset, type) {
     if(asset.name.startsWith('world_')) return {w:MAP_TILE_WIDTH,h:MAP_TILE_HEIGHT};
   }
   if(asset.name==='tree1.png') return {w:180,h:245};
+  if(asset.name==='cloud.png' || type==='cloud') return {w:900,h:480};
   const ratio=(asset.width||1)/(asset.height||1);
   const h=180;
   return {w:h*ratio,h};
@@ -865,7 +970,8 @@ function addSpriteAt(asset,type,x,y,w=null,h=null) {
     x:Math.round(x),y:Math.round(y),
     width:Math.max(1,Math.round(w??size.w)),
     height:Math.max(1,Math.round(h??size.h)),
-    visible:true,solid:false,opacity:1
+    visible:true,solid:false,opacity:1,
+    ...(type==='cloud'?{speedX:-18,speedY:0,masks:[]}:{})
   };
   snapshot();state.objects.push(obj);state.selected={kind:'object',id:obj.id};setDirty();syncInspector();draw();return obj;
 }
@@ -961,6 +1067,11 @@ function applyInspector() {
   } else {
     obj.visible=$('objVisible').checked;
     obj.solid=$('objSolid').checked;
+    if(obj.type==='cloud'){
+      obj.speedX=clamp(Number($('cloudSpeedX').value)||0,-1000,1000);
+      obj.speedY=clamp(Number($('cloudSpeedY').value)||0,-1000,1000);
+      if(!Array.isArray(obj.masks)) obj.masks=[];
+    }
     if(obj.type==='npc'){
       obj.shop={
         enabled:$('npcShopEnabled').checked,
@@ -1007,7 +1118,7 @@ function buildExport() {
     camera:{zoom:0.68,focusX:0.5,focusY:0.72},
     editorSettings:{mapsLocked:state.mapsLocked},
     itemCatalog:state.itemCatalog.map(item=>({...item,drops:{...(item.drops||{})}})),
-    objects:state.objects.map(o=>({...o,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined})),
+    objects:state.objects.map(o=>({...o,masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined})),
     colliders:state.colliders.map(c=>({...c,destinations:Array.isArray(c.destinations)?c.destinations.map(d=>({...d})):[]}))
   };
 }
@@ -1208,6 +1319,14 @@ function importData(data) {
   state.spawn=data.spawn||{x:100,y:100};
   state.objects=(data.objects||[]).map(obj=>({
     ...obj,
+    ...(obj.type==='cloud'?{
+      speedX:Number.isFinite(Number(obj.speedX))?Number(obj.speedX):-18,
+      speedY:Number.isFinite(Number(obj.speedY))?Number(obj.speedY):0,
+      masks:Array.isArray(obj.masks)?obj.masks.map(mask=>({
+        x:Number(mask.x)||0,y:Number(mask.y)||0,
+        width:Math.max(1,Number(mask.width)||1),height:Math.max(1,Number(mask.height)||1)
+      })):[]
+    }:{}),
     quest:obj.type==='npc'?(obj.quest||defaultNpcQuest()):obj.quest
   }));
   state.colliders=Array.isArray(data.colliders)?data.colliders.map(c=>({...c,type:c.type||'solid',destinations:Array.isArray(c.destinations)?c.destinations:[]})):[];
@@ -1295,6 +1414,17 @@ $('imageFiles').addEventListener('change',async e=>{
 document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.tool)));
 $('loadLayoutBtn').addEventListener('click',loadCurrentLayout);
 $('addColliderBtn').addEventListener('click',()=>setTool('collider'));
+$('cloudMaskToolBtn').addEventListener('click',()=>{
+  const cloud=findSelected();
+  if(!cloud || cloud.type!=='cloud'){alert('Сначала выбери облако инструментом «Выбор».');return;}
+  setTool('cloudMask');
+});
+$('clearCloudMasksBtn').addEventListener('click',()=>{
+  const cloud=findSelected();
+  if(!cloud || cloud.type!=='cloud')return;
+  if(!Array.isArray(cloud.masks)||!cloud.masks.length)return;
+  snapshot();cloud.masks=[];setDirty();syncInspector();draw();
+});
 $('fitBtn').addEventListener('click',fitWorld);
 $('zoomIn').addEventListener('click',()=>zoomAt(1.2));
 $('zoomOut').addEventListener('click',()=>zoomAt(1/1.2));
@@ -1320,7 +1450,8 @@ $('setSpawnBtn').addEventListener('click',()=>{
   'npcShopEnabled','shopItemSearch',
   'npcQuestName','npcQuestDescription','npcRequirementType',
   'npcRequiredItem','npcRequiredItemCount','npcRequiredMob','npcRequiredMobCount',
-  'npcRewardType','npcRewardItem','npcRewardItemCount','npcRewardCoins'
+  'npcRewardType','npcRewardItem','npcRewardItemCount','npcRewardCoins',
+  'cloudSpeedX','cloudSpeedY'
 ].forEach(id=>$(id).addEventListener('change',()=>{
   if(id==='npcRequirementType'||id==='npcRewardType') updateNpcQuestInspectorVisibility();
   if(id==='npcShopEnabled') $('npcShopSettings').classList.toggle('hidden',!$('npcShopEnabled').checked);
@@ -1355,7 +1486,7 @@ $('deleteBtn').addEventListener('click',()=>{
 $('duplicateBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
   snapshot();
-  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,shop:o.shop?JSON.parse(JSON.stringify(o.shop)):undefined};
+  const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,shop:o.shop?JSON.parse(JSON.stringify(o.shop)):undefined};
   if(copy.quest){copy.quest.name=uniqueNpcQuestTitle(`${copy.quest.name||'Квест'} (копия)`);}
   state.objects.push(copy);
   if(o.type==='portal'){
@@ -1465,7 +1596,7 @@ canvas.addEventListener('pointermove',e=>{
         }
         syncInspector();
       }
-    } else if(d.mode==='draw'){
+    } else if(d.mode==='draw' || d.mode==='drawMask'){
       d.current=world;d.previewW=Math.abs(world.x-d.start.x);d.previewH=Math.abs(world.y-d.start.y);
     }
     // Если перемещается или изменяется сам PNG портала,
@@ -1515,7 +1646,13 @@ canvas.addEventListener('pointerdown',e=>{
     }
   }else if(state.tool==='erase'){
     const sel=hitTest(world.x,world.y);if(sel){snapshot();removeEditorSelection(sel);setDirty();syncInspector();draw();}
-  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='collider'||state.tool==='mobSpawn'){
+  }else if(state.tool==='cloudMask'){
+    const cloud=findSelected();
+    if(!cloud || cloud.type!=='cloud'){alert('Сначала выбери облако инструментом «Выбор», затем добавляй маску.');return;}
+    snapshot();
+    state.drag={mode:'drawMask',start:world,current:world,cloudId:cloud.id};
+    canvas.setPointerCapture(e.pointerId);
+  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='collider'||state.tool==='mobSpawn'||state.tool==='cloud'){
     state.drag={mode:'draw',start:world,current:world,asset:state.selectedAsset,tool:state.tool};canvas.setPointerCapture(e.pointerId);
   }
 });
@@ -1525,6 +1662,19 @@ canvas.addEventListener('pointerup',e=>{
   if(!state.drag)return;
   const d=state.drag;state.drag=null;
   if(d.mode==='move'||d.mode==='resize'){setDirty();syncInspector();draw();return;}
+  if(d.mode==='drawMask'){
+    const cloud=state.objects.find(obj=>obj.id===d.cloudId && obj.type==='cloud');
+    if(!cloud)return;
+    const dx=world.x-d.start.x,dy=world.y-d.start.y;
+    const dragged=Math.abs(dx)>5/state.zoom||Math.abs(dy)>5/state.zoom;
+    const x=dragged?Math.min(d.start.x,world.x):world.x-150;
+    const y=dragged?Math.min(d.start.y,world.y):world.y-100;
+    const width=dragged?Math.abs(dx):300;
+    const height=dragged?Math.abs(dy):200;
+    if(!Array.isArray(cloud.masks))cloud.masks=[];
+    cloud.masks.push({x:Math.round(x),y:Math.round(y),width:Math.max(1,Math.round(width)),height:Math.max(1,Math.round(height))});
+    setDirty();syncInspector();draw();return;
+  }
   if(d.mode==='draw'){
     const dx=world.x-d.start.x,dy=world.y-d.start.y;
     const dragged=Math.abs(dx)>5/state.zoom||Math.abs(dy)>5/state.zoom;
@@ -1539,7 +1689,7 @@ canvas.addEventListener('pointerup',e=>{
       const h=dragged?Math.abs(dy):null;
       if(d.tool==='portal') addPortalAt(d.asset,x,y,w,h);
       else if(d.tool==='npc') addNpcAt(d.asset,x,y,w,h);
-      else addSpriteAt(d.asset,d.tool==='map'?'map':'object',x,y,w,h);
+      else addSpriteAt(d.asset,d.tool==='map'?'map':(d.tool==='cloud'?'cloud':'object'),x,y,w,h);
     }
   }
 });
@@ -1561,6 +1711,8 @@ window.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='n')setTool('npc');
   if(e.key.toLowerCase()==='c')setTool('collider');
   if(e.key.toLowerCase()==='s')setTool('mobSpawn');
+  if(e.key.toLowerCase()==='k')setTool('cloud');
+  if(e.key.toLowerCase()==='g')setTool('cloudMask');
   if(e.key.toLowerCase()==='e')setTool('erase');
   // Удаление доступно только через Delete, Backspace ничего не удаляет.
   if(e.key==='Delete')$('deleteBtn').click();
