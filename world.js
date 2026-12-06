@@ -1986,7 +1986,7 @@ function updateOnlinePlayerCount() {
           .sort((a, b) => a - b)
       };
 
-      if (Array.isArray(settings.clouds)) {
+      if (Array.isArray(settings.clouds) && !level.editorSettings?.cloudsConfigured) {
         if (!Array.isArray(level.objects)) level.objects = [];
         const existingCloudIds = new Set(level.objects
           .filter(item => item?.type === 'cloud' && item.id)
@@ -1996,6 +1996,7 @@ function updateOnlinePlayerCount() {
           level.objects.push({ ...cloud, masks: Array.isArray(cloud.masks) ? cloud.masks.map(mask => ({ ...mask })) : [] });
           existingCloudIds.add(String(cloud.id));
         }
+        level.editorSettings = { ...(level.editorSettings || {}), cloudsConfigured: true };
       }
 
       if (settings.portalDestinations && Array.isArray(level.colliders)) {
