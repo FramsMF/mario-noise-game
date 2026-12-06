@@ -1208,6 +1208,15 @@ async function applyWorldSettingsToEditor(data,worldId='main') {
     const settings=await response.json();
     if(settings?.format!=='BallomaniaWorldSettings'||settings.worldId!=='main') return data;
     data.world={...(data.world||{}),boundaries:[...new Set([...(Array.isArray(data.world?.boundaries)?data.world.boundaries:[]),...(Array.isArray(settings.boundaries)?settings.boundaries:[])].map(Number).filter(v=>Number.isFinite(v)&&v>0&&v<Number(data.world?.width||0)))].sort((a,b)=>a-b)};
+    if(Array.isArray(settings.clouds)) {
+      if(!Array.isArray(data.objects)) data.objects=[];
+      const existingCloudIds=new Set(data.objects.filter(item=>item?.type==='cloud'&&item.id).map(item=>String(item.id)));
+      for(const cloud of settings.clouds) {
+        if(!cloud||cloud.type!=='cloud'||!cloud.id||existingCloudIds.has(String(cloud.id))) continue;
+        data.objects.push({...cloud,masks:Array.isArray(cloud.masks)?cloud.masks.map(mask=>({...mask})):[]});
+        existingCloudIds.add(String(cloud.id));
+      }
+    }
     if(settings.portalDestinations&&Array.isArray(data.colliders)) {
       for(const [colliderId,destinations] of Object.entries(settings.portalDestinations)) {
         const collider=data.colliders.find(item=>item?.id===colliderId);
