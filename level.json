@@ -1393,6 +1393,18 @@
           {
             "itemId": "1",
             "price": 100
+          },
+          {
+            "itemId": "2",
+            "price": 15
+          },
+          {
+            "itemId": "3",
+            "price": 30
+          },
+          {
+            "itemId": "4",
+            "price": 15
           }
         ],
         "categories": []
