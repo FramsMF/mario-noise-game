@@ -1986,6 +1986,18 @@ function updateOnlinePlayerCount() {
           .sort((a, b) => a - b)
       };
 
+      if (Array.isArray(settings.clouds)) {
+        if (!Array.isArray(level.objects)) level.objects = [];
+        const existingCloudIds = new Set(level.objects
+          .filter(item => item?.type === 'cloud' && item.id)
+          .map(item => String(item.id)));
+        for (const cloud of settings.clouds) {
+          if (!cloud || cloud.type !== 'cloud' || !cloud.id || existingCloudIds.has(String(cloud.id))) continue;
+          level.objects.push({ ...cloud, masks: Array.isArray(cloud.masks) ? cloud.masks.map(mask => ({ ...mask })) : [] });
+          existingCloudIds.add(String(cloud.id));
+        }
+      }
+
       if (settings.portalDestinations && Array.isArray(level.colliders)) {
         for (const [colliderId, destinations] of Object.entries(settings.portalDestinations)) {
           const collider = level.colliders.find(item => item?.id === colliderId);
