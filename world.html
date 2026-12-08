@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=11">
+  <link rel="stylesheet" href="world.css?v=12">
 </head>
 <body>
   <main class="world-shell">
@@ -308,7 +308,7 @@
           <section class="map-main-area">
             <div class="map-main-heading">
               <h3 id="mapMainHeading">Столица</h3>
-              <span>Игрок отмечен золотым маркером</span>
+              <span>Игрок — золотой круг · ★ — выполненный квест</span>
             </div>
             <div class="map-canvas-shell">
               <canvas id="largeMapCanvas" width="1100" height="700"></canvas>
@@ -317,11 +317,11 @@
           </section>
           <aside class="map-portal-sidebar">
             <h3>Точки телепортации</h3>
-            <p class="map-portal-intro">Наведите курсор на знак портала на карте, чтобы увидеть его название.</p>
+            <p id="mapPortalIntro" class="map-portal-intro">Золотые точки показывают порталы, кружки и звёзды — местонахождение НПС.</p>
             <div id="mapPortalList"></div>
           </aside>
         </div>
-        <p class="map-panel-hint">Нажми «Остров I», чтобы увидеть всю территорию острова, или «Весь мир» — чтобы открыть карту трёх островов.</p>
+        <p id="mapPanelHint" class="map-panel-hint">Нажми на остров, чтобы открыть его карту. Нажми на портал, чтобы открыть карту его территории.</p>
       </div>
     </div>
   </section>
