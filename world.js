@@ -5535,162 +5535,430 @@ function updateOnlinePlayerCount() {
   // =========================================================
   // МИНИ-КАРТА — ИСПОЛЬЗУЕТ ТЕ ЖЕ PNG-СЕГМЕНТЫ, ЧТО И МИР
   // =========================================================
-  let miniZoom = 1;
+  let miniZoom = 1.55;
+  let mapViewMode = 'local';
+  let mapPortalMarkers = [];
+  let mapTransform = null;
+  let questGuidePath = [];
+  let questGuideLastUpdate = 0;
+  let questGuideStartX = NaN;
+  let questGuideStartY = NaN;
+  let questGuideTargetKey = '';
 
-  function renderWorldMap(targetCtx, targetCanvas, zoom = 1) {
-    if (!targetCtx || !targetCanvas) return;
+  function getCurrentAreaName() {
+    if (currentWorldId !== 'main') return String(editorLevel?.name || currentWorldId || 'Текущая территория');
+    const index = regionBoundaries.filter(boundary => player.x >= boundary).length;
+    return ['Столица', 'Лес', 'Хребет'][Math.min(2, index)] || 'Территория';
+  }
 
-    const w = targetCanvas.width;
-    const h = targetCanvas.height;
-    targetCtx.clearRect(0, 0, w, h);
-    targetCtx.fillStyle = '#496d3c';
-    targetCtx.fillRect(0, 0, w, h);
+  function getPortalMapName(portal) {
+    const names = (Array.isArray(portal?.destinations) ? portal.destinations : [])
+      .map(item => String(item?.name || '').trim()).filter(Boolean);
+    return names.length ? 'Портал: ' + names.join(' / ') : 'Портал';
+  }
 
-    const baseScale = Math.min(w / WORLD_W, h / WORLD_H);
-    const scale = baseScale * Math.max(0.5, Number(zoom) || 1);
+  function getMapPortalObjects(mode) {
+    const portals = editorColliders.filter(item =>
+      item && (item.type === 'portal' || item.kind === 'portal' || item.action === 'teleport')
+    );
+    if (mode !== 'local') return portals;
+    const area = getCurrentAreaBounds();
+    return portals.filter(portal => {
+      const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
+      return x >= area.left && x < area.right;
+    });
+  }
 
-    // При масштабе 1 и меньше показываем весь мир целиком.
-    // При увеличении центрируем участок на текущем положении игрока.
-    let ox;
-    let oy;
-    if (zoom <= 1) {
-      ox = (w - WORLD_W * scale) / 2;
-      oy = (h - WORLD_H * scale) / 2;
-    } else {
-      ox = w / 2 - player.x * scale;
-      oy = h / 2 - player.y * scale;
+  function getMapBounds(mode) {
+    if (mode === 'local') {
+      const area = getCurrentAreaBounds();
+      return { left: area.left, right: area.right, top: 0, bottom: WORLD_H };
     }
+    return { left: 0, right: WORLD_W, top: 0, bottom: WORLD_H };
+  }
 
+  function drawMapParchment(targetCtx, width, height) {
+    const gradient = targetCtx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#d7c08d');
+    gradient.addColorStop(0.52, '#bda06e');
+    gradient.addColorStop(1, '#94764e');
+    targetCtx.fillStyle = gradient;
+    targetCtx.fillRect(0, 0, width, height);
     targetCtx.save();
-    targetCtx.beginPath();
-    targetCtx.rect(0, 0, w, h);
-    targetCtx.clip();
-    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.globalAlpha = 0.12;
+    targetCtx.strokeStyle = '#6f5431';
+    targetCtx.lineWidth = 1;
+    for (let x = 20; x < width; x += 38) {
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, 0);
+      targetCtx.lineTo(x - 24, height);
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
+  }
 
-    let drewEditorMap = false;
-
-    // Основной слой: настоящие фрагменты карты, размещённые в редакторе уровней.
+  function drawMapTiles(targetCtx, bounds, transform) {
+    let drewMap = false;
     for (const obj of editorMapObjects) {
       if (!obj?.src || obj.visible === false) continue;
+      const x = Number(obj.x) || 0;
+      const y = Number(obj.y) || 0;
+      const width = Math.max(1, Number(obj.width) || 1);
+      const height = Math.max(1, Number(obj.height) || 1);
+      if (x + width < bounds.left || x > bounds.right || y + height < bounds.top || y > bounds.bottom) continue;
       const image = getEditorImage(obj.src);
       if (!image || !image.complete || !image.naturalWidth) continue;
-
-      const x = ox + (Number(obj.x) || 0) * scale;
-      const y = oy + (Number(obj.y) || 0) * scale;
-      const width = Math.max(1, Number(obj.width) || image.naturalWidth) * scale;
-      const height = Math.max(1, Number(obj.height) || image.naturalHeight) * scale;
-
       targetCtx.save();
       targetCtx.globalAlpha = Number.isFinite(Number(obj.opacity)) ? Number(obj.opacity) : 1;
-      targetCtx.drawImage(image, x, y, width, height);
+      targetCtx.imageSmoothingEnabled = false;
+      targetCtx.drawImage(image, transform.ox + x * transform.scale, transform.oy + y * transform.scale, width * transform.scale, height * transform.scale);
       targetCtx.restore();
-      drewEditorMap = true;
+      drewMap = true;
     }
-
-    // Запасной фон для обычного процедурного мира, если редакторская карта не загружена.
-    if (!drewEditorMap) {
-      targetCtx.fillStyle = '#668d4e';
-      targetCtx.fillRect(ox, oy, WORLD_W * scale, WORLD_H * scale);
-
-      targetCtx.fillStyle = '#477e9a';
-      for (const lake of lakes) {
-        targetCtx.beginPath();
-        targetCtx.ellipse(
-          ox + lake.x * scale,
-          oy + lake.y * scale,
-          lake.rx * scale,
-          lake.ry * scale,
-          -0.12,
-          0,
-          Math.PI * 2
-        );
-        targetCtx.fill();
-      }
-
-      targetCtx.strokeStyle = '#b9a06b';
-      targetCtx.lineWidth = Math.max(1, scale * 62);
-      targetCtx.lineCap = 'round';
-      targetCtx.beginPath();
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12;
-        const x = ox + WORLD_W * (0.12 + 0.76 * t) * scale;
-        const y = oy + WORLD_H * (
-          0.56 + Math.sin(t * Math.PI * 2.15) * 0.19 + Math.sin(t * 9) * 0.035
-        ) * scale;
-        if (i === 0) targetCtx.moveTo(x, y);
-        else targetCtx.lineTo(x, y);
-      }
-      targetCtx.stroke();
-
-      targetCtx.fillStyle = '#294f2b';
-      for (const tree of trees) {
-        targetCtx.fillRect(
-          ox + (tree.x - 12) * scale,
-          oy + (tree.y - 12) * scale,
-          Math.max(1, 24 * scale),
-          Math.max(1, 24 * scale)
-        );
-      }
+    if (!drewMap) {
+      targetCtx.fillStyle = '#718b50';
+      targetCtx.fillRect(
+        transform.ox + bounds.left * transform.scale,
+        transform.oy + bounds.top * transform.scale,
+        (bounds.right - bounds.left) * transform.scale,
+        (bounds.bottom - bounds.top) * transform.scale
+      );
     }
+    return drewMap;
+  }
 
-    // Мобы и другие игроки — маркеры фиксированного размера, чтобы их было видно.
-    for (const mob of mobs) {
-      if (!mob.alive) continue;
-      targetCtx.fillStyle = '#e85c4c';
-      targetCtx.beginPath();
-      targetCtx.arc(ox + mob.x * scale, oy + mob.y * scale, Math.max(1.8, Math.min(3.2, 2.3 * zoom)), 0, Math.PI * 2);
-      targetCtx.fill();
-    }
-
-    for (const remote of otherPlayers.values()) {
-      targetCtx.fillStyle = '#75d9ff';
-      targetCtx.beginPath();
-      targetCtx.arc(ox + remote.x * scale, oy + remote.y * scale, Math.max(1.8, Math.min(3.2, 2.3 * zoom)), 0, Math.PI * 2);
-      targetCtx.fill();
-    }
-
-    // Прямоугольник показывает область, видимую на основном игровом экране.
-    targetCtx.strokeStyle = '#fff4bd';
-    targetCtx.lineWidth = 1.5;
-    targetCtx.strokeRect(
-      ox + camera.x * scale,
-      oy + camera.y * scale,
-      Math.max(2, viewW * scale),
-      Math.max(2, viewH * scale)
-    );
-
-    // Игрок — золотая точка.
-    targetCtx.fillStyle = '#ffe27b';
-    targetCtx.strokeStyle = '#3a2a16';
-    targetCtx.lineWidth = 1;
+  function drawMapPortalPin(targetCtx, portal, transform, selected, trackMarker) {
+    const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
+    const y = (Number(portal.y) || 0) + Math.max(1, Number(portal.height) || 1) / 2;
+    const px = transform.ox + x * transform.scale;
+    const py = transform.oy + y * transform.scale;
+    targetCtx.save();
+    targetCtx.shadowColor = '#2a1708';
+    targetCtx.shadowBlur = selected ? 9 : 5;
+    targetCtx.fillStyle = selected ? '#fff1a3' : '#edc66d';
+    targetCtx.strokeStyle = '#4a2d12';
+    targetCtx.lineWidth = selected ? 2.7 : 1.8;
     targetCtx.beginPath();
-    targetCtx.arc(ox + player.x * scale, oy + player.y * scale, Math.max(3, Math.min(5, 3.5 * zoom)), 0, Math.PI * 2);
+    targetCtx.arc(px, py, selected ? 8 : 6, 0, Math.PI * 2);
     targetCtx.fill();
     targetCtx.stroke();
-
-    // Контур всего мира.
-    targetCtx.strokeStyle = '#e2d2a0';
-    targetCtx.lineWidth = 1;
-    targetCtx.strokeRect(ox, oy, WORLD_W * scale, WORLD_H * scale);
+    targetCtx.beginPath();
+    targetCtx.moveTo(px, py - 4);
+    targetCtx.lineTo(px + 3, py);
+    targetCtx.lineTo(px, py + 4);
+    targetCtx.lineTo(px - 3, py);
+    targetCtx.closePath();
+    targetCtx.fillStyle = '#7a4d1f';
+    targetCtx.fill();
     targetCtx.restore();
+
+    if (trackMarker !== false) {
+      mapPortalMarkers.push({
+        id: String(portal.id || ''),
+        name: getPortalMapName(portal),
+        destinations: Array.isArray(portal.destinations) ? portal.destinations : [],
+        x: px,
+        y: py,
+        worldX: x,
+        worldY: y
+      });
+    }
+  }
+
+  function drawMapPlayerPin(targetCtx, transform, radius) {
+    const x = transform.ox + player.x * transform.scale;
+    const y = transform.oy + player.y * transform.scale;
+    targetCtx.save();
+    targetCtx.shadowColor = '#38210c';
+    targetCtx.shadowBlur = 7;
+    targetCtx.fillStyle = '#ffe27b';
+    targetCtx.strokeStyle = '#3a2410';
+    targetCtx.lineWidth = 2;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius || 5, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.stroke();
+    targetCtx.restore();
+  }
+
+  function renderWorldOverview(targetCtx, targetCanvas) {
+    const width = targetCanvas.width;
+    const height = targetCanvas.height;
+    drawMapParchment(targetCtx, width, height);
+    targetCtx.save();
+    targetCtx.fillStyle = '#51391f55';
+    targetCtx.fillRect(30, 30, width - 60, height - 60);
+    targetCtx.fillStyle = '#d1b987';
+    targetCtx.fillRect(36, 36, width - 72, height - 72);
+    targetCtx.strokeStyle = '#74522e';
+    targetCtx.lineWidth = 5;
+    targetCtx.strokeRect(36, 36, width - 72, height - 72);
+    targetCtx.fillStyle = '#4b321b';
+    targetCtx.font = 'bold 27px Georgia, serif';
+    targetCtx.textAlign = 'left';
+    targetCtx.fillText('ВЕСЬ МИР', 70, 88);
+
+    const card = { x: 70, y: 145, width: 650, height: 330 };
+    targetCtx.save();
+    targetCtx.shadowColor = '#3d2815aa';
+    targetCtx.shadowBlur = 14;
+    targetCtx.fillStyle = '#9b7c4c';
+    targetCtx.fillRect(card.x, card.y, card.width, card.height);
+    targetCtx.restore();
+    targetCtx.fillStyle = '#c9ad7c';
+    targetCtx.fillRect(card.x + 7, card.y + 7, card.width - 14, card.height - 14);
+
+    const bounds = { left: 0, right: WORLD_W, top: 0, bottom: WORLD_H };
+    const scale = Math.min((card.width - 30) / WORLD_W, (card.height - 78) / WORLD_H);
+    const transform = {
+      scale,
+      ox: card.x + (card.width - WORLD_W * scale) / 2,
+      oy: card.y + 40 + (card.height - 58 - WORLD_H * scale) / 2
+    };
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(card.x + 10, card.y + 35, card.width - 20, card.height - 46);
+    targetCtx.clip();
+    drawMapTiles(targetCtx, bounds, transform);
+    targetCtx.restore();
+
+    mapPortalMarkers = [];
+    for (const portal of getMapPortalObjects('island')) {
+      drawMapPortalPin(targetCtx, portal, transform, String(portal.id || '') === selectedMapPortalId, true);
+    }
+    drawMapPlayerPin(targetCtx, transform, 5);
+    targetCtx.strokeStyle = '#5d3d1d';
+    targetCtx.lineWidth = 2;
+    targetCtx.strokeRect(card.x + 7, card.y + 7, card.width - 14, card.height - 14);
+    targetCtx.fillStyle = '#4b321b';
+    targetCtx.font = 'bold 20px Georgia, serif';
+    targetCtx.textAlign = 'center';
+    targetCtx.fillText('ОСТРОВ I · НАЧАЛЬНЫЕ ЗЕМЛИ', card.x + card.width / 2, card.y + card.height - 17);
+
+    const islands = [
+      { x: 850, y: 235, rx: 105, ry: 68, title: 'ОСТРОВ II', subtitle: 'Скоро' },
+      { x: 850, y: 485, rx: 91, ry: 61, title: 'ОСТРОВ III', subtitle: 'Скоро' }
+    ];
+    for (const island of islands) {
+      targetCtx.save();
+      targetCtx.shadowColor = '#4a321d88';
+      targetCtx.shadowBlur = 13;
+      targetCtx.fillStyle = '#80633d';
+      targetCtx.beginPath();
+      targetCtx.ellipse(island.x, island.y, island.rx + 6, island.ry + 6, -0.18, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+      targetCtx.fillStyle = '#a99161';
+      targetCtx.beginPath();
+      targetCtx.ellipse(island.x, island.y, island.rx, island.ry, -0.18, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.strokeStyle = '#5d4426';
+      targetCtx.lineWidth = 3;
+      targetCtx.stroke();
+      targetCtx.fillStyle = '#4b321b';
+      targetCtx.font = 'bold 18px Georgia, serif';
+      targetCtx.textAlign = 'center';
+      targetCtx.fillText(island.title, island.x, island.y - 2);
+      targetCtx.font = 'italic 15px Georgia, serif';
+      targetCtx.fillText(island.subtitle, island.x, island.y + 22);
+    }
+    targetCtx.fillStyle = '#684a28';
+    targetCtx.font = '14px Georgia, serif';
+    targetCtx.textAlign = 'left';
+    targetCtx.fillText('Другие острова будут открываться по мере развития мира.', 70, height - 62);
+    targetCtx.restore();
+    mapTransform = transform;
+  }
+
+  function renderWorldMap(targetCtx, targetCanvas, zoom, options) {
+    if (!targetCtx || !targetCanvas) return;
+    const mode = options?.mode || 'local';
+    const width = targetCanvas.width;
+    const height = targetCanvas.height;
+    targetCtx.clearRect(0, 0, width, height);
+    if (mode !== 'minimap') mapPortalMarkers = [];
+
+    if (mode === 'world') {
+      renderWorldOverview(targetCtx, targetCanvas);
+      return;
+    }
+
+    drawMapParchment(targetCtx, width, height);
+    const bounds = getMapBounds(mode);
+    let transform;
+
+    if (mode === 'minimap') {
+      const diameter = Math.min(width, height);
+      const visibleWorldDiameter = 1100 / Math.max(0.8, Number(zoom) || 1);
+      const scale = diameter / visibleWorldDiameter;
+      transform = {
+        scale,
+        ox: width / 2 - player.x * scale,
+        oy: height / 2 - player.y * scale
+      };
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.arc(width / 2, height / 2, diameter / 2 - 1, 0, Math.PI * 2);
+      targetCtx.clip();
+      targetCtx.fillStyle = '#6e8750';
+      targetCtx.fillRect(0, 0, width, height);
+      drawMapTiles(targetCtx, bounds, transform);
+      for (const portal of getMapPortalObjects('local')) {
+        drawMapPortalPin(targetCtx, portal, transform, false, false);
+      }
+      for (const mob of mobs) {
+        if (!mob.alive) continue;
+        const x = transform.ox + mob.x * scale;
+        const y = transform.oy + mob.y * scale;
+        targetCtx.fillStyle = '#b84b3e';
+        targetCtx.beginPath();
+        targetCtx.arc(x, y, 2.6, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      drawMapPlayerPin(targetCtx, transform, 5);
+      targetCtx.restore();
+      return;
+    }
+
+    const padding = 28;
+    const mapWidth = Math.max(1, bounds.right - bounds.left);
+    const mapHeight = Math.max(1, bounds.bottom - bounds.top);
+    const scale = Math.min((width - padding * 2) / mapWidth, (height - padding * 2) / mapHeight);
+    transform = {
+      scale,
+      ox: (width - mapWidth * scale) / 2 - bounds.left * scale,
+      oy: (height - mapHeight * scale) / 2 - bounds.top * scale
+    };
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(8, 8, width - 16, height - 16);
+    targetCtx.clip();
+    targetCtx.fillStyle = '#718b50';
+    targetCtx.fillRect(transform.ox + bounds.left * scale, transform.oy + bounds.top * scale, mapWidth * scale, mapHeight * scale);
+    drawMapTiles(targetCtx, bounds, transform);
+    for (const portal of getMapPortalObjects(mode)) {
+      drawMapPortalPin(targetCtx, portal, transform, String(portal.id || '') === selectedMapPortalId, mode !== 'local');
+    }
+    drawMapPlayerPin(targetCtx, transform, 6);
+    targetCtx.restore();
+    targetCtx.strokeStyle = '#684a28';
+    targetCtx.lineWidth = 3;
+    targetCtx.strokeRect(10, 10, width - 20, height - 20);
+    mapTransform = transform;
   }
 
   function drawMiniMap() {
     if (!miniCtx || !miniCanvas) return;
-    renderWorldMap(miniCtx, miniCanvas, miniZoom);
-    if (miniZoomLabel) miniZoomLabel.textContent = `×${miniZoom.toFixed(1)}`;
+    renderWorldMap(miniCtx, miniCanvas, miniZoom, { mode: 'minimap' });
+    if (miniZoomLabel) miniZoomLabel.textContent = '×' + miniZoom.toFixed(1);
   }
 
   document.querySelectorAll('[data-mini-zoom]').forEach(button => {
     button.addEventListener('click', () => {
       miniZoom = button.dataset.miniZoom === 'in'
-        ? Math.min(4, miniZoom + 0.25)
-        : Math.max(0.5, miniZoom - 0.25);
+        ? Math.min(3.2, miniZoom + 0.2)
+        : Math.max(0.8, miniZoom - 0.2);
       drawMiniMap();
     });
   });
 
-  // =========================================================
+  function getActiveQuestNpcTarget() {
+    const active = ensurePlayerProfile().activeQuest;
+    if (!active || (active.npcWorldId && active.npcWorldId !== currentWorldId)) return null;
+    let npc = null;
+    if (active.npcId) {
+      npc = editorRenderObjects.find(item => item.type === 'npc' && String(item.id || '') === String(active.npcId));
+    }
+    if (!npc) {
+      npc = editorRenderObjects.find(item =>
+        item.type === 'npc' &&
+        (normalizeQuestKey(item.quest?.name) === active.questKey || String(item.name || '') === String(active.npcName || ''))
+      );
+    }
+    if (npc) {
+      return {
+        x: (Number(npc.x) || 0) + Math.max(1, Number(npc.width) || 1) / 2,
+        y: (Number(npc.y) || 0) + Math.max(1, Number(npc.height) || 1) * 0.82
+      };
+    }
+    if (Number.isFinite(Number(active.npcX)) && Number.isFinite(Number(active.npcY))) {
+      return { x: Number(active.npcX), y: Number(active.npcY) };
+    }
+    return null;
+  }
+
+  function updateQuestGuideRoute(now) {
+    const active = ensurePlayerProfile().activeQuest;
+    if (!active || !getQuestRequirementProgress(active).complete) {
+      questGuidePath = [];
+      questGuideTargetKey = '';
+      return;
+    }
+    const target = getActiveQuestNpcTarget();
+    if (!target) {
+      questGuidePath = [];
+      return;
+    }
+    const key = String(active.questKey || '') + ':' + currentWorldId + ':' + Math.round(target.x) + ':' + Math.round(target.y);
+    const moved = !Number.isFinite(questGuideStartX) || Math.hypot(player.x - questGuideStartX, player.y - questGuideStartY) > 65;
+    if (key === questGuideTargetKey && !moved && now - questGuideLastUpdate < 850) return;
+    questGuideTargetKey = key;
+    questGuideLastUpdate = now;
+    questGuideStartX = player.x;
+    questGuideStartY = player.y;
+    const route = findPath(player.x, player.y, target.x, target.y);
+    questGuidePath = [{ x: player.x, y: player.y }];
+    if (Array.isArray(route) && route.length) questGuidePath.push(...route);
+    if (Math.hypot(questGuidePath[questGuidePath.length - 1].x - target.x, questGuidePath[questGuidePath.length - 1].y - target.y) > 8) {
+      questGuidePath.push({ x: target.x, y: target.y });
+    }
+  }
+
+  function drawQuestGuide() {
+    if (questGuidePath.length < 2) return;
+    ctx.save();
+    ctx.globalAlpha = 0.96;
+    ctx.shadowColor = '#2a1705';
+    ctx.shadowBlur = 7;
+    ctx.fillStyle = '#f6c94e';
+    ctx.strokeStyle = '#754713';
+    ctx.lineWidth = 1.2;
+    const spacing = 29;
+    let carried = 0;
+    for (let i = 1; i < questGuidePath.length; i++) {
+      const from = questGuidePath[i - 1];
+      const to = questGuidePath[i];
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const length = Math.hypot(dx, dy);
+      if (!length) continue;
+      let distance = spacing - carried;
+      while (distance <= length) {
+        const x = from.x + dx * (distance / length) - camera.x;
+        const y = from.y + dy * (distance / length) - camera.y;
+        if (x > -12 && x < viewW + 12 && y > -12 && y < viewH + 12) {
+          ctx.beginPath();
+          ctx.arc(x, y, 4.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        distance += spacing;
+      }
+      carried = (carried + length) % spacing;
+    }
+    const target = questGuidePath[questGuidePath.length - 1];
+    const x = target.x - camera.x;
+    const y = target.y - camera.y;
+    if (x > -20 && x < viewW + 20 && y > -20 && y < viewH + 20) {
+      ctx.fillStyle = '#fff0a0';
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // ПАНЕЛИ ИНВЕНТАРЯ И КАРТЫ
   // =========================================================
   const worldPanelOverlay = document.getElementById('worldPanelOverlay');
@@ -5920,21 +6188,170 @@ function updateOnlinePlayerCount() {
     if (selectedInventoryIndex >= 0) equipInventoryItem(selectedInventoryIndex);
   });
 
+  const mapPortalList = document.getElementById('mapPortalList');
+  const mapPortalTooltip = document.getElementById('mapPortalTooltip');
+  const mapViewWorldButton = document.getElementById('mapViewWorldBtn');
+  const mapViewIslandButton = document.getElementById('mapViewIslandBtn');
+  const mapCurrentAreaTitle = document.getElementById('mapCurrentAreaTitle');
+  const mapMainHeading = document.getElementById('mapMainHeading');
+
+  function renderMapPortalList() {
+    if (!mapPortalList) return;
+    mapPortalList.replaceChildren();
+    const portals = getMapPortalObjects('island');
+    if (!portals.length) {
+      const empty = document.createElement('p');
+      empty.className = 'map-portal-empty';
+      empty.textContent = 'На этой карте пока нет точек телепортации.';
+      mapPortalList.appendChild(empty);
+    } else {
+      portals.forEach((portal, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'map-portal-entry';
+        if (String(portal.id || '') === selectedMapPortalId) button.classList.add('selected');
+        const name = document.createElement('strong');
+        name.textContent = getPortalMapName(portal);
+        const destinations = document.createElement('small');
+        const names = (Array.isArray(portal.destinations) ? portal.destinations : [])
+          .map(item => String(item?.name || '').trim()).filter(Boolean);
+        destinations.textContent = names.length ? 'Направления: ' + names.join(' · ') : 'Портал ' + (index + 1);
+        button.append(name, destinations);
+        button.addEventListener('click', () => {
+          selectedMapPortalId = String(portal.id || '');
+          renderLargeMapView();
+        });
+        mapPortalList.appendChild(button);
+      });
+    }
+    if (mapViewMode === 'world') {
+      const heading = document.createElement('div');
+      heading.className = 'map-portal-subheading';
+      heading.textContent = 'Другие острова';
+      mapPortalList.appendChild(heading);
+      [
+        { title: 'Остров II', subtitle: 'Скоро откроется' },
+        { title: 'Остров III', subtitle: 'Скоро откроется' }
+      ].forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'map-future-island';
+        const strong = document.createElement('strong');
+        strong.textContent = item.title;
+        const small = document.createElement('small');
+        small.textContent = item.subtitle;
+        row.append(strong, small);
+        mapPortalList.appendChild(row);
+      });
+    }
+  }
+
+  function updateMapViewLabels() {
+    const islandName = currentWorldId === 'main' ? 'Остров I' : String(editorLevel?.name || 'Остров I');
+    const areaName = getCurrentAreaName();
+    if (mapViewIslandButton) mapViewIslandButton.textContent = islandName;
+    if (mapCurrentAreaTitle) {
+      mapCurrentAreaTitle.textContent = mapViewMode === 'world' ? 'Все острова' : mapViewMode === 'island' ? islandName : areaName;
+    }
+    if (mapMainHeading) {
+      mapMainHeading.textContent = mapViewMode === 'world' ? 'Все острова' : mapViewMode === 'island' ? islandName : areaName;
+    }
+    if (worldPanelTitle) {
+      worldPanelTitle.textContent = mapViewMode === 'world' ? 'Карта всего мира' : mapViewMode === 'island' ? 'Карта — ' + islandName : 'Карта — ' + areaName;
+    }
+    mapPanelContent?.classList.toggle('map-world-view', mapViewMode === 'world');
+    mapPanelContent?.classList.toggle('map-local-view', mapViewMode === 'local');
+    mapViewWorldButton?.classList.toggle('active', mapViewMode === 'world');
+    mapViewIslandButton?.classList.toggle('active', mapViewMode === 'island');
+  }
+
+  function warmMapImagesForView() {
+    const sources = [...new Set(editorMapObjects.filter(obj => obj?.src && obj.visible !== false).map(obj => obj.src))];
+    if (!sources.length) return;
+    let index = 0;
+    const workers = Array.from({ length: Math.min(4, sources.length) }, async () => {
+      while (index < sources.length) {
+        const src = sources[index++];
+        await waitForImageReady(getEditorImage(src));
+      }
+    });
+    Promise.all(workers).then(() => {
+      if (worldPanelOverlay?.classList.contains('open') && !mapPanelContent?.hidden) renderLargeMapView();
+    }).catch(error => console.warn('[World Map] Не удалось полностью подготовить карту:', error));
+  }
+
+  function renderLargeMapView() {
+    if (!largeMapCanvas) return;
+    updateMapViewLabels();
+    renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1, { mode: mapViewMode });
+    renderMapPortalList();
+  }
+
+  function setMapViewMode(mode) {
+    mapViewMode = ['local', 'island', 'world'].includes(mode) ? mode : 'local';
+    selectedMapPortalId = '';
+    if (mapPortalTooltip) mapPortalTooltip.hidden = true;
+    renderLargeMapView();
+  }
+
   function openWorldPanel(type) {
     if (!worldPanelOverlay) return;
     const isMap = type === 'map';
-    worldPanelTitle.textContent = isMap ? 'Карта мира' : 'Инвентарь';
+    worldPanelTitle.textContent = isMap ? 'Карта' : 'Инвентарь';
     inventoryPanelContent.hidden = isMap;
     mapPanelContent.hidden = !isMap;
     worldPanelElement?.classList.toggle('inventory-mode', !isMap);
+    worldPanelElement?.classList.toggle('map-mode', isMap);
     worldPanelOverlay.classList.add('open');
-
-    if (isMap && largeMapCanvas) {
-      renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1);
-    } else if (!isMap) {
+    if (isMap) {
+      setMapViewMode('local');
+      warmMapImagesForView();
+    } else {
       renderInventory();
     }
   }
+
+  mapViewWorldButton?.addEventListener('click', () => setMapViewMode('world'));
+  mapViewIslandButton?.addEventListener('click', () => setMapViewMode('island'));
+
+  function findMapPortalAtPointer(event) {
+    if (!largeMapCanvas) return null;
+    const rect = largeMapCanvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * (largeMapCanvas.width / Math.max(1, rect.width));
+    const y = (event.clientY - rect.top) * (largeMapCanvas.height / Math.max(1, rect.height));
+    let nearest = null;
+    let bestDistance = 16;
+    for (const marker of mapPortalMarkers) {
+      const distance = Math.hypot(x - marker.x, y - marker.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        nearest = marker;
+      }
+    }
+    return nearest ? { marker: nearest, x: event.clientX - rect.left, y: event.clientY - rect.top } : null;
+  }
+
+  largeMapCanvas?.addEventListener('pointermove', event => {
+    const found = findMapPortalAtPointer(event);
+    if (!mapPortalTooltip) return;
+    if (!found || mapViewMode === 'local') {
+      mapPortalTooltip.hidden = true;
+      return;
+    }
+    mapPortalTooltip.textContent = found.marker.name;
+    mapPortalTooltip.style.left = Math.max(8, Math.min(largeMapCanvas.clientWidth - 220, found.x + 14)) + 'px';
+    mapPortalTooltip.style.top = Math.max(8, found.y - 38) + 'px';
+    mapPortalTooltip.hidden = false;
+  });
+  largeMapCanvas?.addEventListener('pointerleave', () => {
+    if (mapPortalTooltip) mapPortalTooltip.hidden = true;
+  });
+  largeMapCanvas?.addEventListener('click', event => {
+    if (mapViewMode === 'local') return;
+    const found = findMapPortalAtPointer(event);
+    if (!found) return;
+    selectedMapPortalId = found.marker.id;
+    renderLargeMapView();
+  });
 
   document.querySelectorAll('[data-world-panel]').forEach(button => {
     button.addEventListener('click', () => openWorldPanel(button.dataset.worldPanel));
