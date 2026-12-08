@@ -362,6 +362,7 @@ const state = {
 let activeWorldId = "main";
 let activeWorldName = "Основной мир";
 let selectedNpcQuestIndex = 0;
+let selectedNpcObjectId = '';
 let worldCatalog = [
   { id: "main", name: "Основной мир", builtIn: true },
   { id: "golem-dungeon", name: "Подземелье големов", builtIn: true, file: "golem-dungeon.json" }
@@ -980,6 +981,11 @@ function syncInspector() {
   $('objectInspector').classList.toggle('hidden',!obj);
   if(!obj) return;
   const isCollider=state.selected.kind==='collider';
+  if(!isCollider && obj.type==='npc'){
+    if(selectedNpcObjectId!==String(obj.id)){selectedNpcObjectId=String(obj.id);selectedNpcQuestIndex=0;}
+  }else{
+    selectedNpcObjectId='';
+  }
   $('objName').value=obj.name||'';
   $('objX').value=Math.round(obj.x);
   $('objY').value=Math.round(obj.y);
