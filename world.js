@@ -6326,7 +6326,7 @@ function updateOnlinePlayerCount() {
       button.append(name, description);
       button.addEventListener('click', () => {
         selectedMapPortalId = String(portal.id || '');
-        setMapViewMode('local', (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2);
+        setMapViewMode('local', getPortalMapPoint(portal).x);
       });
       mapPortalList.appendChild(button);
     });
