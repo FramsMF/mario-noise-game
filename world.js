@@ -189,7 +189,7 @@
   }
 
   function getItemDisplay(item) {
-    const id = typeof item === 'string' ? item : String(item?.itemId || item?.id || '');
+    const id = typeof item === 'string' ? item : String(item?.itemId || item?.id || item?.item_id || '');
     const definition = editorItemCatalog.find(entry => entry.id === id);
     return {
       id,
@@ -631,7 +631,7 @@ function updateOnlinePlayerCount() {
     const inventory = ensurePlayerProfile().inventory;
     return inventory.reduce((total, item) => {
       if (typeof item === 'string') return total + (item === itemId ? 1 : 0);
-      const key = item?.itemId || item?.id;
+      const key = item?.itemId || item?.id || item?.item_id;
       if (key !== itemId) return total;
       return total + Math.max(0, Number(item.quantity ?? item.count ?? 1) || 0);
     }, 0);
@@ -678,7 +678,7 @@ function updateOnlinePlayerCount() {
         }
         continue;
       }
-      if ((item?.itemId || item?.id) !== itemId) continue;
+      if ((item?.itemId || item?.id || item?.item_id) !== itemId) continue;
       const stackCount = Math.max(1, Number(item.quantity ?? item.count ?? 1) || 1);
       const used = Math.min(stackCount, remaining);
       const left = stackCount - used;
