@@ -5537,6 +5537,7 @@ function updateOnlinePlayerCount() {
   // =========================================================
   let miniZoom = 1.55;
   let mapViewMode = 'local';
+  let selectedMapPortalId = '';
   let mapPortalMarkers = [];
   let mapTransform = null;
   let questGuidePath = [];
@@ -6382,6 +6383,7 @@ function updateOnlinePlayerCount() {
     updateOtherPlayers(dt);
     if (timestamp - lastProfileSave > PROFILE_AUTOSAVE_INTERVAL) savePlayerProfile();
     updateCamera();
+    updateQuestGuideRoute(timestamp);
     warmCurrentAreaImages();
     draw();
 
