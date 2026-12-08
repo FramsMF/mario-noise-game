@@ -1587,6 +1587,7 @@ body {
 .equipment-tabs .equipment-tab.equipment-tab-active{border-bottom-color:#d3c19b;color:#f2f5ff}
 .equipment-tabs .equipment-tab:focus-visible{outline:2px solid #d3c19b;outline-offset:-3px}
 .glyphs-view{position:relative;z-index:1;display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto;padding:16px 18px 20px;color:#eaf2ff}
+.equipment-content[hidden],.glyphs-view[hidden]{display:none !important}
 .glyphs-heading{flex:none;text-align:center;padding:2px 8px 14px}
 .glyphs-heading h3{margin:0 0 5px;color:#f3e0b6;font:normal 25px Georgia,serif;text-shadow:0 2px 4px #000}
 .glyphs-heading p{margin:0;color:#a9bfdc;font:12px Arial,sans-serif}
