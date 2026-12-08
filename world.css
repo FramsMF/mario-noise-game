@@ -1575,6 +1575,56 @@ body {
 }
 
 
+
+/* Переключатель Equipment / Glyphs */
+.equipment-tabs{display:flex;align-items:stretch;gap:12px;height:100%;padding-left:8px}
+.equipment-tabs .equipment-tab{
+  position:relative;min-width:112px;padding:5px 12px;border:0;border-bottom:2px solid transparent;
+  background:transparent;color:#91a9cb;font:20px Georgia,serif;cursor:pointer;
+  text-shadow:0 1px #00132d;
+}
+.equipment-tabs .equipment-tab:hover{color:#dbeaff}
+.equipment-tabs .equipment-tab.equipment-tab-active{border-bottom-color:#d3c19b;color:#f2f5ff}
+.equipment-tabs .equipment-tab:focus-visible{outline:2px solid #d3c19b;outline-offset:-3px}
+.glyphs-view{position:relative;z-index:1;display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto;padding:16px 18px 20px;color:#eaf2ff}
+.glyphs-heading{flex:none;text-align:center;padding:2px 8px 14px}
+.glyphs-heading h3{margin:0 0 5px;color:#f3e0b6;font:normal 25px Georgia,serif;text-shadow:0 2px 4px #000}
+.glyphs-heading p{margin:0;color:#a9bfdc;font:12px Arial,sans-serif}
+.glyph-tree{position:relative;flex:1;min-height:0;overflow:auto;padding:12px 6px 24px}
+.glyph-tree-root{
+  position:relative;z-index:1;width:min(230px,80%);margin:0 auto 30px;padding:12px 16px;
+  border:1px solid #bda36c;background:linear-gradient(145deg,#334d73,#122744);
+  box-shadow:inset 0 0 0 1px #d5c28a33,0 5px 15px #0008;text-align:center;
+  color:#f7e9c8;font:18px Georgia,serif;
+}
+.glyph-tree-root:after{content:"";position:absolute;left:50%;top:100%;height:31px;border-left:1px solid #b79b65}
+.glyph-tree-levels{position:relative;display:flex;flex-direction:column;gap:22px;max-width:680px;margin:0 auto}
+.glyph-tree-levels:before{content:"";position:absolute;left:50%;top:-1px;bottom:0;border-left:1px solid #92774c;opacity:.65}
+.glyph-tree-level{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:20px}
+.glyph-tree-level:before{content:"";position:absolute;top:10px;left:16.666%;right:16.666%;border-top:1px solid #92774c}
+.glyph-tree-node{
+  position:relative;z-index:1;min-width:0;min-height:104px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:4px;padding:9px 5px;
+  border:1px solid #52657f;background:linear-gradient(145deg,#192c47,#0a1930);
+  box-shadow:inset 0 0 0 1px #ffffff0b,0 3px 8px #0008;text-align:center;
+}
+.glyph-tree-node:before{content:"";position:absolute;left:50%;bottom:100%;height:21px;border-left:1px solid #92774c}
+.glyph-tree-node.unlocked{border-color:#c4a45e;background:linear-gradient(145deg,#594a2d,#292114);box-shadow:inset 0 0 0 1px #f5d99033,0 0 11px #d4b16b22}
+.glyph-node-icon{font-size:25px;line-height:1;color:#788aa5}
+.glyph-tree-node.unlocked .glyph-node-icon{color:#ffdc83;text-shadow:0 0 9px #e7b85a88}
+.glyph-tree-node strong{color:#dce9ff;font:bold 12px Georgia,serif;overflow-wrap:anywhere}
+.glyph-tree-node.unlocked strong{color:#ffedc3}
+.glyph-tree-node small{color:#8192a9;font:10px Arial,sans-serif}
+.glyph-tree-node.unlocked small{color:#d3b77c}
+@media(max-width:760px){
+  .equipment-tabs{gap:5px;padding-left:2px}
+  .equipment-tabs .equipment-tab{min-width:90px;font-size:16px;padding:4px 6px}
+  .glyphs-view{padding:10px 7px 14px}
+  .glyph-tree-node{min-height:86px;padding:6px 3px}
+  .glyph-tree-level{gap:6px}
+  .glyph-tree-node strong{font-size:10px}
+}
+
 /* Отображение изученных навыков персонажа */
 .equipment-skill-panel{
   width:min(260px,100%);
