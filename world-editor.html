@@ -1590,7 +1590,7 @@ $('duplicateBtn').addEventListener('click',()=>{
   state.objects.push(copy);
   if(o.type==='portal'){
     const linked=state.colliders.find(c=>c.portalId===o.id);
-    if(linked){state.colliders.push({...linked,id:id('portalCollider'),portalId:copy.id,x:copy.x,y:copy.y,destinations:Array.isArray(linked.destinations)?linked.destinations.map(d=>({...d})):[]});}
+    if(linked){state.colliders.push({...linked,id:id('portalCollider'),portalId:copy.id,x:copy.x,y:copy.y,mapButton:linked.mapButton?{...linked.mapButton}:undefined,destinations:Array.isArray(linked.destinations)?linked.destinations.map(d=>({...d})):[]});}
   }
   state.selected={kind:'object',id:copy.id};setDirty();syncInspector();draw();
 });
