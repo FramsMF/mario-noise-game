@@ -5568,9 +5568,25 @@ function updateOnlinePlayerCount() {
     return getAreaNameForX(player.x);
   }
 
+  function getPortalMapPoint(portal) {
+    const button = portal?.mapButton && typeof portal.mapButton === 'object'
+      ? portal.mapButton
+      : null;
+    const hasButtonX = button && button.x !== null && button.x !== '' && Number.isFinite(Number(button.x));
+    const hasButtonY = button && button.y !== null && button.y !== '' && Number.isFinite(Number(button.y));
+    if (hasButtonX && hasButtonY) {
+      return { x: Number(button.x), y: Number(button.y) };
+    }
+    // Старые порталы без Button используют точку у основания изображения,
+    // а не центр прямоугольника коллайдера.
+    return {
+      x: (Number(portal?.x) || 0) + Math.max(1, Number(portal?.width) || 1) / 2,
+      y: (Number(portal?.y) || 0) + Math.max(1, Number(portal?.height) || 1)
+    };
+  }
+
   function getPortalMapName(portal) {
-    const x = (Number(portal?.x) || 0) + Math.max(1, Number(portal?.width) || 1) / 2;
-    return getAreaNameForX(x);
+    return getAreaNameForX(getPortalMapPoint(portal).x);
   }
 
   function getMapPortalObjects(mode) {
@@ -5581,8 +5597,8 @@ function updateOnlinePlayerCount() {
     const focusX = typeof mapAreaFocusX === 'number' && Number.isFinite(mapAreaFocusX) ? mapAreaFocusX : player.x;
     const area = getAreaBoundsForX(focusX);
     return portals.filter(portal => {
-      const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
-      return x >= area.left && x < area.right;
+      const point = getPortalMapPoint(portal);
+      return point.x >= area.left && point.x < area.right;
     });
   }
 
@@ -5653,8 +5669,9 @@ function updateOnlinePlayerCount() {
   }
 
   function drawMapPortalPin(targetCtx, portal, transform, selected, trackMarker) {
-    const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
-    const y = (Number(portal.y) || 0) + Math.max(1, Number(portal.height) || 1) / 2;
+    const mapPoint = getPortalMapPoint(portal);
+    const x = mapPoint.x;
+    const y = mapPoint.y;
     const px = transform.ox + x * transform.scale;
     const py = transform.oy + y * transform.scale;
     targetCtx.save();
@@ -5686,7 +5703,8 @@ function updateOnlinePlayerCount() {
         x: px,
         y: py,
         worldX: x,
-        worldY: y
+        worldY: y,
+        mapButton: true
       });
     }
   }
