@@ -4507,7 +4507,24 @@ function updateOnlinePlayerCount() {
       .npc-quest-overlay{position:fixed;inset:0;z-index:14000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(12,8,4,.78);backdrop-filter:blur(3px);font-family:Georgia,'Times New Roman',serif}
       .npc-quest-overlay.open{display:flex}
       .npc-quest-card{position:relative;width:min(980px,96vw);height:min(760px,92vh);max-height:92vh;overflow:hidden;padding:8.5% 8.2% 7.5%;background:url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#4a321d;box-shadow:0 22px 65px #000b}
-      .npc-quest-close-hit{position:absolute;right:5.1%;top:3.3%;width:7%;height:8%;padding:0;border:0;background:transparent;cursor:pointer;z-index:5}
+      .npc-quest-close-hit{
+        position:absolute;right:4.1%;top:4%;z-index:6;
+        width:clamp(34px,4vw,44px);height:clamp(34px,4vw,44px);
+        display:grid;place-items:center;padding:0;
+        border:2px solid #e0c18a;border-radius:50%;
+        background:radial-gradient(circle at 35% 28%,#a77e4e 0%,#704a2c 58%,#3b2417 100%);
+        color:#fff0d2;font:30px/1 Arial,sans-serif;font-weight:normal;
+        text-shadow:0 2px 2px #241307;
+        box-shadow:inset 0 1px 3px #fff5d466,0 2px 8px #241307aa;
+        cursor:pointer;transition:transform .15s ease,filter .15s ease,box-shadow .15s ease;
+      }
+      .npc-quest-close-hit:hover{
+        filter:brightness(1.2);
+        transform:scale(1.07);
+        box-shadow:inset 0 1px 3px #fff5d488,0 0 0 2px #e4c58b55,0 3px 10px #241307cc;
+      }
+      .npc-quest-close-hit:active{transform:scale(.96)}
+      .npc-quest-close-hit:focus-visible{outline:2px solid #fff0c7;outline-offset:3px}
       .npc-quest-pages{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:5.2%;width:100%;height:100%;min-height:0}
       .npc-quest-left,.npc-quest-right{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:3% 2.5%}
       .npc-quest-section-title{flex:none;margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid #9a784a;color:#5b3b20;font:bold clamp(16px,2vw,23px) Georgia,serif;text-align:center;text-shadow:0 1px #fff4d2}
@@ -4523,7 +4540,7 @@ function updateOnlinePlayerCount() {
       .npc-quest-actions{display:flex;gap:8px;margin-top:12px}
       .npc-quest-actions button{width:100%;padding:10px 14px;border:2px ridge #a17b49;background:linear-gradient(#987346,#624522);color:#fff0cf;font:bold 14px Georgia,serif;cursor:pointer;text-shadow:0 1px #39230e}
       .npc-quest-actions button:hover{filter:brightness(1.1)}
-      @media(max-width:620px){.npc-quest-card{width:100vw;height:88vh;padding:14% 7% 10%}.npc-quest-pages{gap:3%;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.npc-quest-left,.npc-quest-right{padding:2% 1%}.npc-quest-entry{padding:8px 6px;font-size:11px}.npc-quest-description{font-size:12px;padding:7px}.npc-quest-meta,.npc-quest-status{font-size:10px}}
+      @media(max-width:620px){.npc-quest-card{width:100vw;height:88vh;padding:14% 7% 10%}.npc-quest-close-hit{right:5%;top:4%;width:36px;height:36px;font-size:26px}.npc-quest-pages{gap:3%;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.npc-quest-left,.npc-quest-right{padding:2% 1%}.npc-quest-entry{padding:8px 6px;font-size:11px}.npc-quest-description{font-size:12px;padding:7px}.npc-quest-meta,.npc-quest-status{font-size:10px}}
     `;
     document.head.appendChild(style);
 
@@ -4539,6 +4556,7 @@ function updateOnlinePlayerCount() {
     closeHit.type = 'button';
     closeHit.setAttribute('aria-label', 'Закрыть книгу');
     closeHit.title = 'Закрыть';
+    closeHit.textContent = '×';
     closeHit.addEventListener('click', () => overlay.classList.remove('open'));
 
     const pages = document.createElement('div');
