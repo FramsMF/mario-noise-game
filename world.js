@@ -2295,15 +2295,20 @@ function updateOnlinePlayerCount() {
 
   function getNpcQuestMarker(npc) {
     if (!npc || npc.type !== 'npc' || npc.shop?.enabled) return '';
-    const questName = String(npc.quest?.name || '').trim();
-    if (!questName) return '';
-    const questKey = normalizeQuestKey(questName);
+    const quests = getNpcQuests(npc);
+    if (!quests.length) return '';
     const currentProfile = ensurePlayerProfile();
-    if (isQuestCompleted(currentProfile, questKey)) return '';
     const active = currentProfile.activeQuest;
-    if (!active) return '?';
-    if (active.questKey !== questKey) return '';
-    return getQuestRequirementProgress(active).complete ? '!' : '';
+    const activeQuestForNpc = active && quests.some(quest =>
+      normalizeQuestKey(quest.name) === active.questKey
+    );
+    if (activeQuestForNpc) {
+      return getQuestRequirementProgress(active).complete ? '!' : '';
+    }
+    if (active) return '';
+    return quests.some(quest =>
+      !isQuestCompleted(currentProfile, normalizeQuestKey(quest.name))
+    ) ? '?' : '';
   }
 
   function drawNpcQuestMarker(marker, x, y) {
@@ -5266,16 +5271,24 @@ function updateOnlinePlayerCount() {
   function resolveCompletedQuest(entry) {
     if (entry && typeof entry === 'object') return entry;
     const questKey = String(entry || '');
-    const npc = editorObjects.find(item =>
-      item?.type === 'npc' && normalizeQuestKey(item.quest?.name) === questKey
-    );
+    let matchedNpc = null;
+    let matchedQuest = null;
+    for (const npc of editorObjects) {
+      if (npc?.type !== 'npc') continue;
+      const quest = getNpcQuests(npc).find(item => normalizeQuestKey(item.name) === questKey);
+      if (quest) {
+        matchedNpc = npc;
+        matchedQuest = quest;
+        break;
+      }
+    }
     return {
       questKey,
-      name: npc?.quest?.name || questKey || 'Выполненное задание',
-      npcName: npc?.name || 'НПС',
-      description: npc?.quest?.description || 'Задание выполнено.',
-      requirement: npc?.quest?.requirement || {},
-      reward: npc?.quest?.reward || {},
+      name: matchedQuest?.name || questKey || 'Выполненное задание',
+      npcName: matchedNpc?.name || 'НПС',
+      description: matchedQuest?.description || 'Задание выполнено.',
+      requirement: matchedQuest?.requirement || {},
+      reward: matchedQuest?.reward || {},
       completedAt: ''
     };
   }
@@ -5798,8 +5811,10 @@ function updateOnlinePlayerCount() {
 
       const x = transform.ox + worldX * transform.scale;
       const y = transform.oy + worldY * transform.scale;
-      const questName = String(npc.quest?.name || '').trim();
-      const completed = !!questName && isQuestCompleted(profile, normalizeQuestKey(questName));
+      const npcQuests = getNpcQuests(npc);
+      const completed = npcQuests.length > 0 && npcQuests.every(quest =>
+        isQuestCompleted(profile, normalizeQuestKey(quest.name))
+      );
 
       targetCtx.save();
       targetCtx.textAlign = 'center';
@@ -6036,7 +6051,7 @@ function updateOnlinePlayerCount() {
     if (!npc) {
       npc = editorRenderObjects.find(item =>
         item.type === 'npc' &&
-        (normalizeQuestKey(item.quest?.name) === active.questKey || String(item.name || '') === String(active.npcName || ''))
+        (getNpcQuests(item).some(quest => normalizeQuestKey(quest.name) === active.questKey) || String(item.name || '') === String(active.npcName || ''))
       );
     }
     if (npc) {
