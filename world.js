@@ -326,6 +326,7 @@
         y: Number(player.y) || WORLD_H / 2,
         inventory: [],
         equipment: {},
+        skills: [],
         mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
         completedQuests: [],
         activeQuest: null,
@@ -533,6 +534,14 @@ function updateOnlinePlayerCount() {
     return restored;
   }
 
+  function normalizeSkillNumbers(values) {
+    const source = Array.isArray(values) ? values : [];
+    return [...new Set(source
+      .map(value => Math.floor(Number(value)))
+      .filter(value => Number.isInteger(value) && value > 0 && value <= 99))]
+      .sort((a, b) => a - b);
+  }
+
   function buildPlayerProfileSnapshot() {
     const profile = ensurePlayerProfile();
     return {
@@ -550,6 +559,7 @@ function updateOnlinePlayerCount() {
       mobKills: profile.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
       activeQuest: profile.activeQuest || null,
+      skills: normalizeSkillNumbers(profile.skills),
       friends: Array.isArray(profile.friends) ? profile.friends : [],
       clanId: String(profile.clanId || ''),
       shopBuyback: profile.shopBuyback && typeof profile.shopBuyback === 'object' ? profile.shopBuyback : {},
@@ -578,6 +588,7 @@ function updateOnlinePlayerCount() {
       },
       completedQuests: Array.isArray(profile.completedQuests) ? profile.completedQuests : [],
       activeQuest: profile.activeQuest && typeof profile.activeQuest === 'object' ? profile.activeQuest : null,
+      skills: normalizeSkillNumbers(profile.skills),
       friends: Array.isArray(profile.friends) ? profile.friends : [],
       clanId: String(profile.clanId || '')
     };
@@ -594,6 +605,7 @@ function updateOnlinePlayerCount() {
     if (!loadedAccountProfile) loadedAccountProfile = {};
     if (!Array.isArray(loadedAccountProfile.inventory)) loadedAccountProfile.inventory = [];
     if (!loadedAccountProfile.equipment || typeof loadedAccountProfile.equipment !== 'object') loadedAccountProfile.equipment = {};
+    loadedAccountProfile.skills = normalizeSkillNumbers(loadedAccountProfile.skills);
     if (!Array.isArray(loadedAccountProfile.completedQuests)) loadedAccountProfile.completedQuests = [];
     if (!Array.isArray(loadedAccountProfile.friends)) loadedAccountProfile.friends = [];
     if (loadedAccountProfile.clanId == null) loadedAccountProfile.clanId = '';
@@ -3076,21 +3088,27 @@ function updateOnlinePlayerCount() {
       .toLocaleUpperCase('ru-RU');
   }
 
+  function getTaskSkillNumber(taskId) {
+    const match = String(taskId || '').match(/\.(\d+)$/);
+    return match ? Number(match[1]) : 0;
+  }
+
+  function getAvailableTaskIds() {
+    const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
+    // До получения первого навыка сохраняем стартовую доступность всех заданий.
+    // После открытия навыков игроку выпадают только соответствующие номера.
+    if (!skills.length) return TASK_IDS.slice();
+    return TASK_IDS.filter(taskId => skills.includes(getTaskSkillNumber(taskId)));
+  }
+
   function chooseRandomTask() {
-    if (!TASK_IDS.length) return '';
+    const available = getAvailableTaskIds();
+    if (!available.length) return '';
 
-    let choices = TASK_IDS.filter(
-      id => id !== previousTaskId
-    );
+    let choices = available.filter(id => id !== previousTaskId);
+    if (!choices.length) choices = available;
 
-    if (!choices.length) {
-      choices = TASK_IDS;
-    }
-
-    const id = choices[
-      Math.floor(Math.random() * choices.length)
-    ];
-
+    const id = choices[Math.floor(Math.random() * choices.length)];
     previousTaskId = id;
     return id;
   }
@@ -3180,6 +3198,13 @@ function updateOnlinePlayerCount() {
 
   function startBattle(mob) {
     if (!mob?.alive || !battleOverlay) return;
+    if (!getAvailableTaskIds().length) {
+      const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
+      if (message) message.textContent = skills.length
+        ? `Для навыков №${skills.join(', №')} пока нет заданий. Проверь номера файлов в assets/tasks.`
+        : 'Для боя пока нет доступных заданий.';
+      return;
+    }
 
     currentBattleMob = mob;
 
@@ -4547,6 +4572,10 @@ function updateOnlinePlayerCount() {
       const item = getQuestItem(reward.itemId);
       return `Награда: ${Math.max(1, Number(reward.count) || 1)} шт. «${item.name}» ${item.icon}`;
     }
+    if (reward.type === 'skill') {
+      const skillNumber = Math.max(1, Math.floor(Number(reward.skillNumber ?? reward.skillId ?? reward.number) || 1));
+      return `Награда: навык №${skillNumber} ✦`;
+    }
     return `Награда: ${Math.max(1, Number(reward.coins) || 1)} ОГЭшек 🪙`;
   }
 
@@ -4693,16 +4722,38 @@ function updateOnlinePlayerCount() {
     }
 
     function inventoryEntries(){
-      return ensurePlayerProfile().inventory.map(entry=>{
-        const id=typeof entry==='string'?entry:String(entry.itemId||entry.id||'');
-        const info=getQuestItem(id);
-        const quantity=typeof entry==='string'?1:Math.max(1,Number(entry.quantity??entry.count??1)||1);
-        const equipped=Object.values(ensurePlayerProfile().equipment||{}).some(value=>{
-          const equippedId=typeof value==='string'?value:String(value?.itemId||value?.id||'');
-          return equippedId===id;
+      const inventory = Array.isArray(ensurePlayerProfile().inventory)
+        ? ensurePlayerProfile().inventory
+        : [];
+      const grouped = new Map();
+      for (const entry of inventory) {
+        if (entry == null) continue;
+        const id = typeof entry === 'string'
+          ? entry
+          : String(entry.itemId || entry.id || entry.item_id || '');
+        if (!id) continue;
+        const info = getQuestItem(id);
+        const quantity = typeof entry === 'string'
+          ? 1
+          : Math.max(1, Number(entry.quantity ?? entry.count ?? 1) || 1);
+        const existing = grouped.get(id);
+        if (existing) {
+          existing.quantity += quantity;
+          continue;
+        }
+        // Экипировка хранится отдельно от массива inventory, поэтому
+        // предметы из сумки доступны для продажи даже при наличии такого
+        // же экземпляра в одном из слотов экипировки.
+        grouped.set(id, {
+          ...info,
+          ...(typeof entry === 'object' ? entry : {}),
+          id,
+          itemId: id,
+          quantity,
+          equipped: false
         });
-        return {...info,...(typeof entry==='object'?entry:{}),id,itemId:id,quantity,equipped};
-      });
+      }
+      return [...grouped.values()];
     }
     function iconNode(item,size=36){
       if(item.image){
@@ -4773,7 +4824,10 @@ function updateOnlinePlayerCount() {
           grid.appendChild(button);
         });
         renderCart(sellCart,'sell');
-        const sum=[...sellCart.entries()].reduce((n,[id,q])=>{const item=getQuestItem(id);return n+Math.max(1,Math.floor((Number(item.price)||10)/2))*q;},0);
+        const sum=[...sellCart.entries()].reduce((n,[id,q])=>{
+          const item=inventory.find(entry=>entry.id===id)||getQuestItem(id);
+          return n+Math.max(1,Math.floor((Number(item.price)||10)/2))*q;
+        },0);
         totalLabel.textContent='Выручка';totalValue.textContent=sum.toLocaleString('ru-RU')+' ОГЭшек';
         confirmButton.textContent='Продать';confirmButton.disabled=!sellCart.size;
         cancelButton.disabled=!sellCart.size;
@@ -4824,7 +4878,9 @@ function updateOnlinePlayerCount() {
     function renderCart(source,mode){
       if(!source.size){const empty=document.createElement('div');empty.className='npc-shop-empty';empty.textContent='Список пуст';cartGrid.appendChild(empty);return;}
       for(const [id,value] of source){
-        const item=mode==='buy'?value.item:getQuestItem(id);
+        const item=mode==='buy'
+          ? value.item
+          : (inventoryEntries().find(entry=>entry.id===id)||getQuestItem(id));
         const quantity=mode==='buy'?value.quantity:value;
         const box=document.createElement('div');box.className='npc-shop-cart-item';
         box.append(iconNode(item,27));
@@ -4911,12 +4967,21 @@ function updateOnlinePlayerCount() {
     }
 
     const reward = active.reward || {};
-    if (reward.type === 'item') {
+    let rewardMessage = 'Награда получена.';
+    if (reward.type === 'skill') {
+      const skillNumber = Math.max(1, Math.floor(Number(reward.skillNumber ?? reward.skillId ?? reward.number) || 1));
+      profile.skills = normalizeSkillNumbers(profile.skills);
+      if (!profile.skills.includes(skillNumber)) profile.skills.push(skillNumber);
+      profile.skills = normalizeSkillNumbers(profile.skills);
+      rewardMessage = `Получен навык №${skillNumber}.`;
+    } else if (reward.type === 'item') {
       const rewardCount = Math.max(1, Number(reward.count) || 1);
       addInventoryItem(reward.itemId, rewardCount, false);
+      rewardMessage = 'Предметная награда получена.';
     } else {
       coins += Math.max(1, Number(reward.coins) || 1);
       updateCoins();
+      rewardMessage = 'ОГЭшки получены.';
     }
 
     if (!isQuestCompleted(profile, questKey)) {
@@ -4933,9 +4998,9 @@ function updateOnlinePlayerCount() {
     profile.activeQuest = null;
     savePlayerProfile(true);
     refreshQuestJournalIfOpen();
-    if (message) message.textContent = `Квест «${active.name}» выполнен. Награда получена.`;
+    if (message) message.textContent = `Квест «${active.name}» выполнен. ${rewardMessage}`;
     renderNpcQuestDialog(npc);
-    if (npcQuestDialog) npcQuestDialog.status.textContent = `Квест «${active.name}» выполнен! Награда получена. Теперь можно брать другие задания.`;
+    if (npcQuestDialog) npcQuestDialog.status.textContent = `Квест «${active.name}» выполнен! ${rewardMessage} Теперь можно брать другие задания.`;
     const inventory = document.getElementById('inventoryGrid');
     if (inventory && document.getElementById('worldPanelOverlay')?.classList.contains('open')) {
       inventory.replaceChildren();
@@ -5973,6 +6038,7 @@ function updateOnlinePlayerCount() {
   const inventoryPlayerHp = document.getElementById('inventoryPlayerHp');
   const inventoryPlayerHpText = document.getElementById('inventoryPlayerHpText');
   const inventoryPlayerCoins = document.getElementById('inventoryPlayerCoins');
+  const inventoryPlayerSkills = document.getElementById('inventoryPlayerSkills');
   const inventoryGrid = document.getElementById('inventoryGrid');
   const mapPanelContent = document.getElementById('mapPanelContent');
   const largeMapCanvas = document.getElementById('largeMapCanvas');
@@ -6107,6 +6173,23 @@ function updateOnlinePlayerCount() {
     if (inventoryPlayerHp) inventoryPlayerHp.style.width = `${Math.max(0, Math.min(100, playerHp / maxHp * 100))}%`;
     if (inventoryPlayerHpText) inventoryPlayerHpText.textContent = `${Math.max(0, Number(playerHp) || 0)} / ${maxHp}`;
     if (inventoryPlayerCoins) inventoryPlayerCoins.textContent = String(Math.max(0, Number(coins) || 0));
+    if (inventoryPlayerSkills) {
+      inventoryPlayerSkills.replaceChildren();
+      const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
+      if (!skills.length) {
+        const empty = document.createElement('span');
+        empty.className = 'equipment-skill-empty';
+        empty.textContent = 'Пока не изучены';
+        inventoryPlayerSkills.appendChild(empty);
+      } else {
+        for (const skillNumber of skills) {
+          const chip = document.createElement('span');
+          chip.className = 'equipment-skill-chip';
+          chip.textContent = `Навык №${skillNumber}`;
+          inventoryPlayerSkills.appendChild(chip);
+        }
+      }
+    }
     const attackValue = document.getElementById('equipmentAttackValue');
     const defenseValue = document.getElementById('equipmentDefenseValue');
     const hpValue = document.getElementById('equipmentHpValue');
