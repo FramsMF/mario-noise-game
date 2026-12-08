@@ -133,7 +133,16 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
             </div>
           </div>
           <div id="npcQuestInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
-            <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ НПС И КВЕСТА</div>
+            <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ НПС И КВЕСТОВ</div>
+            <div class="field">
+              <label for="npcQuestSelect">Квесты этого НПС</label>
+              <select id="npcQuestSelect"></select>
+              <div class="grid2" style="margin-top:6px">
+                <button id="addNpcQuestBtn" type="button">＋ Добавить квест</button>
+                <button id="deleteNpcQuestBtn" type="button" class="danger">Удалить выбранный</button>
+              </div>
+              <div class="small muted">У одного НПС может быть несколько независимых заданий. Выбери квест в списке, чтобы изменить его условия и награду.</div>
+            </div>
             <div class="checkrow"><input id="npcShopEnabled" type="checkbox"><label for="npcShopEnabled">Этот НПС — продавец</label></div>
             <div id="npcShopSettings" class="hidden">
               <div class="small muted" style="margin:5px 0 8px">Выбери конкретные предметы, которые продаёт этот торговец. Список независим от других НПС. Для каждого товара можно задать свою цену.</div>
@@ -352,6 +361,7 @@ const state = {
 
 let activeWorldId = "main";
 let activeWorldName = "Основной мир";
+let selectedNpcQuestIndex = 0;
 let worldCatalog = [
   { id: "main", name: "Основной мир", builtIn: true },
   { id: "golem-dungeon", name: "Подземелье големов", builtIn: true, file: "golem-dungeon.json" }
@@ -391,10 +401,23 @@ function normalizeQuestTitle(value) {
   return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
 }
 
-function uniqueNpcQuestTitle(base = 'Новое задание', excludeId = null) {
-  const used = new Set(state.objects
-    .filter(obj => obj.type === 'npc' && obj.id !== excludeId)
-    .map(obj => normalizeQuestTitle(obj.quest?.name)));
+function getEditorNpcQuests(obj) {
+  if (Array.isArray(obj?.quests)) return obj.quests.filter(quest => quest && typeof quest === 'object');
+  return obj?.quest && typeof obj.quest === 'object' ? [obj.quest] : [];
+}
+
+function uniqueNpcQuestTitle(base = 'Новое задание', excludeId = null, extraQuests = []) {
+  const used = new Set();
+  for (const npc of state.objects.filter(obj => obj.type === 'npc' && obj.id !== excludeId)) {
+    for (const quest of getEditorNpcQuests(npc)) {
+      const key = normalizeQuestTitle(quest.name);
+      if (key) used.add(key);
+    }
+  }
+  for (const quest of extraQuests) {
+    const key = normalizeQuestTitle(quest?.name);
+    if (key) used.add(key);
+  }
   const cleanBase = String(base || 'Новое задание').trim() || 'Новое задание';
   if (!used.has(normalizeQuestTitle(cleanBase))) return cleanBase;
   let number = 2;
@@ -404,6 +427,31 @@ function uniqueNpcQuestTitle(base = 'Новое задание', excludeId = nul
     candidate = `${cleanBase} ${number}`;
   }
   return candidate;
+}
+
+function readNpcQuestForm() {
+  return {
+    name: String($('npcQuestName').value || '').trim().slice(0, 80),
+    description: String($('npcQuestDescription').value || '').trim().slice(0, 1000),
+    requirement: $('npcRequirementType').value === 'item'
+      ? {type:'item',itemId:$('npcRequiredItem').value,count:clamp(Math.floor(Number($('npcRequiredItemCount').value)||1),1,999)}
+      : {type:'kill',mobType:$('npcRequiredMob').value,count:clamp(Math.floor(Number($('npcRequiredMobCount').value)||1),1,999)},
+    reward: $('npcRewardType').value === 'item'
+      ? {type:'item',itemId:$('npcRewardItem').value,count:clamp(Math.floor(Number($('npcRewardItemCount').value)||1),1,999)}
+      : $('npcRewardType').value === 'skill'
+        ? {type:'skill',skillNumber:clamp(Math.floor(Number($('npcRewardSkillNumber').value)||1),1,99)}
+        : {type:'coins',coins:clamp(Math.floor(Number($('npcRewardCoins').value)||1),1,999999)}
+  };
+}
+
+function saveNpcQuestFormToObject(obj) {
+  if (!obj || obj.type !== 'npc') return [];
+  const quests = getEditorNpcQuests(obj).slice();
+  if (quests[selectedNpcQuestIndex]) quests[selectedNpcQuestIndex] = readNpcQuestForm();
+  else quests.push(readNpcQuestForm());
+  obj.quests = quests;
+  obj.quest = quests[0] || null;
+  return quests;
 }
 
 function defaultNpcQuest(name = 'Новое задание') {
@@ -969,7 +1017,20 @@ function syncInspector() {
     }
   }
   if(!isCollider && obj.type==='npc'){
-    const quest=obj.quest||defaultNpcQuest();
+    const quests=getEditorNpcQuests(obj);
+    if(!quests.length) quests.push(defaultNpcQuest(uniqueNpcQuestTitle('Новое задание',obj.id)));
+    selectedNpcQuestIndex=clamp(selectedNpcQuestIndex,0,quests.length-1);
+    const questSelect=$('npcQuestSelect');
+    questSelect.replaceChildren();
+    quests.forEach((quest,index)=>{
+      const option=document.createElement('option');
+      option.value=String(index);
+      option.textContent=`${index+1}. ${quest.name||'Без названия'}`;
+      questSelect.appendChild(option);
+    });
+    questSelect.value=String(selectedNpcQuestIndex);
+    $('deleteNpcQuestBtn').disabled=quests.length<=1;
+    const quest=quests[selectedNpcQuestIndex]||defaultNpcQuest();
     const requirement=quest.requirement||{};
     const reward=quest.reward||{};
     $('npcQuestName').value=quest.name||'';
@@ -1068,8 +1129,9 @@ function addNpcAt(asset,x,y,w=null,h=null) {
     width:Math.max(1,Math.round(w??size.w)),
     height:Math.max(1,Math.round(h??size.h)),
     visible:true,solid:false,opacity:1,
-    quest:defaultNpcQuest(uniqueNpcQuestTitle('Новое задание'))
+    quests:[defaultNpcQuest(uniqueNpcQuestTitle('Новое задание'))]
   };
+  obj.quest=obj.quests[0];
   snapshot();state.objects.push(obj);state.selected={kind:'object',id:obj.id};
   setDirty();syncInspector();draw();return obj;
 }
@@ -1107,12 +1169,30 @@ function loadCurrentLayout() {
 
 function applyInspector() {
   const obj=findSelected();if(!obj)return;
+  let npcQuestsToSave=null;
   if(state.selected.kind!=='collider' && obj.type==='npc'){
-    const title=String($('npcQuestName').value||'').trim();
-    if(!title && !$('npcShopEnabled').checked){alert('Укажи название квеста или включи режим продавца.');$('npcQuestName').focus();return;}
-    const key=normalizeQuestTitle(title);
-    const duplicate=title && state.objects.find(other=>other.type==='npc' && other.id!==obj.id && normalizeQuestTitle(other.quest?.name)===key);
-    if(duplicate){alert('Название квеста должно быть уникальным. У другого НПС уже есть такое задание.');$('npcQuestName').focus();return;}
+    npcQuestsToSave=getEditorNpcQuests(obj).slice();
+    if(npcQuestsToSave[selectedNpcQuestIndex]) npcQuestsToSave[selectedNpcQuestIndex]=readNpcQuestForm();
+    else npcQuestsToSave.push(readNpcQuestForm());
+    const shopEnabled=$('npcShopEnabled').checked;
+    const names=npcQuestsToSave.map(quest=>normalizeQuestTitle(quest?.name)).filter(Boolean);
+    if(!shopEnabled && npcQuestsToSave.some(quest=>!normalizeQuestTitle(quest?.name))){
+      alert('Укажи название каждому квесту НПС.');$('npcQuestName').focus();return;
+    }
+    if(new Set(names).size!==names.length){
+      alert('У этого НПС есть квесты с одинаковыми названиями. Названия должны быть уникальными.');$('npcQuestName').focus();return;
+    }
+    const otherNames=new Set();
+    for(const other of state.objects.filter(item=>item.type==='npc'&&item.id!==obj.id)){
+      for(const quest of getEditorNpcQuests(other)){
+        const key=normalizeQuestTitle(quest?.name);
+        if(key)otherNames.add(key);
+      }
+    }
+    const duplicate=names.find(key=>otherNames.has(key));
+    if(duplicate){
+      alert('Название одного из квестов уже используется у другого НПС. Названия должны быть уникальными.');$('npcQuestName').focus();return;
+    }
   }
   snapshot();
   obj.name=$('objName').value;
@@ -1146,23 +1226,9 @@ function applyInspector() {
       if(!Array.isArray(obj.masks)) obj.masks=[];
     }
     if(obj.type==='npc'){
-      obj.shop={
-        enabled:$('npcShopEnabled').checked,
-        items:readNpcShopItems(),
-        categories:[]
-      };
-      obj.quest={
-        name:String($('npcQuestName').value||'').trim().slice(0,80),
-        description:String($('npcQuestDescription').value||'').trim().slice(0,1000),
-        requirement:$('npcRequirementType').value==='item'
-          ? {type:'item',itemId:$('npcRequiredItem').value,count:clamp(Math.floor(Number($('npcRequiredItemCount').value)||1),1,999)}
-          : {type:'kill',mobType:$('npcRequiredMob').value,count:clamp(Math.floor(Number($('npcRequiredMobCount').value)||1),1,999)},
-        reward:$('npcRewardType').value==='item'
-          ? {type:'item',itemId:$('npcRewardItem').value,count:clamp(Math.floor(Number($('npcRewardItemCount').value)||1),1,999)}
-          : $('npcRewardType').value==='skill'
-            ? {type:'skill',skillNumber:clamp(Math.floor(Number($('npcRewardSkillNumber').value)||1),1,99)}
-            : {type:'coins',coins:clamp(Math.floor(Number($('npcRewardCoins').value)||1),1,999999),itemId:'health_potion',count:1}
-      };
+      obj.shop={enabled:$('npcShopEnabled').checked,items:readNpcShopItems(),categories:[]};
+      obj.quests=npcQuestsToSave||[];
+      obj.quest=obj.quests[0]||null;
     }
   }
   setDirty();syncInspector();draw();
@@ -1193,7 +1259,7 @@ function buildExport() {
     camera:{zoom:0.68,focusX:0.5,focusY:0.72},
     editorSettings:{mapsLocked:state.mapsLocked,cloudsConfigured:activeWorldId==='main'},
     itemCatalog:state.itemCatalog.map(item=>({...item,drops:{...(item.drops||{})}})),
-    objects:state.objects.map(o=>({...o,masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined})),
+    objects:state.objects.map(o=>({...o,masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,quests:Array.isArray(o.quests)?JSON.parse(JSON.stringify(o.quests)):undefined})),
     colliders:state.colliders.map(c=>({...c,destinations:Array.isArray(c.destinations)?c.destinations.map(d=>({...d})):[]}))
   };
 }
@@ -1412,7 +1478,10 @@ function importData(data) {
         width:Math.max(1,Number(mask.width)||1),height:Math.max(1,Number(mask.height)||1)
       })):[]
     }:{}),
-    quest:obj.type==='npc'?(obj.quest||defaultNpcQuest()):obj.quest
+    quest:obj.type==='npc'?(obj.quest||(Array.isArray(obj.quests)?obj.quests[0]:null)||defaultNpcQuest()):obj.quest,
+    quests:obj.type==='npc'
+      ? (Array.isArray(obj.quests)?obj.quests.map(quest=>({...quest,requirement:{...(quest.requirement||{})},reward:{...(quest.reward||{})}})):[obj.quest||defaultNpcQuest()])
+      : obj.quests
   }));
   state.colliders=Array.isArray(data.colliders)?data.colliders.map(c=>({...c,type:c.type||'solid',destinations:Array.isArray(c.destinations)?c.destinations:[]})):[];
   state.mapsLocked=!!data.editorSettings?.mapsLocked;
@@ -1568,6 +1637,30 @@ $('portalDestinations').addEventListener('change',()=>{
   $('colliderDestinations').value=$('portalDestinations').value;
   applyInspector();
 });
+$('npcQuestSelect').addEventListener('change',e=>{
+  const obj=findSelected();if(!obj||obj.type!=='npc'||state.selected?.kind==='collider')return;
+  const next=clamp(Math.floor(Number(e.target.value)||0),0,Math.max(0,getEditorNpcQuests(obj).length-1));
+  if(next===selectedNpcQuestIndex)return;
+  snapshot();saveNpcQuestFormToObject(obj);selectedNpcQuestIndex=next;setDirty();syncInspector();draw();
+});
+$('addNpcQuestBtn').addEventListener('click',()=>{
+  const obj=findSelected();if(!obj||obj.type!=='npc'||state.selected?.kind==='collider')return;
+  snapshot();
+  const quests=saveNpcQuestFormToObject(obj);
+  const name=uniqueNpcQuestTitle('Новое задание',obj.id,quests);
+  quests.push(defaultNpcQuest(name));
+  obj.quests=quests;obj.quest=quests[0]||null;selectedNpcQuestIndex=quests.length-1;
+  setDirty();syncInspector();draw();
+});
+$('deleteNpcQuestBtn').addEventListener('click',()=>{
+  const obj=findSelected();if(!obj||obj.type!=='npc'||state.selected?.kind==='collider')return;
+  const quests=getEditorNpcQuests(obj).slice();
+  if(quests.length<=1){alert('У НПС должен остаться хотя бы один квест.');return;}
+  if(!confirm('Удалить выбранный квест у этого НПС?'))return;
+  snapshot();quests.splice(selectedNpcQuestIndex,1);obj.quests=quests;obj.quest=quests[0]||null;
+  selectedNpcQuestIndex=Math.max(0,Math.min(selectedNpcQuestIndex,quests.length-1));
+  setDirty();syncInspector();draw();
+});
 $('resetPortalButtonPoint').addEventListener('click',()=>{
   const collider=findSelected();
   if(!collider||state.selected?.kind!=='collider'||collider.type!=='portal')return;
@@ -1586,13 +1679,16 @@ $('duplicateBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
   snapshot();
   const copy={...o,id:id(o.type),x:o.x+30,y:o.y+30,name:o.name+' (копия)',masks:Array.isArray(o.masks)?o.masks.map(mask=>({...mask})):undefined,quest:o.quest?JSON.parse(JSON.stringify(o.quest)):undefined,shop:o.shop?JSON.parse(JSON.stringify(o.shop)):undefined};
-  if(copy.quest){copy.quest.name=uniqueNpcQuestTitle(`${copy.quest.name||'Квест'} (копия)`);}
+  if(o.type==='npc'){
+    copy.quests=getEditorNpcQuests(o).map(quest=>({...quest,name:uniqueNpcQuestTitle(`${quest.name||'Квест'} (копия)`)}));
+    copy.quest=copy.quests[0]||null;
+  }
   state.objects.push(copy);
   if(o.type==='portal'){
     const linked=state.colliders.find(c=>c.portalId===o.id);
     if(linked){state.colliders.push({...linked,id:id('portalCollider'),portalId:copy.id,x:copy.x,y:copy.y,mapButton:linked.mapButton?{...linked.mapButton}:undefined,destinations:Array.isArray(linked.destinations)?linked.destinations.map(d=>({...d})):[]});}
   }
-  state.selected={kind:'object',id:copy.id};setDirty();syncInspector();draw();
+  state.selected={kind:'object',id:copy.id};selectedNpcQuestIndex=0;setDirty();syncInspector();draw();
 });
 $('bringFrontBtn').addEventListener('click',()=>{
   const o=findSelected();if(!o||state.selected.kind==='collider')return;
