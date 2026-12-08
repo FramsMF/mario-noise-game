@@ -1322,17 +1322,21 @@
       "opacity": 1,
       "quest": {
         "name": "Изучение навыка №1",
-        "description": "Докажи, что можешь владеть навыком умений. Отправляйся в подземелье с големами",
+        "description": "Докажи, что можешь владеть навыком умений. Отправляйся в подземелье за големами",
         "requirement": {
-          "type": "item",
-          "itemId": "healing_herb",
+          "type": "kill",
+          "mobType": "golem",
           "count": 1
         },
         "reward": {
-          "type": "item",
-          "itemId": "health_potion",
-          "count": 15
+          "type": "skill",
+          "skillNumber": 1
         }
+      },
+      "shop": {
+        "enabled": false,
+        "items": [],
+        "categories": []
       }
     },
     {
