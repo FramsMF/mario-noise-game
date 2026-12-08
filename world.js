@@ -2272,6 +2272,39 @@ function updateOnlinePlayerCount() {
     }
   }
 
+  function getNpcQuestMarker(npc) {
+    if (!npc || npc.type !== 'npc' || npc.shop?.enabled) return '';
+    const questName = String(npc.quest?.name || '').trim();
+    if (!questName) return '';
+    const questKey = normalizeQuestKey(questName);
+    const currentProfile = ensurePlayerProfile();
+    if (isQuestCompleted(currentProfile, questKey)) return '';
+    const active = currentProfile.activeQuest;
+    if (!active) return '?';
+    if (active.questKey !== questKey) return '';
+    return getQuestRequirementProgress(active).complete ? '!' : '';
+  }
+
+  function drawNpcQuestMarker(marker, x, y) {
+    if (!marker) return;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.font = 'bold 25px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#2c1b0c';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 2;
+    ctx.strokeText(marker, x, y);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = marker === '!' ? '#ffe45c' : '#ffd84b';
+    ctx.fillText(marker, x, y);
+    ctx.restore();
+  }
+
   function drawEditorObjects() {
     for (const obj of editorRenderObjects) {
       if (!isCurrentAreaObject(obj)) continue;
@@ -2280,6 +2313,7 @@ function updateOnlinePlayerCount() {
         const labelX = Number(obj.x) + Number(obj.width) / 2 - camera.x;
         const labelY = Number(obj.y) - camera.y - 12;
         drawNameLabel(String(obj.name || 'НПС'), labelX, labelY, obj.shop?.enabled ? 'Торговец' : 'Задание');
+        drawNpcQuestMarker(getNpcQuestMarker(obj), labelX, labelY - 29);
       }
     }
   }
@@ -4032,6 +4066,7 @@ function updateOnlinePlayerCount() {
     drawEditorClouds();
     drawDecorations();
     drawEditorObjects();
+    drawQuestGuide();
     drawMobs();
     drawOtherPlayers();
     drawPlayer();
@@ -4893,7 +4928,11 @@ function updateOnlinePlayerCount() {
     profile.activeQuest = {
       questKey,
       name,
+      npcId: String(npc.id || ''),
       npcName: String(npc.name || 'НПС'),
+      npcWorldId: currentWorldId,
+      npcX: (Number(npc.x) || 0) + Math.max(1, Number(npc.width) || 1) / 2,
+      npcY: (Number(npc.y) || 0) + Math.max(1, Number(npc.height) || 1) * 0.82,
       description: String(quest.description || ''),
       requirement: JSON.parse(JSON.stringify(quest.requirement || { type: 'kill', mobType: 'any', count: 1 })),
       reward: JSON.parse(JSON.stringify(quest.reward || { type: 'coins', coins: 10 })),
