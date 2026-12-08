@@ -692,6 +692,15 @@ function updateOnlinePlayerCount() {
     return remaining === 0;
   }
 
+  function getNpcQuests(npc) {
+    const source = Array.isArray(npc?.quests)
+      ? npc.quests
+      : (npc?.quest && typeof npc.quest === 'object' ? [npc.quest] : []);
+    return source.filter(quest =>
+      quest && typeof quest === 'object' && String(quest.name || '').trim()
+    );
+  }
+
   function normalizeQuestKey(name) {
     return String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
   }
@@ -4483,6 +4492,7 @@ function updateOnlinePlayerCount() {
   let npcQuestDialog = null;
   let currentNpcObject = null;
   let npcQuestActionMode = '';
+  let npcQuestSelectedKey = '';
 
   function ensureNpcQuestDialog() {
     if (npcQuestDialog) return npcQuestDialog;
@@ -4558,8 +4568,12 @@ function updateOnlinePlayerCount() {
     action.type = 'button';
     action.addEventListener('click', () => {
       if (!currentNpcObject) return;
-      if (npcQuestActionMode === 'accept') acceptNpcQuest(currentNpcObject);
-      else if (npcQuestActionMode === 'turnin') turnInNpcQuest(currentNpcObject);
+      const selectedQuest = getNpcQuests(currentNpcObject).find(quest =>
+        normalizeQuestKey(quest.name) === npcQuestSelectedKey
+      );
+      if (!selectedQuest) return;
+      if (npcQuestActionMode === 'accept') acceptNpcQuest(currentNpcObject, selectedQuest);
+      else if (npcQuestActionMode === 'turnin') turnInNpcQuest(currentNpcObject, selectedQuest);
     });
     actions.append(action);
     right.append(title, npcName, description, requirement, reward, status, actions);
@@ -4602,38 +4616,77 @@ function updateOnlinePlayerCount() {
     return `Награда: ${Math.max(1, Number(reward.coins) || 1)} ОГЭшек 🪙`;
   }
 
-  function renderNpcQuestDialog(npc) {
+  function renderNpcQuestDialog(npc, requestedQuestKey = '') {
     const dialog = ensureNpcQuestDialog();
-    const quest = npc?.quest || {};
-    const questName = String(quest.name || '').trim();
-    const questKey = normalizeQuestKey(questName);
+    const quests = getNpcQuests(npc);
     const profile = ensurePlayerProfile();
-    const completed = isQuestCompleted(profile, questKey);
     const active = profile.activeQuest;
+    const availableKeys = new Set(quests.map(quest => normalizeQuestKey(quest.name)));
+
+    let selectedKey = String(requestedQuestKey || '');
+    if (!availableKeys.has(selectedKey)) {
+      if (active?.questKey && availableKeys.has(active.questKey)) {
+        selectedKey = active.questKey;
+      } else if (availableKeys.has(npcQuestSelectedKey)) {
+        selectedKey = npcQuestSelectedKey;
+      } else {
+        const firstUncompleted = quests.find(quest =>
+          !isQuestCompleted(profile, normalizeQuestKey(quest.name))
+        );
+        selectedKey = normalizeQuestKey((firstUncompleted || quests[0])?.name || '');
+      }
+    }
+    npcQuestSelectedKey = selectedKey;
 
     dialog.questList.replaceChildren();
-    const entry = document.createElement('button');
-    entry.type = 'button';
-    entry.className = 'npc-quest-entry active';
-    entry.innerHTML = '';
-    const entryName = document.createElement('span');
-    entryName.textContent = questName || 'Новое задание';
-    const entryState = document.createElement('small');
-    entryState.textContent = completed ? 'Выполнено' : active?.questKey === questKey ? 'В процессе' : 'Доступно';
-    entry.append(entryName, entryState);
-    dialog.questList.appendChild(entry);
+    if (!quests.length) {
+      const empty = document.createElement('div');
+      empty.className = 'npc-quest-empty';
+      empty.textContent = 'У этого персонажа пока нет заданий. Добавь квесты в редакторе мира.';
+      dialog.questList.appendChild(empty);
+    } else {
+      quests.forEach((quest, index) => {
+        const questKey = normalizeQuestKey(quest.name);
+        const completed = isQuestCompleted(profile, questKey);
+        const isActive = active?.questKey === questKey;
+        const entry = document.createElement('button');
+        entry.type = 'button';
+        entry.className = 'npc-quest-entry';
+        if (questKey === selectedKey) entry.classList.add('active');
+        const entryName = document.createElement('span');
+        entryName.textContent = quest.name || `Задание ${index + 1}`;
+        const entryState = document.createElement('small');
+        entryState.textContent = completed
+          ? 'Выполнено'
+          : isActive
+            ? 'В процессе'
+            : active
+              ? 'Сначала заверши активный квест'
+              : 'Доступно';
+        entry.append(entryName, entryState);
+        entry.addEventListener('click', () => renderNpcQuestDialog(npc, questKey));
+        dialog.questList.appendChild(entry);
+      });
+    }
 
-    dialog.title.textContent = questName || 'Задание';
+    const quest = quests.find(item => normalizeQuestKey(item.name) === selectedKey) || null;
+    const questName = String(quest?.name || '').trim();
+    const questKey = normalizeQuestKey(questName);
+    const completed = !!quest && isQuestCompleted(profile, questKey);
+
+    dialog.title.textContent = questName || (quests.length ? 'Выбери задание' : 'Задания отсутствуют');
     dialog.npcName.textContent = `Персонаж: ${String(npc.name || 'НПС')}`;
-    dialog.description.textContent = quest.description || 'Этот персонаж пока не рассказал, что нужно сделать.';
-    dialog.requirement.textContent = questRequirementText(quest);
-    dialog.reward.textContent = questRewardText(quest);
+    dialog.description.textContent = quest
+      ? (quest.description || 'Описание задания не указано.')
+      : 'Этот персонаж пока не подготовил ни одного поручения.';
+    dialog.requirement.textContent = quest ? questRequirementText(quest) : '';
+    dialog.reward.textContent = quest ? questRewardText(quest) : '';
     dialog.action.hidden = true;
     dialog.action.textContent = '';
     npcQuestActionMode = '';
 
-    if (!questName) {
-      dialog.status.textContent = 'У этого НПС ещё не задано название квеста. Настрой его в редакторе уровней.';
+    if (!quest) {
+      dialog.status.textContent = 'Открой редактор мира и добавь этому НПС хотя бы один квест.';
     } else if (completed) {
       dialog.status.textContent = 'Ты уже выполнил это задание. Этот квест повторно получить нельзя.';
     } else if (active) {
@@ -4661,6 +4714,7 @@ function updateOnlinePlayerCount() {
   }
   function openNpcQuest(npc) {
     currentNpcObject = npc;
+    npcQuestSelectedKey = '';
     renderNpcQuestDialog(npc);
   }
   let npcShopOverlay = null;
@@ -4927,8 +4981,8 @@ function updateOnlinePlayerCount() {
     render();
   }
 
-  function acceptNpcQuest(npc) {
-    const quest = npc?.quest || {};
+  function acceptNpcQuest(npc, selectedQuest = null) {
+    const quest = selectedQuest || getNpcQuests(npc).find(item => normalizeQuestKey(item.name) === npcQuestSelectedKey) || {};
     const name = String(quest.name || '').trim();
     const questKey = normalizeQuestKey(name);
     const profile = ensurePlayerProfile();
@@ -4961,14 +5015,14 @@ function updateOnlinePlayerCount() {
     savePlayerProfile(true);
     refreshQuestJournalIfOpen();
     if (message) message.textContent = `Взят квест: ${name}.`;
-    renderNpcQuestDialog(npc);
+    renderNpcQuestDialog(npc, questKey);
     if (npcQuestDialog) npcQuestDialog.status.textContent = `Квест «${name}» принят. ${questRequirementText(profile.activeQuest)}.`;
   }
 
-  function turnInNpcQuest(npc) {
+  function turnInNpcQuest(npc, selectedQuest = null) {
     const profile = ensurePlayerProfile();
     const active = profile.activeQuest;
-    const quest = npc?.quest || {};
+    const quest = selectedQuest || getNpcQuests(npc).find(item => normalizeQuestKey(item.name) === npcQuestSelectedKey) || {};
     const questKey = normalizeQuestKey(quest.name);
     if (!active || active.questKey !== questKey) {
       renderNpcQuestDialog(npc);
@@ -5022,7 +5076,7 @@ function updateOnlinePlayerCount() {
     savePlayerProfile(true);
     refreshQuestJournalIfOpen();
     if (message) message.textContent = `Квест «${active.name}» выполнен. ${rewardMessage}`;
-    renderNpcQuestDialog(npc);
+    renderNpcQuestDialog(npc, questKey);
     if (npcQuestDialog) npcQuestDialog.status.textContent = `Квест «${active.name}» выполнен! ${rewardMessage} Теперь можно брать другие задания.`;
     const inventory = document.getElementById('inventoryGrid');
     if (inventory && document.getElementById('worldPanelOverlay')?.classList.contains('open')) {
