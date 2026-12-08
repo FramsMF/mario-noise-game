@@ -619,6 +619,17 @@ function drawCloudMaskGuides() {
   }
 }
 
+function getPortalButtonPoint(collider) {
+  const button=collider?.mapButton&&typeof collider.mapButton==='object'?collider.mapButton:null;
+  if(button&&button.x!==null&&button.x!==''&&button.y!==null&&button.y!==''&&Number.isFinite(Number(button.x))&&Number.isFinite(Number(button.y))){
+    return {x:Number(button.x),y:Number(button.y)};
+  }
+  return {
+    x:(Number(collider?.x)||0)+Math.max(1,Number(collider?.width)||1)/2,
+    y:(Number(collider?.y)||0)+Math.max(1,Number(collider?.height)||1)
+  };
+}
+
 function drawColliders() {
   if (!state.showColliders) return;
   ctx.save();
@@ -632,6 +643,33 @@ function drawColliders() {
     ctx.fillRect(p.x,p.y,c.width*state.zoom,c.height*state.zoom);
     ctx.strokeRect(p.x,p.y,c.width*state.zoom,c.height*state.zoom);
     if(state.zoom>.08){ctx.fillStyle=isPortal?'#c8f4ff':(isSpawn?'#d7ffe0':'#ffe2df');ctx.font='bold 11px Arial';ctx.fillText(isPortal?'PORTAL':(isSpawn?('SPAWN: '+(c.mobType||'slime')):'COLLIDER'),p.x+4,p.y+13);}
+  }
+  // Отдельная точка Button. Её можно перетаскивать независимо от коллайдера.
+  for(const c of state.colliders) {
+    if(!c||c.type!=='portal')continue;
+    const point=getPortalButtonPoint(c);
+    const p=worldToScreen(point.x,point.y);
+    const selected=state.selected?.kind==='collider'&&state.selected.id===c.id;
+    const size=selected?17:14;
+    ctx.save();
+    ctx.fillStyle=selected?'#fff0a8':'#e0b96c';
+    ctx.strokeStyle='#3e2915';
+    ctx.lineWidth=2;
+    ctx.fillRect(p.x-size/2,p.y-size/2,size,size);
+    ctx.strokeRect(p.x-size/2,p.y-size/2,size,size);
+    ctx.fillStyle='#38230f';
+    ctx.font='bold 10px Arial';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('B',p.x,p.y+.5);
+    if(state.zoom>.1){
+      ctx.font='bold 10px Arial';
+      ctx.textAlign='left';
+      ctx.textBaseline='alphabetic';
+      ctx.fillStyle='#fff0c6';
+      ctx.fillText('BUTTON',p.x+size/2+4,p.y-5);
+    }
+    ctx.restore();
   }
   // Объекты со встроенной коллизией показываем пунктирной рамкой.
   for(const o of state.objects) {
@@ -1627,11 +1665,23 @@ canvas.addEventListener('pointermove',e=>{
     if(d.mode==='move'){
       const dx=(p.x-d.startScreenX)/state.zoom;const dy=(p.y-d.startScreenY)/state.zoom;
       const obj=findSelected();if(obj){
-        obj.x=Math.round(d.startX+dx);obj.y=Math.round(d.startY+dy);
+        const nextX=Math.round(d.startX+dx),nextY=Math.round(d.startY+dy);
+        const shiftX=nextX-obj.x,shiftY=nextY-obj.y;
+        obj.x=nextX;obj.y=nextY;
+        if(state.selected?.kind==='collider' && obj.type==='portal' && obj.mapButton){
+          obj.mapButton.x=Number(obj.mapButton.x)+shiftX;
+          obj.mapButton.y=Number(obj.mapButton.y)+shiftY;
+        }
         if(state.selected?.kind==='collider' && obj.type==='portal' && obj.portalId){
           const portalObj=state.objects.find(o=>o.id===obj.portalId);
           if(portalObj){portalObj.x=obj.x;portalObj.y=obj.y;}
         }
+        syncInspector();
+      }
+    } else if(d.mode==='movePortalButton'){
+      const collider=state.colliders.find(item=>item.id===d.colliderId&&item.type==='portal');
+      if(collider){
+        collider.mapButton={type:'Button',x:Math.round(d.startX+(p.x-d.startScreenX)/state.zoom),y:Math.round(d.startY+(p.y-d.startScreenY)/state.zoom)};
         syncInspector();
       }
     } else if(d.mode==='resize'){
@@ -1667,8 +1717,14 @@ canvas.addEventListener('pointermove',e=>{
       if(selectedObject?.type==='portal'){
         const linked=state.colliders.find(c=>c.portalId===selectedObject.id);
         if(linked){
+          const shiftX=selectedObject.x-linked.x;
+          const shiftY=selectedObject.y-linked.y;
           linked.x=selectedObject.x;linked.y=selectedObject.y;
           linked.width=selectedObject.width;linked.height=selectedObject.height;
+          if(linked.mapButton){
+            linked.mapButton.x=Number(linked.mapButton.x)+shiftX;
+            linked.mapButton.y=Number(linked.mapButton.y)+shiftY;
+          }
         }
       }
     }
@@ -1680,6 +1736,20 @@ canvas.addEventListener('pointerdown',e=>{
   if(e.button===1||state.spaceDown){state.pan={startX:p.x,startY:p.y,cameraX:state.camera.x,cameraY:state.camera.y};canvas.setPointerCapture(e.pointerId);e.preventDefault();return;}
   if(e.button!==0)return;
   if(state.tool==='select'){
+    // Сначала проверяем маркер Button: его можно двигать независимо от рамки портала.
+    const buttonHit=[...state.colliders].reverse().find(c=>{
+      if(!c||c.type!=='portal')return false;
+      const point=getPortalButtonPoint(c);
+      return Math.hypot(point.x-world.x,point.y-world.y)<=Math.max(8,12/state.zoom);
+    });
+    if(buttonHit){
+      const point=getPortalButtonPoint(buttonHit);
+      snapshot();
+      state.selected={kind:'collider',id:buttonHit.id};
+      state.drag={mode:'movePortalButton',colliderId:buttonHit.id,startX:point.x,startY:point.y,startScreenX:p.x,startScreenY:p.y};
+      canvas.setPointerCapture(e.pointerId);
+      syncInspector();draw();return;
+    }
     let resizeCorner=null;
     const current=findSelected();
     if(current && state.selected?.kind!=='collider'){
@@ -1722,7 +1792,7 @@ canvas.addEventListener('pointerup',e=>{
   if(state.pan){state.pan=null;return;}
   if(!state.drag)return;
   const d=state.drag;state.drag=null;
-  if(d.mode==='move'||d.mode==='resize'){setDirty();syncInspector();draw();return;}
+  if(d.mode==='movePortalButton'||d.mode==='move'||d.mode==='resize'){setDirty();syncInspector();draw();return;}
   if(d.mode==='drawMask'){
     const cloud=state.objects.find(obj=>obj.id===d.cloudId && obj.type==='cloud');
     if(!cloud)return;
