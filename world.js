@@ -6176,7 +6176,7 @@ function updateOnlinePlayerCount() {
     glyphsTree.replaceChildren();
     const root = document.createElement('div');
     root.className = 'glyph-tree-root';
-    root.textContent = '✧ Древо глифов ✧';
+    root.textContent = '✧ Древо навыков ✧';
     glyphsTree.appendChild(root);
 
     const levels = document.createElement('div');
@@ -6193,12 +6193,12 @@ function updateOnlinePlayerCount() {
         icon.className = 'glyph-node-icon';
         icon.textContent = unlocked ? '✦' : '◇';
         const title = document.createElement('strong');
-        title.textContent = `Glyph №${skillNumber}`;
+        title.textContent = `Навык №${skillNumber}`;
         const state = document.createElement('small');
         state.textContent = unlocked ? 'Изучен' : 'Не изучен';
         node.title = unlocked
-          ? `Глиф №${skillNumber} получен`
-          : `Глиф №${skillNumber} можно получить за соответствующий квест НПС`;
+          ? `Навык №${skillNumber} получен`
+          : `Навык №${skillNumber} можно получить за соответствующий квест НПС`;
         node.append(icon, title, state);
         level.appendChild(node);
       }
