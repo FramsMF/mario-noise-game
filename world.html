@@ -244,10 +244,13 @@
       <div id="inventoryPanelContent" class="inventory-layout">
         <section class="equipment-panel" aria-label="Экипировка персонажа">
           <header class="inventory-pane-header equipment-pane-header">
-            <div class="equipment-tabs"><span class="equipment-tab-active">Equipment</span><span class="equipment-tab-muted">Glyphs</span></div>
+            <div class="equipment-tabs" role="tablist" aria-label="Разделы персонажа">
+              <button type="button" class="equipment-tab equipment-tab-active" data-equipment-tab="equipment" role="tab" aria-selected="true">Equipment</button>
+              <button type="button" class="equipment-tab" data-equipment-tab="glyphs" role="tab" aria-selected="false">Glyphs</button>
+            </div>
             <button type="button" id="equipmentPanelClose" class="pane-close" aria-label="Закрыть экипировку">×</button>
           </header>
-          <div class="equipment-content">
+          <div id="equipmentView" class="equipment-content">
             <div class="equipment-character">
               <div class="equipment-avatar-stage">
                 <div class="equipment-avatar-aura"></div>
@@ -262,10 +265,6 @@
                 <div><span>Защита</span><b id="equipmentDefenseValue">0</b></div>
                 <div><span>Бонус здоровья</span><b id="equipmentHpValue">0</b></div>
               </div>
-              <div class="equipment-skill-panel">
-                <div class="equipment-skill-heading">Изученные навыки</div>
-                <div id="inventoryPlayerSkills" class="equipment-skill-list"></div>
-              </div>
             </div>
             <div id="equipmentSlots" class="equipment-slots">
               <div class="equipment-slot-wrap"><span>Amulet</span><button class="equipment-slot" data-equipment-slot="amulet" type="button" aria-label="Амулет"></button></div>
@@ -279,6 +278,13 @@
               <div class="equipment-slot-wrap"><span>Main Hand</span><button class="equipment-slot" data-equipment-slot="mainHand" type="button" aria-label="Правая рука"></button></div>
               <div class="equipment-slot-wrap"><span>Off Hand</span><button class="equipment-slot" data-equipment-slot="offHand" type="button" aria-label="Левая рука"></button></div>
             </div>
+          </div>
+          <div id="glyphsView" class="glyphs-view" hidden>
+            <div class="glyphs-heading">
+              <h3>Древо глифов</h3>
+              <p id="glyphsSummary">Изученные навыки будут появляться здесь.</p>
+            </div>
+            <div id="glyphsTree" class="glyph-tree" aria-label="Древо изученных навыков"></div>
           </div>
         </section>
         <section class="inventory-panel" aria-label="Инвентарь">
