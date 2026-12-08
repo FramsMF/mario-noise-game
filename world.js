@@ -4082,14 +4082,18 @@ function updateOnlinePlayerCount() {
   // =========================================================
   function isPortalMenuOpen() {
     return (
-      !!portalMenuElement &&
-      portalMenuElement.style.display === 'flex'
+      (portalMapSelectionMode && !!worldPanelOverlay?.classList.contains('open')) ||
+      (!!portalMenuElement && portalMenuElement.style.display === 'flex')
     );
   }
 
   function closePortalMenu() {
-    if (portalMenuElement) {
-      portalMenuElement.style.display = 'none';
+    if (portalMenuElement) portalMenuElement.style.display = 'none';
+    if (portalMapSelectionMode) {
+      portalMapSelectionMode = false;
+      portalSourcePortalId = '';
+      mapPanelContent?.classList.remove('map-portal-select-mode');
+      worldPanelOverlay?.classList.remove('open');
     }
   }
 
@@ -4231,72 +4235,8 @@ function updateOnlinePlayerCount() {
   }
 
   function openPortalMenu(collider) {
-    const overlay = ensurePortalMenu();
-
-    const title = overlay.querySelector('.portal-menu-title');
-    const subtitle = overlay.querySelector('.portal-menu-subtitle');
-    const list = overlay.querySelector('.portal-menu-list');
-
-    title.textContent = 'Куда отправиться?';
-    subtitle.textContent =
-      collider.name || 'Выбери место назначения';
-
-    list.replaceChildren();
-
-    const destinations = getPortalDestinations(collider);
-
-    if (!destinations.length) {
-      const empty = document.createElement('div');
-
-      empty.textContent =
-        'Для этого портала пока не добавлены места назначения. Настрой их в редакторе уровней.';
-
-      empty.style.cssText = `
-        padding:14px;
-        border:1px dashed #55758b;
-        border-radius:8px;
-        color:#b3c7d4;
-        text-align:center;
-        font-size:13px;
-      `;
-
-      list.appendChild(empty);
-    } else {
-      for (const destination of destinations) {
-        const button = document.createElement('button');
-
-        button.type = 'button';
-        button.textContent = destination.name;
-
-        button.style.cssText = `
-          width:100%;
-          padding:12px 14px;
-          border:1px solid #416d8b;
-          border-radius:8px;
-          background:#1a3852;
-          color:#eefaff;
-          text-align:left;
-          font-size:14px;
-          cursor:pointer;
-        `;
-
-        button.addEventListener('mouseenter', () => {
-          button.style.background = '#245778';
-        });
-
-        button.addEventListener('mouseleave', () => {
-          button.style.background = '#1a3852';
-        });
-
-        button.addEventListener('click', () => {
-          teleportPlayer(destination);
-        });
-
-        list.appendChild(button);
-      }
-    }
-
-    overlay.style.display = 'flex';
+    if (!collider) return;
+    openPortalMapSelection(collider);
   }
 
   function pointInsideRect(
@@ -5539,6 +5479,10 @@ function updateOnlinePlayerCount() {
   let mapViewMode = 'local';
   let selectedMapPortalId = '';
   let mapPortalMarkers = [];
+  let mapAreaFocusX = null;
+  let portalMapSelectionMode = false;
+  let portalSourcePortalId = '';
+  let mapIslandCardBounds = null;
   let mapTransform = null;
   let questGuidePath = [];
   let questGuideLastUpdate = 0;
@@ -5546,16 +5490,22 @@ function updateOnlinePlayerCount() {
   let questGuideStartY = NaN;
   let questGuideTargetKey = '';
 
-  function getCurrentAreaName() {
-    if (currentWorldId !== 'main') return String(editorLevel?.name || currentWorldId || 'Текущая территория');
-    const index = regionBoundaries.filter(boundary => player.x >= boundary).length;
+  function getAreaNameForX(worldX) {
+    if (currentWorldId !== 'main') {
+      return String(editorLevel?.name || currentWorldId || 'Текущая территория');
+    }
+    const x = Number.isFinite(Number(worldX)) ? Number(worldX) : player.x;
+    const index = regionBoundaries.filter(boundary => x >= boundary).length;
     return ['Столица', 'Лес', 'Хребет'][Math.min(2, index)] || 'Территория';
   }
 
+  function getCurrentAreaName() {
+    return getAreaNameForX(player.x);
+  }
+
   function getPortalMapName(portal) {
-    const names = (Array.isArray(portal?.destinations) ? portal.destinations : [])
-      .map(item => String(item?.name || '').trim()).filter(Boolean);
-    return names.length ? 'Портал: ' + names.join(' / ') : 'Портал';
+    const x = (Number(portal?.x) || 0) + Math.max(1, Number(portal?.width) || 1) / 2;
+    return getAreaNameForX(x);
   }
 
   function getMapPortalObjects(mode) {
@@ -5563,7 +5513,8 @@ function updateOnlinePlayerCount() {
       item && (item.type === 'portal' || item.kind === 'portal' || item.action === 'teleport')
     );
     if (mode !== 'local') return portals;
-    const area = getCurrentAreaBounds();
+    const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+    const area = getAreaBoundsForX(focusX);
     return portals.filter(portal => {
       const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
       return x >= area.left && x < area.right;
@@ -5572,7 +5523,8 @@ function updateOnlinePlayerCount() {
 
   function getMapBounds(mode) {
     if (mode === 'local') {
-      const area = getCurrentAreaBounds();
+      const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+      const area = getAreaBoundsForX(focusX);
       return { left: area.left, right: area.right, top: 0, bottom: WORLD_H };
     }
     return { left: 0, right: WORLD_W, top: 0, bottom: WORLD_H };
@@ -5600,6 +5552,16 @@ function updateOnlinePlayerCount() {
 
   function drawMapTiles(targetCtx, bounds, transform) {
     let drewMap = false;
+    const clipLeft = transform.ox + bounds.left * transform.scale;
+    const clipTop = transform.oy + bounds.top * transform.scale;
+    const clipWidth = Math.max(1, (bounds.right - bounds.left) * transform.scale);
+    const clipHeight = Math.max(1, (bounds.bottom - bounds.top) * transform.scale);
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(clipLeft, clipTop, clipWidth, clipHeight);
+    targetCtx.clip();
+
     for (const obj of editorMapObjects) {
       if (!obj?.src || obj.visible === false) continue;
       const x = Number(obj.x) || 0;
@@ -5616,15 +5578,12 @@ function updateOnlinePlayerCount() {
       targetCtx.restore();
       drewMap = true;
     }
+
     if (!drewMap) {
       targetCtx.fillStyle = '#718b50';
-      targetCtx.fillRect(
-        transform.ox + bounds.left * transform.scale,
-        transform.oy + bounds.top * transform.scale,
-        (bounds.right - bounds.left) * transform.scale,
-        (bounds.bottom - bounds.top) * transform.scale
-      );
+      targetCtx.fillRect(clipLeft, clipTop, clipWidth, clipHeight);
     }
+    targetCtx.restore();
     return drewMap;
   }
 
@@ -5658,11 +5617,50 @@ function updateOnlinePlayerCount() {
         id: String(portal.id || ''),
         name: getPortalMapName(portal),
         destinations: Array.isArray(portal.destinations) ? portal.destinations : [],
+        worldId: currentWorldId,
         x: px,
         y: py,
         worldX: x,
         worldY: y
       });
+    }
+  }
+
+  function drawMapNpcPins(targetCtx, bounds, transform) {
+    const profile = ensurePlayerProfile();
+    for (const npc of editorRenderObjects) {
+      if (!npc || npc.type !== 'npc' || npc.visible === false) continue;
+      const worldX = (Number(npc.x) || 0) + Math.max(1, Number(npc.width) || 1) / 2;
+      const worldY = (Number(npc.y) || 0) + Math.max(1, Number(npc.height) || 1) * 0.82;
+      if (worldX < bounds.left || worldX > bounds.right || worldY < bounds.top || worldY > bounds.bottom) continue;
+
+      const x = transform.ox + worldX * transform.scale;
+      const y = transform.oy + worldY * transform.scale;
+      const questName = String(npc.quest?.name || '').trim();
+      const completed = !!questName && isQuestCompleted(profile, normalizeQuestKey(questName));
+
+      targetCtx.save();
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.shadowColor = '#24170b';
+      targetCtx.shadowBlur = 5;
+      if (completed) {
+        targetCtx.font = 'bold 19px Georgia, serif';
+        targetCtx.lineWidth = 3;
+        targetCtx.strokeStyle = '#3a2410';
+        targetCtx.fillStyle = '#ffe27b';
+        targetCtx.strokeText('★', x, y);
+        targetCtx.fillText('★', x, y);
+      } else {
+        targetCtx.fillStyle = '#83c69a';
+        targetCtx.strokeStyle = '#3a2410';
+        targetCtx.lineWidth = 2;
+        targetCtx.beginPath();
+        targetCtx.arc(x, y, 4.5, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
     }
   }
 
@@ -5700,6 +5698,7 @@ function updateOnlinePlayerCount() {
     targetCtx.fillText('ВЕСЬ МИР', 70, 88);
 
     const card = { x: 70, y: 145, width: 650, height: 330 };
+    mapIslandCardBounds = { left: card.x, top: card.y, right: card.x + card.width, bottom: card.y + card.height };
     targetCtx.save();
     targetCtx.shadowColor = '#3d2815aa';
     targetCtx.shadowBlur = 14;
@@ -5727,6 +5726,7 @@ function updateOnlinePlayerCount() {
     for (const portal of getMapPortalObjects('island')) {
       drawMapPortalPin(targetCtx, portal, transform, String(portal.id || '') === selectedMapPortalId, true);
     }
+    drawMapNpcPins(targetCtx, bounds, transform);
     drawMapPlayerPin(targetCtx, transform, 5);
     targetCtx.strokeStyle = '#5d3d1d';
     targetCtx.lineWidth = 2;
@@ -5838,8 +5838,9 @@ function updateOnlinePlayerCount() {
     targetCtx.fillRect(transform.ox + bounds.left * scale, transform.oy + bounds.top * scale, mapWidth * scale, mapHeight * scale);
     drawMapTiles(targetCtx, bounds, transform);
     for (const portal of getMapPortalObjects(mode)) {
-      drawMapPortalPin(targetCtx, portal, transform, String(portal.id || '') === selectedMapPortalId, mode !== 'local');
+      drawMapPortalPin(targetCtx, portal, transform, String(portal.id || '') === selectedMapPortalId, true);
     }
+    drawMapNpcPins(targetCtx, bounds, transform);
     drawMapPlayerPin(targetCtx, transform, 6);
     targetCtx.restore();
     targetCtx.strokeStyle = '#684a28';
@@ -6195,36 +6196,41 @@ function updateOnlinePlayerCount() {
   const mapViewIslandButton = document.getElementById('mapViewIslandBtn');
   const mapCurrentAreaTitle = document.getElementById('mapCurrentAreaTitle');
   const mapMainHeading = document.getElementById('mapMainHeading');
+  const mapPortalIntro = document.getElementById('mapPortalIntro');
+  const mapPanelHint = document.getElementById('mapPanelHint');
 
   function renderMapPortalList() {
     if (!mapPortalList) return;
     mapPortalList.replaceChildren();
-    const portals = getMapPortalObjects('island');
+    const portals = getMapPortalObjects(mapViewMode === 'local' ? 'local' : 'island');
     if (!portals.length) {
       const empty = document.createElement('p');
       empty.className = 'map-portal-empty';
       empty.textContent = 'На этой карте пока нет точек телепортации.';
       mapPortalList.appendChild(empty);
-    } else {
-      portals.forEach((portal, index) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'map-portal-entry';
-        if (String(portal.id || '') === selectedMapPortalId) button.classList.add('selected');
-        const name = document.createElement('strong');
-        name.textContent = getPortalMapName(portal);
-        const destinations = document.createElement('small');
-        const names = (Array.isArray(portal.destinations) ? portal.destinations : [])
-          .map(item => String(item?.name || '').trim()).filter(Boolean);
-        destinations.textContent = names.length ? 'Направления: ' + names.join(' · ') : 'Портал ' + (index + 1);
-        button.append(name, destinations);
-        button.addEventListener('click', () => {
-          selectedMapPortalId = String(portal.id || '');
-          renderLargeMapView();
-        });
-        mapPortalList.appendChild(button);
-      });
+      return;
     }
+
+    portals.forEach((portal, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'map-portal-entry';
+      if (String(portal.id || '') === selectedMapPortalId) button.classList.add('selected');
+
+      const name = document.createElement('strong');
+      name.textContent = getPortalMapName(portal);
+
+      const description = document.createElement('small');
+      description.textContent = 'Нажми, чтобы открыть эту территорию';
+
+      button.append(name, description);
+      button.addEventListener('click', () => {
+        selectedMapPortalId = String(portal.id || '');
+        setMapViewMode('local', (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2);
+      });
+      mapPortalList.appendChild(button);
+    });
+
     if (mapViewMode === 'world') {
       const heading = document.createElement('div');
       heading.className = 'map-portal-subheading';
@@ -6248,7 +6254,9 @@ function updateOnlinePlayerCount() {
 
   function updateMapViewLabels() {
     const islandName = currentWorldId === 'main' ? 'Остров I' : String(editorLevel?.name || 'Остров I');
-    const areaName = getCurrentAreaName();
+    const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+    const areaName = getAreaNameForX(focusX);
+
     if (mapViewIslandButton) mapViewIslandButton.textContent = islandName;
     if (mapCurrentAreaTitle) {
       mapCurrentAreaTitle.textContent = mapViewMode === 'world' ? 'Все острова' : mapViewMode === 'island' ? islandName : areaName;
@@ -6259,10 +6267,27 @@ function updateOnlinePlayerCount() {
     if (worldPanelTitle) {
       worldPanelTitle.textContent = mapViewMode === 'world' ? 'Карта всего мира' : mapViewMode === 'island' ? 'Карта — ' + islandName : 'Карта — ' + areaName;
     }
+
     mapPanelContent?.classList.toggle('map-world-view', mapViewMode === 'world');
     mapPanelContent?.classList.toggle('map-local-view', mapViewMode === 'local');
+    mapPanelContent?.classList.toggle('map-portal-select-mode', portalMapSelectionMode);
     mapViewWorldButton?.classList.toggle('active', mapViewMode === 'world');
     mapViewIslandButton?.classList.toggle('active', mapViewMode === 'island');
+
+    if (mapPortalIntro) {
+      mapPortalIntro.textContent = portalMapSelectionMode
+        ? 'Выбери золотую точку другого портала на карте острова.'
+        : 'Золотые точки показывают порталы, кружки и звёзды — местонахождение НПС.';
+    }
+    if (mapPanelHint) {
+      mapPanelHint.textContent = portalMapSelectionMode
+        ? 'Нажми на другой портал на карте, чтобы переместиться туда.'
+        : mapViewMode === 'world'
+          ? 'Нажми на остров, чтобы открыть его карту. Нажми на портал, чтобы открыть карту его территории.'
+          : mapViewMode === 'island'
+            ? 'Нажми на портал, чтобы рассмотреть территорию, где он находится.'
+            : 'На карте отмечены порталы и НПС. Звёздочка означает, что задание этого НПС уже выполнено.';
+    }
   }
 
   function warmMapImagesForView() {
@@ -6287,10 +6312,22 @@ function updateOnlinePlayerCount() {
     renderMapPortalList();
   }
 
-  function setMapViewMode(mode) {
+  function setMapViewMode(mode, focusX = null) {
     mapViewMode = ['local', 'island', 'world'].includes(mode) ? mode : 'local';
+    mapAreaFocusX = mapViewMode === 'local'
+      ? (Number.isFinite(Number(focusX)) ? Number(focusX) : player.x)
+      : null;
     selectedMapPortalId = '';
     if (mapPortalTooltip) mapPortalTooltip.hidden = true;
+    renderLargeMapView();
+  }
+
+  function openPortalMapSelection(collider) {
+    portalMapSelectionMode = true;
+    portalSourcePortalId = String(collider?.id || '');
+    openWorldPanel('map');
+    setMapViewMode('island');
+    selectedMapPortalId = portalSourcePortalId;
     renderLargeMapView();
   }
 
@@ -6320,7 +6357,7 @@ function updateOnlinePlayerCount() {
     const x = (event.clientX - rect.left) * (largeMapCanvas.width / Math.max(1, rect.width));
     const y = (event.clientY - rect.top) * (largeMapCanvas.height / Math.max(1, rect.height));
     let nearest = null;
-    let bestDistance = 16;
+    let bestDistance = 25;
     for (const marker of mapPortalMarkers) {
       const distance = Math.hypot(x - marker.x, y - marker.y);
       if (distance < bestDistance) {
@@ -6328,39 +6365,83 @@ function updateOnlinePlayerCount() {
         nearest = marker;
       }
     }
-    return nearest ? { marker: nearest, x: event.clientX - rect.left, y: event.clientY - rect.top } : null;
+    return nearest ? { marker: nearest, rect } : null;
+  }
+
+  function isPointerInsideIslandCard(event) {
+    if (!largeMapCanvas || !mapIslandCardBounds) return false;
+    const rect = largeMapCanvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * (largeMapCanvas.width / Math.max(1, rect.width));
+    const y = (event.clientY - rect.top) * (largeMapCanvas.height / Math.max(1, rect.height));
+    return x >= mapIslandCardBounds.left && x <= mapIslandCardBounds.right &&
+      y >= mapIslandCardBounds.top && y <= mapIslandCardBounds.bottom;
   }
 
   largeMapCanvas?.addEventListener('pointermove', event => {
     const found = findMapPortalAtPointer(event);
     if (!mapPortalTooltip) return;
-    if (!found || mapViewMode === 'local') {
+    if (!found) {
       mapPortalTooltip.hidden = true;
       return;
     }
+
     mapPortalTooltip.textContent = found.marker.name;
-    mapPortalTooltip.style.left = Math.max(8, Math.min(largeMapCanvas.clientWidth - 220, found.x + 14)) + 'px';
-    mapPortalTooltip.style.top = Math.max(8, found.y - 38) + 'px';
+    const anchorX = found.marker.x * (found.rect.width / largeMapCanvas.width);
+    const anchorY = found.marker.y * (found.rect.height / largeMapCanvas.height);
+    const tooltipWidth = mapPortalTooltip.offsetWidth || 160;
+    const tooltipHeight = mapPortalTooltip.offsetHeight || 28;
+    mapPortalTooltip.style.left = Math.max(8, Math.min(largeMapCanvas.clientWidth - tooltipWidth - 8, anchorX + 12)) + 'px';
+    mapPortalTooltip.style.top = Math.max(8, Math.min(largeMapCanvas.clientHeight - tooltipHeight - 8, anchorY - tooltipHeight - 8)) + 'px';
     mapPortalTooltip.hidden = false;
   });
+
   largeMapCanvas?.addEventListener('pointerleave', () => {
     if (mapPortalTooltip) mapPortalTooltip.hidden = true;
   });
   largeMapCanvas?.addEventListener('click', event => {
-    if (mapViewMode === 'local') return;
     const found = findMapPortalAtPointer(event);
-    if (!found) return;
-    selectedMapPortalId = found.marker.id;
-    renderLargeMapView();
+
+    if (found) {
+      const marker = found.marker;
+      if (portalMapSelectionMode) {
+        if (marker.id === portalSourcePortalId) return;
+        teleportPlayer({
+          name: marker.name,
+          worldId: marker.worldId || currentWorldId,
+          x: marker.worldX,
+          y: marker.worldY
+        });
+        return;
+      }
+
+      selectedMapPortalId = marker.id;
+      if (mapViewMode === 'world' || mapViewMode === 'island') {
+        setMapViewMode('local', marker.worldX);
+      } else {
+        renderLargeMapView();
+      }
+      return;
+    }
+
+    if (mapViewMode === 'world' && isPointerInsideIslandCard(event)) {
+      setMapViewMode('island');
+    }
   });
 
   document.querySelectorAll('[data-world-panel]').forEach(button => {
     button.addEventListener('click', () => openWorldPanel(button.dataset.worldPanel));
   });
-  document.getElementById('worldPanelClose')?.addEventListener('click', () => worldPanelOverlay?.classList.remove('open'));
-  document.getElementById('equipmentPanelClose')?.addEventListener('click', () => worldPanelOverlay?.classList.remove('open'));
+  function closeWorldPanel() {
+    if (portalMapSelectionMode) {
+      closePortalMenu();
+      return;
+    }
+    worldPanelOverlay?.classList.remove('open');
+  }
+  document.getElementById('worldPanelClose')?.addEventListener('click', closeWorldPanel);
+  document.getElementById('equipmentPanelClose')?.addEventListener('click', closeWorldPanel);
   worldPanelOverlay?.addEventListener('click', event => {
-    if (event.target === worldPanelOverlay) worldPanelOverlay.classList.remove('open');
+    if (event.target === worldPanelOverlay) closeWorldPanel();
   });
 
   // =========================================================
