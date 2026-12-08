@@ -3089,14 +3089,34 @@ function updateOnlinePlayerCount() {
   }
 
   function getTaskSkillNumber(taskId) {
-    const match = String(taskId || '').match(/\.(\d+)$/);
+    const match = String(taskId || '').trim().match(/\.(\d+)$/);
     return match ? Number(match[1]) : 0;
   }
 
+  function getPlayerTaskSkillNumbers() {
+    const profile = ensurePlayerProfile();
+    const skills = normalizeSkillNumbers(profile.skills);
+    const activeReward = profile.activeQuest?.reward;
+
+    // Принятый квест-навык уже открывает соответствующую категорию заданий.
+    // После сдачи квеста тот же номер сохраняется в profile.skills.
+    if (activeReward?.type === 'skill') {
+      const activeSkillNumber = Math.floor(Number(
+        activeReward.skillNumber ?? activeReward.skillId ?? activeReward.number
+      ));
+      if (Number.isInteger(activeSkillNumber) && activeSkillNumber > 0 && activeSkillNumber <= 99) {
+        skills.push(activeSkillNumber);
+      }
+    }
+
+    return normalizeSkillNumbers(skills);
+  }
+
   function getAvailableTaskIds() {
-    const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
-    // До получения первого навыка сохраняем стартовую доступность всех заданий.
-    // После открытия навыков игроку выпадают только соответствующие номера.
+    const skills = getPlayerTaskSkillNumbers();
+
+    // Только если у персонажа нет ни одного навыка и нет активного квеста-навыка,
+    // действует стартовый набор заданий. Иначе строго ограничиваем выбор.
     if (!skills.length) return TASK_IDS.slice();
     return TASK_IDS.filter(taskId => skills.includes(getTaskSkillNumber(taskId)));
   }
