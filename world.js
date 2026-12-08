@@ -6135,12 +6135,77 @@ function updateOnlinePlayerCount() {
   const inventoryPlayerHp = document.getElementById('inventoryPlayerHp');
   const inventoryPlayerHpText = document.getElementById('inventoryPlayerHpText');
   const inventoryPlayerCoins = document.getElementById('inventoryPlayerCoins');
-  const inventoryPlayerSkills = document.getElementById('inventoryPlayerSkills');
   const inventoryGrid = document.getElementById('inventoryGrid');
+  const equipmentView = document.getElementById('equipmentView');
+  const glyphsView = document.getElementById('glyphsView');
+  const glyphsTree = document.getElementById('glyphsTree');
+  const glyphsSummary = document.getElementById('glyphsSummary');
   const mapPanelContent = document.getElementById('mapPanelContent');
   const largeMapCanvas = document.getElementById('largeMapCanvas');
 
   let selectedInventoryIndex = -1;
+  let currentEquipmentTab = 'equipment';
+
+  function setEquipmentTab(tab) {
+    currentEquipmentTab = tab === 'glyphs' ? 'glyphs' : 'equipment';
+    const showGlyphs = currentEquipmentTab === 'glyphs';
+    if (equipmentView) equipmentView.hidden = showGlyphs;
+    if (glyphsView) glyphsView.hidden = !showGlyphs;
+    document.querySelectorAll('[data-equipment-tab]').forEach(button => {
+      const active = button.dataset.equipmentTab === currentEquipmentTab;
+      button.classList.toggle('equipment-tab-active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (showGlyphs) renderGlyphsTree();
+  }
+
+  document.querySelectorAll('[data-equipment-tab]').forEach(button => {
+    button.addEventListener('click', () => setEquipmentTab(button.dataset.equipmentTab));
+  });
+
+  function renderGlyphsTree() {
+    if (!glyphsTree) return;
+    const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
+    const maxSkillNumber = Math.max(9, ...skills);
+    if (glyphsSummary) {
+      glyphsSummary.textContent = skills.length
+        ? `Изучено глифов: ${skills.length} · Номера: ${skills.map(number => '№' + number).join(', ')}`
+        : 'Пока нет изученных глифов. Получай навыки за выполнение квестов у НПС.';
+    }
+
+    glyphsTree.replaceChildren();
+    const root = document.createElement('div');
+    root.className = 'glyph-tree-root';
+    root.textContent = '✧ Древо глифов ✧';
+    glyphsTree.appendChild(root);
+
+    const levels = document.createElement('div');
+    levels.className = 'glyph-tree-levels';
+    for (let first = 1; first <= maxSkillNumber; first += 3) {
+      const level = document.createElement('div');
+      level.className = 'glyph-tree-level';
+      for (let skillNumber = first; skillNumber < first + 3 && skillNumber <= maxSkillNumber; skillNumber++) {
+        const unlocked = skills.includes(skillNumber);
+        const node = document.createElement('div');
+        node.className = 'glyph-tree-node' + (unlocked ? ' unlocked' : ' locked');
+        node.dataset.skillNumber = String(skillNumber);
+        const icon = document.createElement('div');
+        icon.className = 'glyph-node-icon';
+        icon.textContent = unlocked ? '✦' : '◇';
+        const title = document.createElement('strong');
+        title.textContent = `Glyph №${skillNumber}`;
+        const state = document.createElement('small');
+        state.textContent = unlocked ? 'Изучен' : 'Не изучен';
+        node.title = unlocked
+          ? `Глиф №${skillNumber} получен`
+          : `Глиф №${skillNumber} можно получить за соответствующий квест НПС`;
+        node.append(icon, title, state);
+        level.appendChild(node);
+      }
+      levels.appendChild(level);
+    }
+    glyphsTree.appendChild(levels);
+  }
 
   function appendItemArt(host, item) {
     const display = getItemDisplay(item);
@@ -6270,23 +6335,7 @@ function updateOnlinePlayerCount() {
     if (inventoryPlayerHp) inventoryPlayerHp.style.width = `${Math.max(0, Math.min(100, playerHp / maxHp * 100))}%`;
     if (inventoryPlayerHpText) inventoryPlayerHpText.textContent = `${Math.max(0, Number(playerHp) || 0)} / ${maxHp}`;
     if (inventoryPlayerCoins) inventoryPlayerCoins.textContent = String(Math.max(0, Number(coins) || 0));
-    if (inventoryPlayerSkills) {
-      inventoryPlayerSkills.replaceChildren();
-      const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
-      if (!skills.length) {
-        const empty = document.createElement('span');
-        empty.className = 'equipment-skill-empty';
-        empty.textContent = 'Пока не изучены';
-        inventoryPlayerSkills.appendChild(empty);
-      } else {
-        for (const skillNumber of skills) {
-          const chip = document.createElement('span');
-          chip.className = 'equipment-skill-chip';
-          chip.textContent = `Навык №${skillNumber}`;
-          inventoryPlayerSkills.appendChild(chip);
-        }
-      }
-    }
+    renderGlyphsTree();
     const attackValue = document.getElementById('equipmentAttackValue');
     const defenseValue = document.getElementById('equipmentDefenseValue');
     const hpValue = document.getElementById('equipmentHpValue');
