@@ -4117,6 +4117,9 @@ function updateOnlinePlayerCount() {
     if (portalMapSelectionMode) {
       portalMapSelectionMode = false;
       portalSourcePortalId = '';
+      portalSourceCollider = null;
+      selectedMapPortalId = '';
+      selectedMapPortalData = null;
       mapPanelContent?.classList.remove('map-portal-select-mode');
       worldPanelOverlay?.classList.remove('open');
     }
@@ -5543,10 +5546,12 @@ function updateOnlinePlayerCount() {
   let miniZoom = 1.55;
   let mapViewMode = 'local';
   let selectedMapPortalId = '';
+  let selectedMapPortalData = null;
   let mapPortalMarkers = [];
   let mapAreaFocusX = null;
   let portalMapSelectionMode = false;
   let portalSourcePortalId = '';
+  let portalSourceCollider = null;
   let mapIslandCardBounds = null;
   let mapTransform = null;
   let questGuidePath = [];
@@ -6303,6 +6308,79 @@ function updateOnlinePlayerCount() {
   function renderMapPortalList() {
     if (!mapPortalList) return;
     mapPortalList.replaceChildren();
+
+    const sidebarHeading = mapPortalList.closest('.map-portal-sidebar')?.querySelector('h3');
+    const activePortal = portalMapSelectionMode
+      ? portalSourceCollider
+      : selectedMapPortalData || editorColliders.find(item =>
+          item && String(item.id || '') === selectedMapPortalId &&
+          (item.type === 'portal' || item.kind === 'portal' || item.action === 'teleport')
+        );
+
+    if (activePortal) {
+      if (sidebarHeading) sidebarHeading.textContent = 'Куда телепортироваться';
+      if (mapPortalIntro) {
+        const portalName = getPortalMapName(activePortal);
+        mapPortalIntro.textContent = `Выбери точку назначения из портала «${portalName}».`;
+      }
+
+      const backButton = document.createElement('button');
+      backButton.type = 'button';
+      backButton.className = 'map-portal-entry map-portal-back';
+      const backTitle = document.createElement('strong');
+      backTitle.textContent = '← Все порталы';
+      const backDescription = document.createElement('small');
+      backDescription.textContent = 'Вернуться к списку порталов';
+      backButton.append(backTitle, backDescription);
+      backButton.addEventListener('click', () => {
+        selectedMapPortalId = '';
+        selectedMapPortalData = null;
+        if (portalMapSelectionMode) {
+          portalMapSelectionMode = false;
+          portalSourcePortalId = '';
+          portalSourceCollider = null;
+        }
+        mapPanelContent?.classList.remove('map-portal-select-mode');
+        renderLargeMapView();
+      });
+      mapPortalList.appendChild(backButton);
+
+      const destinations = getPortalDestinations(activePortal);
+      if (!destinations.length) {
+        const empty = document.createElement('p');
+        empty.className = 'map-portal-empty';
+        empty.textContent = 'У этого портала пока не настроены точки назначения.';
+        mapPortalList.appendChild(empty);
+      }
+
+      destinations.forEach(destination => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'map-portal-entry map-destination-entry';
+
+        const name = document.createElement('strong');
+        name.textContent = destination.name;
+
+        const description = document.createElement('small');
+        description.textContent = destination.worldId && destination.worldId !== currentWorldId
+          ? `Перейти в другой мир · ${destination.worldId}`
+          : `Перейти · X: ${Math.round(destination.x)} · Y: ${Math.round(destination.y)}`;
+
+        button.append(name, description);
+        button.addEventListener('click', () => {
+          worldPanelOverlay?.classList.remove('open');
+          teleportPlayer(destination);
+        });
+        mapPortalList.appendChild(button);
+      });
+      return;
+    }
+
+    if (sidebarHeading) sidebarHeading.textContent = 'Точки телепортации';
+    if (mapPortalIntro) {
+      mapPortalIntro.textContent = 'Выбери портал, чтобы увидеть все доступные направления, включая подземелья.';
+    }
+
     const portals = getMapPortalObjects(mapViewMode === 'local' ? 'local' : 'island');
     if (!portals.length) {
       const empty = document.createElement('p');
@@ -6311,7 +6389,7 @@ function updateOnlinePlayerCount() {
       mapPortalList.appendChild(empty);
     }
 
-    portals.forEach((portal, index) => {
+    portals.forEach(portal => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'map-portal-entry';
@@ -6321,12 +6399,17 @@ function updateOnlinePlayerCount() {
       name.textContent = getPortalMapName(portal);
 
       const description = document.createElement('small');
-      description.textContent = 'Нажми, чтобы открыть эту территорию';
+      description.textContent = 'Нажми, чтобы посмотреть направления';
 
       button.append(name, description);
       button.addEventListener('click', () => {
+        const point = getPortalMapPoint(portal);
+        if (mapViewMode === 'world' || mapViewMode === 'island') {
+          setMapViewMode('local', point.x);
+        }
         selectedMapPortalId = String(portal.id || '');
-        setMapViewMode('local', getPortalMapPoint(portal).x);
+        selectedMapPortalData = portal;
+        renderLargeMapView();
       });
       mapPortalList.appendChild(button);
     });
@@ -6376,12 +6459,12 @@ function updateOnlinePlayerCount() {
 
     if (mapPortalIntro) {
       mapPortalIntro.textContent = portalMapSelectionMode
-        ? 'Выбери золотую точку другого портала на карте острова.'
+        ? 'Выбери направление в списке справа, чтобы переместиться.'
         : 'Золотые точки показывают порталы, кружки и звёзды — местонахождение НПС.';
     }
     if (mapPanelHint) {
       mapPanelHint.textContent = portalMapSelectionMode
-        ? 'Нажми на другой портал на карте, чтобы переместиться туда.'
+        ? 'Выбери точку назначения в правой панели, чтобы попасть в нужную локацию или подземелье.'
         : mapViewMode === 'world'
           ? 'Нажми на остров, чтобы открыть его карту. Нажми на портал, чтобы открыть карту его территории.'
           : mapViewMode === 'island'
@@ -6418,6 +6501,7 @@ function updateOnlinePlayerCount() {
       ? (focusX !== null && focusX !== undefined && Number.isFinite(Number(focusX)) ? Number(focusX) : player.x)
       : null;
     selectedMapPortalId = '';
+    selectedMapPortalData = null;
     if (mapPortalTooltip) mapPortalTooltip.hidden = true;
     renderLargeMapView();
   }
@@ -6425,9 +6509,11 @@ function updateOnlinePlayerCount() {
   function openPortalMapSelection(collider) {
     portalMapSelectionMode = true;
     portalSourcePortalId = String(collider?.id || '');
+    portalSourceCollider = collider || null;
     openWorldPanel('map');
     setMapViewMode('island');
     selectedMapPortalId = portalSourcePortalId;
+    selectedMapPortalData = portalSourceCollider;
     renderLargeMapView();
   }
 
@@ -6502,24 +6588,27 @@ function updateOnlinePlayerCount() {
     const found = findMapPortalAtPointer(event);
 
     if (found) {
-      const marker = found.marker;
-      if (portalMapSelectionMode) {
-        if (marker.id === portalSourcePortalId) return;
-        teleportPlayer({
-          name: marker.name,
-          worldId: marker.worldId || currentWorldId,
-          x: marker.worldX,
-          y: marker.worldY
-        });
-        return;
-      }
+      // При открытии карты через игровой портал направления уже показаны справа.
+      // Клик по точке на карте не должен обходить настроенный список назначений.
+      if (portalMapSelectionMode) return;
 
-      selectedMapPortalId = marker.id;
+      const marker = found.marker;
+      const portal = editorColliders.find(item =>
+        item && String(item.id || '') === marker.id &&
+        (item.type === 'portal' || item.kind === 'portal' || item.action === 'teleport')
+      ) || {
+        id: marker.id,
+        type: 'portal',
+        name: marker.name,
+        destinations: marker.destinations || []
+      };
+
       if (mapViewMode === 'world' || mapViewMode === 'island') {
         setMapViewMode('local', marker.worldX);
-      } else {
-        renderLargeMapView();
       }
+      selectedMapPortalId = marker.id;
+      selectedMapPortalData = portal;
+      renderLargeMapView();
       return;
     }
 
