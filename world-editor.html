@@ -228,6 +228,15 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
                 <textarea id="colliderDestinations" spellcheck="false" placeholder="Столица|1840|900&#10;Подземелье големов|golem-dungeon|300|800"></textarea>
                 <div class="small muted">Формат: Название|X|Y для этого мира или Название|ID_мира|X|Y для отдельного мира. ID виден в списке миров.</div>
               </div>
+              <div class="field" style="border-top:1px solid var(--line);padding-top:10px">
+                <label>Button — точка портала на карте</label>
+                <div class="grid2">
+                  <div class="field"><label for="colliderMapPointX">X</label><input id="colliderMapPointX" type="number" step="1"></div>
+                  <div class="field"><label for="colliderMapPointY">Y</label><input id="colliderMapPointY" type="number" step="1"></div>
+                </div>
+                <button id="resetPortalButtonPoint" type="button" style="width:100%">Поставить Button у основания портала</button>
+                <div class="small muted">Метка B на холсте редактора — отдельный объект Button. Перетаскивай её мышью в точное место входа. На карте и при выборе портала будет использоваться именно эта точка, а не центр коллайдера.</div>
+              </div>
             </div>
           </div>
         </div>
@@ -913,6 +922,13 @@ function syncInspector() {
     $('mobSpawnKind').value=obj.mobType||'slime';
     $('colliderDestinations').value=formatDestinations(obj.destinations);
     $('portalDestinations').value=formatDestinations(obj.destinations);
+    if(obj.type==='portal'){
+      const button=obj.mapButton&&typeof obj.mapButton==='object'
+        ? obj.mapButton
+        : {x:Number(obj.x)+Math.max(1,Number(obj.width)||1)/2,y:Number(obj.y)+Math.max(1,Number(obj.height)||1)};
+      $('colliderMapPointX').value=Math.round(Number(button.x)||0);
+      $('colliderMapPointY').value=Math.round(Number(button.y)||0);
+    }
   }
   if(!isCollider && obj.type==='npc'){
     const quest=obj.quest||defaultNpcQuest();
@@ -998,6 +1014,7 @@ function addPortalAt(asset,x,y,w=null,h=null) {
   const collider={
     id:id('portalCollider'),type:'portal',name:'Коллайдер портала',
     portalId:obj.id,x:obj.x,y:obj.y,width:obj.width,height:obj.height,
+    mapButton:{type:'Button',x:obj.x+obj.width/2,y:obj.y+obj.height},
     destinations:[]
   };
   snapshot();state.objects.push(obj);state.colliders.push(collider);
@@ -1068,6 +1085,15 @@ function applyInspector() {
   if(state.selected.kind==='collider'){
     obj.type=$('colliderKind').value==='portal'?'portal':($('colliderKind').value==='mobSpawn'?'mobSpawn':'solid');
     obj.destinations=obj.type==='portal'?parseDestinations($('colliderDestinations').value):[];
+    if(obj.type==='portal'){
+      const mapX=String($('colliderMapPointX').value??'').trim();
+      const mapY=String($('colliderMapPointY').value??'').trim();
+      obj.mapButton={
+        type:'Button',
+        x:mapX!==''&&Number.isFinite(Number(mapX))?Number(mapX):Number(obj.x)+Math.max(1,Number(obj.width)||1)/2,
+        y:mapY!==''&&Number.isFinite(Number(mapY))?Number(mapY):Number(obj.y)+Math.max(1,Number(obj.height)||1)
+      };
+    }
     if(obj.type==='mobSpawn') obj.mobType=$('mobSpawnKind').value;
     if(obj.type==='portal' && obj.portalId){
       const portalObj=state.objects.find(o=>o.id===obj.portalId);
@@ -1474,7 +1500,7 @@ $('setSpawnBtn').addEventListener('click',()=>{
 });
 [
   'objName','objX','objY','objW','objH','objVisible','objSolid',
-  'colliderKind','colliderDestinations','mobSpawnKind',
+  'colliderKind','colliderDestinations','colliderMapPointX','colliderMapPointY','mobSpawnKind',
   'npcShopEnabled','shopItemSearch',
   'npcQuestName','npcQuestDescription','npcRequirementType',
   'npcRequiredItem','npcRequiredItemCount','npcRequiredMob','npcRequiredMobCount',
@@ -1502,6 +1528,13 @@ $('toggleMapLockBtn').addEventListener('click',()=>{
 // с основным полем коллайдера, чтобы ввод в любом месте сохранялся.
 $('portalDestinations').addEventListener('change',()=>{
   $('colliderDestinations').value=$('portalDestinations').value;
+  applyInspector();
+});
+$('resetPortalButtonPoint').addEventListener('click',()=>{
+  const collider=findSelected();
+  if(!collider||state.selected?.kind!=='collider'||collider.type!=='portal')return;
+  $('colliderMapPointX').value=Math.round(Number(collider.x)+Math.max(1,Number(collider.width)||1)/2);
+  $('colliderMapPointY').value=Math.round(Number(collider.y)+Math.max(1,Number(collider.height)||1));
   applyInspector();
 });
 $('colliderDestinations').addEventListener('input',()=>{
