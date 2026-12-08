@@ -1542,8 +1542,12 @@ body {
   text-align: center;
   font: 11px Arial, sans-serif;
 }
-.map-panel-content.map-local-view .map-portal-sidebar { display: none; }
-.map-panel-content.map-local-view .map-layout { grid-template-columns: minmax(0, 1fr); }
+.map-panel-content.map-local-view .map-portal-sidebar,
+.map-panel-content.map-portal-select-mode .map-portal-sidebar { display: none; }
+.map-panel-content.map-local-view .map-layout,
+.map-panel-content.map-portal-select-mode .map-layout { grid-template-columns: minmax(0, 1fr); }
+.map-panel-content.map-portal-select-mode .map-main-area { border-color: #b99a63; }
+.map-panel-content.map-portal-select-mode #largeMapCanvas { cursor: pointer; }
 @media (max-width: 760px) {
   .hud-right-stack { min-width: 0; }
   .minimap-wrap {
