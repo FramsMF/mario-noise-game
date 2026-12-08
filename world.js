@@ -5513,7 +5513,7 @@ function updateOnlinePlayerCount() {
       item && (item.type === 'portal' || item.kind === 'portal' || item.action === 'teleport')
     );
     if (mode !== 'local') return portals;
-    const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+    const focusX = typeof mapAreaFocusX === 'number' && Number.isFinite(mapAreaFocusX) ? mapAreaFocusX : player.x;
     const area = getAreaBoundsForX(focusX);
     return portals.filter(portal => {
       const x = (Number(portal.x) || 0) + Math.max(1, Number(portal.width) || 1) / 2;
@@ -5523,7 +5523,7 @@ function updateOnlinePlayerCount() {
 
   function getMapBounds(mode) {
     if (mode === 'local') {
-      const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+      const focusX = typeof mapAreaFocusX === 'number' && Number.isFinite(mapAreaFocusX) ? mapAreaFocusX : player.x;
       const area = getAreaBoundsForX(focusX);
       return { left: area.left, right: area.right, top: 0, bottom: WORLD_H };
     }
@@ -6208,7 +6208,6 @@ function updateOnlinePlayerCount() {
       empty.className = 'map-portal-empty';
       empty.textContent = 'На этой карте пока нет точек телепортации.';
       mapPortalList.appendChild(empty);
-      return;
     }
 
     portals.forEach((portal, index) => {
@@ -6254,7 +6253,7 @@ function updateOnlinePlayerCount() {
 
   function updateMapViewLabels() {
     const islandName = currentWorldId === 'main' ? 'Остров I' : String(editorLevel?.name || 'Остров I');
-    const focusX = Number.isFinite(Number(mapAreaFocusX)) ? Number(mapAreaFocusX) : player.x;
+    const focusX = typeof mapAreaFocusX === 'number' && Number.isFinite(mapAreaFocusX) ? mapAreaFocusX : player.x;
     const areaName = getAreaNameForX(focusX);
 
     if (mapViewIslandButton) mapViewIslandButton.textContent = islandName;
@@ -6315,7 +6314,7 @@ function updateOnlinePlayerCount() {
   function setMapViewMode(mode, focusX = null) {
     mapViewMode = ['local', 'island', 'world'].includes(mode) ? mode : 'local';
     mapAreaFocusX = mapViewMode === 'local'
-      ? (Number.isFinite(Number(focusX)) ? Number(focusX) : player.x)
+      ? (focusX !== null && focusX !== undefined && Number.isFinite(Number(focusX)) ? Number(focusX) : player.x)
       : null;
     selectedMapPortalId = '';
     if (mapPortalTooltip) mapPortalTooltip.hidden = true;
