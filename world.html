@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=10">
+  <link rel="stylesheet" href="world.css?v=11">
 </head>
 <body>
   <main class="world-shell">
@@ -36,7 +36,7 @@
           <div class="oge-currency">🪙 ОГЭшки: <b id="ogeCoins">0</b></div>
 
           <div class="minimap-wrap">
-            <canvas id="miniMapCanvas" width="260" height="100"></canvas>
+            <canvas id="miniMapCanvas" width="220" height="220"></canvas>
             <div class="minimap-controls">
               <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
               <span id="miniZoomLabel">×1.0</span>
@@ -297,10 +297,31 @@
       </div>
 
       <div id="mapPanelContent" class="map-panel-content" hidden>
-        <canvas id="largeMapCanvas" width="1200" height="400"></canvas>
-        <p>
-          Карта игрового мира · положение персонажа отмечено золотым маркером
-        </p>
+        <nav class="map-breadcrumbs" aria-label="Уровень карты">
+          <button type="button" id="mapViewWorldBtn">Весь мир</button>
+          <span>›</span>
+          <button type="button" id="mapViewIslandBtn">Остров I</button>
+          <span>›</span>
+          <strong id="mapCurrentAreaTitle">Столица</strong>
+        </nav>
+        <div class="map-layout">
+          <section class="map-main-area">
+            <div class="map-main-heading">
+              <h3 id="mapMainHeading">Столица</h3>
+              <span>Игрок отмечен золотым маркером</span>
+            </div>
+            <div class="map-canvas-shell">
+              <canvas id="largeMapCanvas" width="1100" height="700"></canvas>
+              <div id="mapPortalTooltip" class="map-portal-tooltip" hidden></div>
+            </div>
+          </section>
+          <aside class="map-portal-sidebar">
+            <h3>Точки телепортации</h3>
+            <p class="map-portal-intro">Наведите курсор на знак портала на карте, чтобы увидеть его название.</p>
+            <div id="mapPortalList"></div>
+          </aside>
+        </div>
+        <p class="map-panel-hint">Нажми «Остров I», чтобы увидеть всю территорию острова, или «Весь мир» — чтобы открыть карту трёх островов.</p>
       </div>
     </div>
   </section>
@@ -309,6 +330,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=55"></script>
+  <script src="world.js?v=56"></script>
 </body>
 </html>
