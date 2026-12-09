@@ -4506,7 +4506,7 @@ function updateOnlinePlayerCount() {
     style.textContent = `
       .npc-quest-overlay{position:fixed;inset:0;z-index:14000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(12,8,4,.78);backdrop-filter:blur(3px);font-family:Georgia,'Times New Roman',serif}
       .npc-quest-overlay.open{display:flex}
-      .npc-quest-card{position:relative;width:min(980px,96vw);height:min(760px,92vh);max-height:92vh;overflow:hidden;padding:8.5% 8.2% 7.5%;background:url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#4a321d;box-shadow:0 22px 65px #000b}
+      .npc-quest-card{position:relative;width:min(980px,96vw);height:min(760px,92vh);max-height:92vh;overflow:hidden;padding:0;background:url('assets/interface/questUI.png') center/100% 100% no-repeat;color:#4a321d;box-shadow:0 22px 65px #000b}
       .npc-quest-close-hit{
         position:absolute;right:4.1%;top:4%;z-index:6;
         width:clamp(34px,4vw,44px);height:clamp(34px,4vw,44px);
@@ -4525,22 +4525,22 @@ function updateOnlinePlayerCount() {
       }
       .npc-quest-close-hit:active{transform:scale(.96)}
       .npc-quest-close-hit:focus-visible{outline:2px solid #fff0c7;outline-offset:3px}
-      .npc-quest-pages{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:5.2%;width:100%;height:100%;min-height:0}
-      .npc-quest-left,.npc-quest-right{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:3% 2.5%}
-      .npc-quest-section-title{flex:none;margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid #9a784a;color:#5b3b20;font:bold clamp(16px,2vw,23px) Georgia,serif;text-align:center;text-shadow:0 1px #fff4d2}
-      .npc-quest-list{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:3px}
-      .npc-quest-entry{width:100%;padding:11px 12px;text-align:left;border:1px solid #9a784a;background:linear-gradient(135deg,#e8d3a8,#c9a879);color:#4b321d;font: bold 14px Georgia,serif;cursor:pointer;box-shadow:inset 0 0 0 1px #f7e7c6}
+      .npc-quest-pages{position:absolute;left:6.5%;right:6.5%;top:24%;bottom:5.5%;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:5.2%;width:auto;height:auto;min-height:0}
+      .npc-quest-left,.npc-quest-right{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:1.5% 0 0} .npc-quest-left{padding-left:22%;padding-right:4%} .npc-quest-right{padding-left:3%;padding-right:10%}
+      .npc-quest-section-title{flex:0 0 auto;margin:0 0 7px;padding:0 0 5px;border-bottom:1px solid #9a784a;color:#5b3b20;font:bold clamp(16px,2vw,23px) Georgia,serif;line-height:1.1;text-align:center;text-shadow:0 1px #fff4d2}
+      .npc-quest-list{display:flex;flex:1 1 auto;flex-direction:column;gap:7px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 5px 4px 2px}
+      .npc-quest-entry{flex:0 0 auto;width:100%;padding:9px 10px;text-align:left;border:1px solid #9a784a;background:linear-gradient(135deg,#e8d3a8,#c9a879);color:#4b321d;font:bold 13px Georgia,serif;line-height:1.2;cursor:pointer;box-shadow:inset 0 0 0 1px #f7e7c6}
       .npc-quest-entry.active{border-color:#6d431f;background:linear-gradient(135deg,#f1dfb9,#d8b986);box-shadow:inset 0 0 0 2px #9a6b35,0 2px 5px #65401c55}
       .npc-quest-entry small{display:block;margin-top:5px;color:#74512d;font:11px Arial,sans-serif}
       .npc-quest-empty{padding:12px;color:#80603b;font:13px Arial,sans-serif;line-height:1.5}
       .npc-quest-npc{flex:none;margin:0 0 9px;color:#78532e;font:italic 12px Georgia,serif;text-align:center}
-      .npc-quest-description{flex:1;min-height:70px;overflow:auto;white-space:pre-wrap;line-height:1.55;margin:0 0 10px;padding:10px 12px;border:1px solid #b49465;background:#f1dfbd99;color:#4b3824;font:14px Georgia,serif}
-      .npc-quest-meta{flex:none;margin:4px 0;font:12px/1.5 Arial,sans-serif;color:#5b432a}
-      .npc-quest-status{flex:none;margin-top:9px;padding:9px 11px;border:1px solid #a17b49;background:#ddc397;color:#533719;font:12px/1.45 Arial,sans-serif}
-      .npc-quest-actions{display:flex;gap:8px;margin-top:12px}
-      .npc-quest-actions button{width:100%;padding:10px 14px;border:2px ridge #a17b49;background:linear-gradient(#987346,#624522);color:#fff0cf;font:bold 14px Georgia,serif;cursor:pointer;text-shadow:0 1px #39230e}
+      .npc-quest-description{flex:1 1 0;min-height:64px;overflow:auto;white-space:pre-wrap;line-height:1.4;margin:0 0 7px;padding:8px 10px;border:1px solid #b49465;background:#f1dfbd99;color:#4b3824;font:clamp(12px,1.4vw,14px) Georgia,serif}
+      .npc-quest-meta{flex:0 0 auto;margin:3px 0;font:12px/1.35 Arial,sans-serif;color:#5b432a}
+      .npc-quest-status{flex:0 0 auto;margin-top:7px;padding:7px 9px;border:1px solid #a17b49;background:#ddc397;color:#533719;font:12px/1.35 Arial,sans-serif}
+      .npc-quest-actions{display:flex;flex:0 0 auto;gap:8px;margin-top:8px}
+      .npc-quest-actions button{width:100%;min-height:34px;padding:7px 12px;border:2px ridge #a17b49;background:linear-gradient(#987346,#624522);color:#fff0cf;font:bold 13px Georgia,serif;cursor:pointer;text-shadow:0 1px #39230e}
       .npc-quest-actions button:hover{filter:brightness(1.1)}
-      @media(max-width:620px){.npc-quest-card{width:100vw;height:88vh;padding:14% 7% 10%}.npc-quest-close-hit{right:5%;top:4%;width:36px;height:36px;font-size:26px}.npc-quest-pages{gap:3%;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.npc-quest-left,.npc-quest-right{padding:2% 1%}.npc-quest-entry{padding:8px 6px;font-size:11px}.npc-quest-description{font-size:12px;padding:7px}.npc-quest-meta,.npc-quest-status{font-size:10px}}
+      @media(max-width:620px){.npc-quest-card{width:100vw;height:88vh}.npc-quest-close-hit{right:5%;top:4%;width:36px;height:36px;font-size:26px}.npc-quest-pages{left:5%;right:5%;top:24%;bottom:5%;gap:3%;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.npc-quest-left{padding:1.5% 4% 0 17%}.npc-quest-right{padding:1.5% 8% 0 2%}.npc-quest-section-title{margin-bottom:6px;padding-bottom:4px;font-size:16px}.npc-quest-list{gap:6px;padding:2px 4px 3px 2px}.npc-quest-entry{padding:7px 6px;font-size:11px}.npc-quest-entry small{margin-top:3px;font-size:10px}.npc-quest-description{min-height:58px;font-size:12px;padding:7px;line-height:1.35}.npc-quest-meta,.npc-quest-status{font-size:10px}.npc-quest-status{padding:6px 7px}.npc-quest-actions{margin-top:6px}.npc-quest-actions button{min-height:30px;padding:6px;font-size:11px}}
     `;
     document.head.appendChild(style);
 
