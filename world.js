@@ -6720,7 +6720,7 @@ function updateOnlinePlayerCount() {
   }
 
   function updateMapViewLabels() {
-    const islandName = currentWorldId === 'main' ? 'Остров I' : String(editorLevel?.name || 'Остров I');
+    const islandName = currentWorldId === 'main' ? '9 класс · Основной мир' : String(editorLevel?.name || 'Отдельный мир');
     const focusX = typeof mapAreaFocusX === 'number' && Number.isFinite(mapAreaFocusX) ? mapAreaFocusX : player.x;
     const areaName = getAreaNameForX(focusX);
 
@@ -6750,7 +6750,7 @@ function updateOnlinePlayerCount() {
       mapPanelHint.textContent = portalMapSelectionMode
         ? 'Выбери точку назначения в правой панели, чтобы попасть в нужную локацию или подземелье.'
         : mapViewMode === 'world'
-          ? 'Нажми на остров, чтобы открыть его карту. Нажми на портал, чтобы открыть карту его территории.'
+          ? 'На верхнем острове расположен основной мир 9 класса. Нажми «9 класс», чтобы открыть его карту.'
           : mapViewMode === 'island'
             ? 'Нажми на портал, чтобы рассмотреть территорию, где он находится.'
             : 'На карте отмечены порталы и НПС. Звёздочка означает, что задание этого НПС уже выполнено.';
@@ -6776,8 +6776,10 @@ function updateOnlinePlayerCount() {
     if (!largeMapCanvas) return;
     updateMapViewLabels();
     const artwork = document.getElementById('worldMapArtwork');
+    const gradeNineHotspot = document.getElementById('mapGradeNineHotspot');
     const showArtwork = mapViewMode === 'world' && !portalMapSelectionMode;
     if (artwork) artwork.hidden = !showArtwork;
+    if (gradeNineHotspot) gradeNineHotspot.hidden = !showArtwork;
     largeMapCanvas.hidden = showArtwork;
     if (!showArtwork) {
       renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1, { mode: mapViewMode });
@@ -6827,6 +6829,25 @@ function updateOnlinePlayerCount() {
 
   mapViewWorldButton?.addEventListener('click', () => setMapViewMode('world'));
   mapViewIslandButton?.addEventListener('click', () => setMapViewMode('island'));
+
+  document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
+    portalMapSelectionMode = false;
+    portalSourcePortalId = '';
+    portalSourceCollider = null;
+    selectedMapPortalId = '';
+    selectedMapPortalData = null;
+
+    if (currentWorldId !== 'main') {
+      const target = new URL(window.location.href);
+      target.searchParams.set('world', 'main');
+      target.searchParams.delete('x');
+      target.searchParams.delete('y');
+      window.location.assign(target.toString());
+      return;
+    }
+
+    setMapViewMode('island');
+  });
 
   function findMapPortalAtPointer(event) {
     if (!largeMapCanvas) return null;
