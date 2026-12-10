@@ -4811,7 +4811,7 @@ function updateOnlinePlayerCount() {
       dialog.status.textContent = 'Открой редактор мира и добавь этому НПС хотя бы один квест.';
     } else if (completed) {
       dialog.status.textContent = 'Ты уже выполнил это задание. Этот квест повторно получить нельзя.';
-    } else if (quest.reward?.type === 'skill' && !profile.trainingDummyWins?.[String(Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1))]) {
+    } else if (quest.reward?.type === 'skill' && String(npc.name || '').trim().toLocaleLowerCase('ru-RU') !== 'торин' && !profile.trainingDummyWins?.[String(Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1))]) {
       const number = Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1);
       dialog.status.textContent = `Это задание пока закрыто. Сначала пройди разбор задания №${number} у учебного манекена.`;
     } else if (quest.requirement?.type === 'training') {
@@ -5190,7 +5190,7 @@ function updateOnlinePlayerCount() {
     const reward = active.reward || {};
     if (reward.type === 'skill') {
       const requiredTrainingNumber = String(Math.max(1, Number(reward.skillNumber ?? reward.skillId ?? reward.number) || 1));
-      if (!profile.trainingDummyWins?.[requiredTrainingNumber]) {
+      if (String(npc.name || '').trim().toLocaleLowerCase('ru-RU') !== 'торин' && !profile.trainingDummyWins?.[requiredTrainingNumber]) {
         if (npcQuestDialog) npcQuestDialog.status.textContent = `Сначала пройди разбор задания №${requiredTrainingNumber} у учебного манекена.`;
         return;
       }
