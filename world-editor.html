@@ -284,7 +284,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 <div class="modal-bg" id="jsonModal">
   <div class="modal">
     <h2 id="modalTitle">Экспорт уровня</h2>
-    <div class="small muted" style="margin-bottom:8px">JSON содержит размер мира, PNG-объекты, коллайдеры порталов и точки телепортации. Для публикации сохрани файл как level.json в корне игрового проекта.</div>
+    <div class="small muted" id="jsonExportHint" style="margin-bottom:8px">JSON содержит данные выбранного мира. Для основного мира используй level.json, для отдельного — файл с ID этого мира (например, magic_school.json). Файлы размещаются в корне игрового проекта.</div>
     <textarea id="jsonText" spellcheck="false"></textarea>
     <div class="modal-actions"><button id="copyJsonBtn">Копировать</button><button id="downloadJsonBtn" class="primary">Скачать JSON</button><button id="closeModalBtn">Закрыть</button></div>
   </div>
@@ -1483,7 +1483,10 @@ async function deleteCurrentWorld() {
 
 function exportJSON() {
   const text=JSON.stringify(buildExport(),null,2);
-  $('modalTitle').textContent='Экспорт уровня';
+  $('modalTitle').textContent=activeWorldId==='main'?'Экспорт основного мира':'Экспорт отдельного мира';
+  $('jsonExportHint').textContent=activeWorldId==='main'
+    ? 'Это основной мир. Скачай файл именно как level.json и замени им level.json в корне проекта. Не загружай сюда JSON отдельного мира.'
+    : `Это отдельный мир «${activeWorldName}». Скачай файл ${activeWorldId}.json и положи его рядом с world.js и level.json. Файл level.json основного мира не заменяй.`;
   $('jsonText').value=text;
   $('jsonModal').classList.add('open');
 }
