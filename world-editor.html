@@ -41,6 +41,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
     <button data-tool="object" title="O">♜ Объект</button>
     <button data-tool="portal" title="P">✧ Портал</button>
     <button data-tool="npc" title="N">♙ НПС</button>
+    <button data-tool="trainingDummy" title="D">♟ Манекен</button>
     <button data-tool="collider" title="C">▧ Коллайдер</button>
     <button data-tool="mobSpawn" title="S">☘ Спавн мобов</button>
     <button data-tool="cloud" title="K">☁ Облако</button>
@@ -112,6 +113,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
           <div class="checkrow"><input id="objSolid" type="checkbox"><label for="objSolid">Коллизия по всей области объекта</label></div>
           <div class="field"><label>Тип</label><input id="objType" type="text" disabled></div>
           <div class="small muted" id="objSource"></div>
+          <div id="trainingDummySettings" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="pill" style="margin-bottom:7px">УЧЕБНЫЙ МАНЕКЕН</div><div class="field"><label for="trainingDummyNumber">Номер задания ОГЭ</label><input id="trainingDummyNumber" type="number" min="1" max="99" value="1"></div><div class="small muted">Неподвижный объект. Не участвует в спавне и не перемещается.</div></div>
           <div id="cloudInspector" class="hidden" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
             <div class="pill" style="margin-bottom:7px">НАСТРОЙКИ ОБЛАКА</div>
             <div class="grid2">
@@ -376,7 +378,7 @@ let worldCatalog = [
 
 const TOOL_NAMES = {
   select: 'Выбор', map: 'Блок карты', object: 'Объект', portal: 'Портал',
-  npc: 'НПС', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов',
+  npc: 'НПС', trainingDummy: 'Учебный манекен', collider: 'Коллайдер', mobSpawn: 'Область спавна мобов',
   cloud: 'Облако', cloudMask: 'Маска облака', erase: 'Ластик'
 };
 
@@ -834,7 +836,7 @@ function setTool(tool) {
   state.tool=tool;
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
   $('statusTool').textContent=`Инструмент: ${TOOL_NAMES[tool]}`;
-  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',collider:'crosshair',mobSpawn:'crosshair',cloud:'copy',cloudMask:'crosshair',erase:'not-allowed'};
+  const cursors={select:'default',map:'copy',object:'copy',portal:'crosshair',npc:'crosshair',trainingDummy:'copy',collider:'crosshair',mobSpawn:'crosshair',cloud:'copy',cloudMask:'crosshair',erase:'not-allowed'};
   canvas.style.cursor=cursors[tool]||'default';
   $('stageTip').textContent={
     select:'Щёлкни по блоку или объекту, чтобы выбрать и переместить. Угловые маркеры — изменение размера.',
@@ -842,6 +844,7 @@ function setTool(tool) {
     object:'Выбери PNG объекта слева и щёлкни по миру или протяни мышь, чтобы задать размер.',
     portal:'Выбери PNG портала в библиотеке, затем щёлкни по миру. Создастся изображение и связанный кликабельный коллайдер.',
     npc:'Выбери PNG персонажа в библиотеке и щёлкни по миру. В инспекторе настрой название квеста, условие и награду.',
+    trainingDummy:'Выбери изображение манекена в библиотеке и щёлкни по миру. Он неподвижен и не спавнится; номер задания задаётся в инспекторе.',
     collider:'Протяни мышью прямоугольную область коллизии. Красная область будет непроходимой.',
     mobSpawn:'Протяни прямоугольник в лесу. В инспекторе выбери тип моба для этой области.',
     cloud:'Нажми на поле, чтобы разместить cloud.png. Перетаскивание задаёт размер облака.',
@@ -1004,6 +1007,8 @@ function syncInspector() {
   $('objSolid').checked=!!obj.solid;
   $('objVisible').parentElement.classList.toggle('hidden',isCollider);
   $('objSolid').parentElement.classList.toggle('hidden',isCollider);
+  $('trainingDummySettings').classList.toggle('hidden',isCollider || obj.type!=='trainingDummy');
+  if(!isCollider && obj.type==='trainingDummy') $('trainingDummyNumber').value=Math.max(1,Math.min(99,Number(obj.trainingNumber)||1));
   $('objType').value=isCollider?(obj.type==='portal'?'Коллайдер портала':(obj.type==='mobSpawn'?'Область спавна мобов':'Обычный коллайдер')):(obj.type==='map'?'Блок карты':(obj.type==='portal'?'Изображение портала':(obj.type==='npc'?'НПС / торговец':(obj.type==='cloud'?'Облако':'Объект'))));
   $('objSource').textContent=obj.src?`PNG: ${obj.src}`:(isCollider?'Отдельная область взаимодействия':'');
   const isCloud=!isCollider && obj.type==='cloud';
@@ -1635,13 +1640,14 @@ $('setSpawnBtn').addEventListener('click',()=>{
 [
   'objName','objX','objY','objW','objH','objVisible','objSolid',
   'colliderKind','colliderDestinations','colliderMapPointX','colliderMapPointY','mobSpawnKind','mobSpawnTrainingNumber',
-  'npcShopEnabled','shopItemSearch',
+  'npcShopEnabled','shopItemSearch','trainingDummyNumber',
   'npcQuestName','npcQuestDescription','npcRequirementType','npcTrainingNumber',
   'npcRequiredItem','npcRequiredItemCount','npcRequiredMob','npcRequiredMobCount',
   'npcRewardType','npcRewardItem','npcRewardItemCount','npcRewardCoins','npcRewardSkillNumber',
   'cloudSpeedX','cloudSpeedY'
 ].forEach(id=>$(id).addEventListener('change',()=>{
-  if(id==='npcRequirementType'||id==='npcRewardType') updateNpcQuestInspectorVisibility();
+  if(id==='trainingDummyNumber'){const obj=findSelected();if(obj?.type==='trainingDummy')obj.trainingNumber=clamp(Math.floor(Number($('trainingDummyNumber').value)||1),1,99);}
+    if(id==='npcRequirementType'||id==='npcRewardType') updateNpcQuestInspectorVisibility();
   if(id==='npcShopEnabled') $('npcShopSettings').classList.toggle('hidden',!$('npcShopEnabled').checked);
   if(id==='shopItemSearch'){const selected=findSelected();if(selected?.type==='npc')renderNpcShopItemPicker(selected,$('shopItemSearch').value);}
   applyInspector();
@@ -1910,7 +1916,7 @@ canvas.addEventListener('pointerdown',e=>{
     snapshot();
     state.drag={mode:'drawMask',start:world,current:world,cloudId:cloud.id};
     canvas.setPointerCapture(e.pointerId);
-  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='collider'||state.tool==='mobSpawn'||state.tool==='cloud'){
+  }else if(state.tool==='map'||state.tool==='object'||state.tool==='portal'||state.tool==='npc'||state.tool==='trainingDummy'||state.tool==='collider'||state.tool==='mobSpawn'||state.tool==='cloud'){
     state.drag={mode:'draw',start:world,current:world,asset:state.selectedAsset,tool:state.tool};canvas.setPointerCapture(e.pointerId);
   }
 });
@@ -1947,6 +1953,7 @@ canvas.addEventListener('pointerup',e=>{
       const h=dragged?Math.abs(dy):null;
       if(d.tool==='portal') addPortalAt(d.asset,x,y,w,h);
       else if(d.tool==='npc') addNpcAt(d.asset,x,y,w,h);
+      else if(d.tool==='trainingDummy') { const obj=addSpriteAt(d.asset,'trainingDummy',x,y,w,h); if(obj){obj.name='Учебный манекен';obj.trainingNumber=1;syncInspector();} }
       else addSpriteAt(d.asset,d.tool==='map'?'map':(d.tool==='cloud'?'cloud':'object'),x,y,w,h);
     }
   }
