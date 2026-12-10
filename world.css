@@ -1655,3 +1655,29 @@ body {
 @media(max-width:900px){
   .equipment-skill-panel{width:min(260px,100%)}
 }
+
+
+/* Иллюстрация общей карты Балломании */
+#worldMapArtwork {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #bda06e;
+}
+#worldMapArtwork[hidden],
+#largeMapCanvas[hidden] {
+  display: none !important;
+}
+.map-panel-content.map-world-view .map-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.map-panel-content.map-world-view .map-main-area {
+  min-height: 0;
+}
+.map-panel-content.map-world-view .map-main-heading {
+  display: none;
+}
+.map-panel-content.map-world-view .map-canvas-shell {
+  background: #bda06e;
+}
