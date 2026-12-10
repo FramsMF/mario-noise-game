@@ -1978,7 +1978,7 @@ function updateOnlinePlayerCount() {
     }
   }
 
-  async function readSavedEditorLevelFromDatabase(key = 'current') {
+  async function readSavedEditorLevelFromDatabase(key = 'current', expectedWorldId = 'main') {
     if (!('indexedDB' in window)) return null;
     return new Promise(resolve => {
       let request;
@@ -1997,7 +1997,7 @@ function updateOnlinePlayerCount() {
           get.onsuccess = () => {
             const value = get.result;
             db.close();
-            resolve(value?.format === 'BallomaniaWorldLevel' && value.world ? value : null);
+            resolve(value?.format === 'BallomaniaWorldLevel' && value.world && (!value.worldId || String(value.worldId) === String(expectedWorldId)) ? value : null);
           };
           get.onerror = () => { db.close(); resolve(null); };
         } catch (_) { db.close(); resolve(null); }
@@ -2015,7 +2015,7 @@ function updateOnlinePlayerCount() {
     });
     if (!response.ok) return null;
     const data = await response.json();
-    return data?.format === 'BallomaniaWorldLevel' && data.world ? data : null;
+    return data?.format === 'BallomaniaWorldLevel' && data.world && (!data.worldId || String(data.worldId) === String(worldId)) ? data : null;
   }
 
   async function applyPublishedWorldSettings(level, worldId) {
@@ -2089,7 +2089,7 @@ function updateOnlinePlayerCount() {
       }
       if (!level) {
         try {
-          level = await readSavedEditorLevelFromDatabase('current');
+          level = await readSavedEditorLevelFromDatabase('current', 'main');
           if (level) console.info('[World] Загружен основной мир из IndexedDB.');
         } catch (err) {
           console.warn('[World] Не удалось прочитать основной мир из IndexedDB:', err);
@@ -2100,7 +2100,7 @@ function updateOnlinePlayerCount() {
           const saved = localStorage.getItem('ballomania-world-editor');
           if (saved) {
             const localLevel = JSON.parse(saved);
-            if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world) {
+            if (localLevel?.format === 'BallomaniaWorldLevel' && localLevel.world && (!localLevel.worldId || localLevel.worldId === 'main')) {
               level = localLevel;
               console.info('[World] Загружен старый локальный уровень.');
             }
@@ -2111,7 +2111,7 @@ function updateOnlinePlayerCount() {
       }
     } else {
       try {
-        level = await readSavedEditorLevelFromDatabase(`world:${safeWorldId}`);
+        level = await readSavedEditorLevelFromDatabase(`world:${safeWorldId}`, safeWorldId);
         if (level) console.info('[World] Загружен отдельный мир из IndexedDB:', safeWorldId);
       } catch (err) {
         console.warn('[World] Не удалось прочитать отдельный мир из IndexedDB:', err);
