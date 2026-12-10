@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=18">
+  <link rel="stylesheet" href="world.css?v=19">
 </head>
 <body>
   <main class="world-shell">
@@ -20,27 +20,31 @@
     <section class="world-frame" aria-label="Игровое поле">
       <canvas id="worldCanvas" aria-label="Фэнтезийная игровая карта"></canvas>
 
-      <div class="world-hud">
-        <div class="hud-status-group">
-  <div class="hud-pill">
-    <span class="status-dot"></span> Мир открыт
-  </div>
-
-  <div class="hud-pill hud-online-counter" id="onlinePlayerCount">
-    Онлайн сервера: 0
-  </div>
-</div>
-
-        <div class="hud-pill hud-right-stack">
-          <div id="coords">X: 0 · Y: 0</div>
-          <div class="oge-currency">🪙 ОГЭшки: <b id="ogeCoins">0</b></div>
-
-          <div class="minimap-wrap">
-            <canvas id="miniMapCanvas" width="220" height="220"></canvas>
-            <div class="minimap-controls">
-              <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
-              <span id="miniZoomLabel">×1.0</span>
-              <button data-mini-zoom="out" aria-label="Уменьшить мини-карту">−</button>
+      <div class="world-hud world-hud-rpg">
+        <div class="hud-right-stack">
+          <div class="player-health-widget" aria-label="Здоровье персонажа">
+            <div class="player-hud-avatar" id="playerHudAvatar" aria-hidden="true">🧙</div>
+            <div class="player-health-content">
+              <div class="player-health-heading">
+                <span id="playerHudName">Игрок</span>
+                <strong id="playerHudHpText">100 / 100</strong>
+              </div>
+              <div class="player-health-track"><span id="playerHudHpFill"></span></div>
+            </div>
+          </div>
+          <div class="hud-map-row">
+            <div class="hud-status-group">
+              <div class="hud-pill hud-world-status"><span class="status-dot"></span> Мир открыт</div>
+              <div class="hud-pill hud-online-counter" id="onlinePlayerCount">Онлайн сервера: 0</div>
+              <div class="hud-pill hud-online-counter" id="playerCount">Игроков: 0</div>
+            </div>
+            <div class="minimap-wrap">
+              <canvas id="miniMapCanvas" width="220" height="220"></canvas>
+              <div class="minimap-controls">
+                <button data-mini-zoom="in" aria-label="Увеличить мини-карту">+</button>
+                <span id="miniZoomLabel">×1.0</span>
+                <button data-mini-zoom="out" aria-label="Уменьшить мини-карту">−</button>
+              </div>
             </div>
           </div>
         </div>
@@ -342,6 +346,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=70"></script>
+  <script src="world.js?v=71"></script>
 </body>
 </html>
