@@ -163,6 +163,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
               <select id="npcRequirementType">
                 <option value="item">В инвентаре должно быть нужное количество предмета</option>
                 <option value="kill">Убить указанное количество мобов</option>
+                <option value="training">Пройти разбор у учебного манекена</option>
               </select>
             </div>
             <div id="npcItemRequirement">
@@ -174,6 +175,10 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
                 <label for="npcRequiredItemCount">Количество предметов</label>
                 <input id="npcRequiredItemCount" type="number" min="1" max="999" value="3">
               </div>
+            </div>
+            <div id="npcTrainingRequirement" class="hidden">
+              <div class="field"><label for="npcTrainingNumber">Номер задания ОГЭ</label><input id="npcTrainingNumber" type="number" min="1" max="99" value="1"></div>
+              <div class="small muted">После принятия квеста откроется учебный манекен с разбором этого номера. Такой квест не блокирует другие номера.</div>
             </div>
             <div id="npcKillRequirement" class="hidden">
               <div class="field">
@@ -228,8 +233,9 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
               <select id="colliderKind"><option value="solid">Обычный — блокирует проход</option><option value="portal">Портал — открывает телепортацию</option><option value="mobSpawn">Область спавна мобов</option></select>
             </div>
             <div id="mobSpawnSettings" class="hidden">
-              <div class="field"><label for="mobSpawnKind">Какой моб появляется в этой области</label><select id="mobSpawnKind"><option value="slime">Слайм</option><option value="wolf">Волк</option><option value="boar">Кабан</option><option value="golem">Каменный голем</option></select></div>
-              <div class="small muted">Мобы выбранного типа будут появляться и перемещаться внутри этой прямоугольной области.</div>
+              <div class="field"><label for="mobSpawnKind">Какой моб появляется в этой области</label><select id="mobSpawnKind"><option value="slime">Слайм</option><option value="wolf">Волк</option><option value="boar">Кабан</option><option value="golem">Каменный голем</option><option value="trainingDummy">Учебный манекен</option></select></div>
+              <div class="field"><label for="mobSpawnTrainingNumber">Номер задания ОГЭ</label><input id="mobSpawnTrainingNumber" type="number" min="1" max="99" value="1"></div>
+              <div class="small muted">Манекен будет показывать этапы из TRAINING_DUMMY_CONTENT для выбранного номера. В области появляется один манекен.</div>
             </div>
             <div id="colliderPortalSettings" class="hidden">
               <div class="field">
@@ -436,7 +442,9 @@ function readNpcQuestForm() {
     description: String($('npcQuestDescription').value || '').trim().slice(0, 1000),
     requirement: $('npcRequirementType').value === 'item'
       ? {type:'item',itemId:$('npcRequiredItem').value,count:clamp(Math.floor(Number($('npcRequiredItemCount').value)||1),1,999)}
-      : {type:'kill',mobType:$('npcRequiredMob').value,count:clamp(Math.floor(Number($('npcRequiredMobCount').value)||1),1,999)},
+      : $('npcRequirementType').value === 'training'
+        ? {type:'training',skillNumber:clamp(Math.floor(Number($('npcTrainingNumber').value)||1),1,99)}
+        : {type:'kill',mobType:$('npcRequiredMob').value,count:clamp(Math.floor(Number($('npcRequiredMobCount').value)||1),1,999)},
     reward: $('npcRewardType').value === 'item'
       ? {type:'item',itemId:$('npcRewardItem').value,count:clamp(Math.floor(Number($('npcRewardItemCount').value)||1),1,999)}
       : $('npcRewardType').value === 'skill'
@@ -931,6 +939,7 @@ function updateNpcQuestInspectorVisibility() {
   const rewardType=$('npcRewardType')?.value||'coins';
   $('npcItemRequirement')?.classList.toggle('hidden',requirementType!=='item');
   $('npcKillRequirement')?.classList.toggle('hidden',requirementType!=='kill');
+  $('npcTrainingRequirement')?.classList.toggle('hidden',requirementType!=='training');
   $('npcItemReward')?.classList.toggle('hidden',rewardType!=='item');
   $('npcCoinsReward')?.classList.toggle('hidden',rewardType!=='coins');
   $('npcSkillReward')?.classList.toggle('hidden',rewardType!=='skill');
@@ -1012,6 +1021,7 @@ function syncInspector() {
     $('colliderKind').value=obj.type==='portal'?'portal':(obj.type==='mobSpawn'?'mobSpawn':'solid');
     $('colliderPortalSettings').classList.toggle('hidden',obj.type!=='portal');
     $('mobSpawnKind').value=obj.mobType||'slime';
+    $('mobSpawnTrainingNumber').value=Math.max(1,Math.min(99,Number(obj.trainingNumber)||1));
     $('colliderDestinations').value=formatDestinations(obj.destinations);
     $('portalDestinations').value=formatDestinations(obj.destinations);
     if(obj.type==='portal'){
@@ -1041,7 +1051,8 @@ function syncInspector() {
     const reward=quest.reward||{};
     $('npcQuestName').value=quest.name||'';
     $('npcQuestDescription').value=quest.description||'';
-    $('npcRequirementType').value=requirement.type==='item'?'item':'kill';
+    $('npcRequirementType').value=requirement.type==='training'?'training':(requirement.type==='item'?'item':'kill');
+    $('npcTrainingNumber').value=Math.max(1,Math.min(99,Number(requirement.skillNumber ?? requirement.number)||1));
     $('npcRequiredItem').value=requirement.itemId||'slime_gel';
     $('npcRequiredItemCount').value=Math.max(1,Number(requirement.count)||1);
     $('npcRequiredMob').value=['slime','wolf','boar','golem','any'].includes(requirement.mobType)?requirement.mobType:'any';
@@ -1144,7 +1155,7 @@ function addNpcAt(asset,x,y,w=null,h=null) {
 
 function addCollider(x,y,w,h,label='Коллайдер') {
   const spawn=state.tool==='mobSpawn';
-  const c={id:id(spawn?'mobSpawn':'collider'),type:spawn?'mobSpawn':'solid',name:spawn?'Область спавна мобов':label,x:Math.round(Math.min(x,x+w)),y:Math.round(Math.min(y,y+h)),width:Math.max(1,Math.round(Math.abs(w))),height:Math.max(1,Math.round(Math.abs(h))),destinations:[],mobType:'slime'};
+  const c={id:id(spawn?'mobSpawn':'collider'),type:spawn?'mobSpawn':'solid',name:spawn?'Область спавна мобов':label,x:Math.round(Math.min(x,x+w)),y:Math.round(Math.min(y,y+h)),width:Math.max(1,Math.round(Math.abs(w))),height:Math.max(1,Math.round(Math.abs(h))),destinations:[],mobType:'slime',trainingNumber:1};
   snapshot();state.colliders.push(c);state.selected={kind:'collider',id:c.id};setDirty();syncInspector();draw();return c;
 }
 
@@ -1218,7 +1229,7 @@ function applyInspector() {
         y:mapY!==''&&Number.isFinite(Number(mapY))?Number(mapY):Number(obj.y)+Math.max(1,Number(obj.height)||1)
       };
     }
-    if(obj.type==='mobSpawn') obj.mobType=$('mobSpawnKind').value;
+    if(obj.type==='mobSpawn') { obj.mobType=$('mobSpawnKind').value; obj.trainingNumber=clamp(Math.floor(Number($('mobSpawnTrainingNumber').value)||1),1,99); }
     if(obj.type==='portal' && obj.portalId){
       const portalObj=state.objects.find(o=>o.id===obj.portalId);
       if(portalObj){portalObj.x=obj.x;portalObj.y=obj.y;portalObj.width=obj.width;portalObj.height=obj.height;}
