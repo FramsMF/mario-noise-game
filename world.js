@@ -2939,9 +2939,17 @@ function updateOnlinePlayerCount() {
     return null;
   }
 
+  function isMagicSchoolWorld() {
+    const worldId = String(currentWorldId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const worldName = String(editorLevel?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    // В опубликованном файле ID записан как Magic_shcool, а имя — Magic_school.
+    return worldId === 'magicshcool' || worldId === 'magicschool'
+      || worldName === 'magicshcool' || worldName === 'magicschool';
+  }
+
   function createMob(kind = null, forcedArea = null) {
     // В магической школе обычные мобы не появляются и не возрождаются.
-    if (currentWorldId === 'magic_school') return null;
+    if (isMagicSchoolWorld()) return null;
     const availableMobTypes = mobTypes.filter(item => item.id !== 'trainingDummy' && (currentWorldId !== 'main' || item.id !== 'golem'));
     const type = kind
       ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
@@ -3027,7 +3035,7 @@ function updateOnlinePlayerCount() {
     }
 
     // В магической школе оставляем только расставленные вручную учебные манекены.
-    if (currentWorldId === 'magic_school') return;
+    if (isMagicSchoolWorld()) return;
 
     if (spawnAreas.length) {
       // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
