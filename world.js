@@ -6775,7 +6775,14 @@ function updateOnlinePlayerCount() {
   function renderLargeMapView() {
     if (!largeMapCanvas) return;
     updateMapViewLabels();
-    renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1, { mode: mapViewMode });
+    const artwork = document.getElementById('worldMapArtwork');
+    const showArtwork = mapViewMode === 'world' && !portalMapSelectionMode;
+    if (artwork) artwork.hidden = !showArtwork;
+    largeMapCanvas.hidden = showArtwork;
+    if (!showArtwork) {
+      renderWorldMap(largeMapCanvas.getContext('2d'), largeMapCanvas, 1, { mode: mapViewMode });
+    }
+    mapPortalList?.closest('.map-portal-sidebar')?.toggleAttribute('hidden', showArtwork);
     renderMapPortalList();
   }
 
@@ -6811,7 +6818,7 @@ function updateOnlinePlayerCount() {
     worldPanelElement?.classList.toggle('map-mode', isMap);
     worldPanelOverlay.classList.add('open');
     if (isMap) {
-      setMapViewMode('local');
+      setMapViewMode('world');
       warmMapImagesForView();
     } else {
       renderInventory();
