@@ -584,6 +584,7 @@ function updateOnlinePlayerCount() {
       activeQuest: profile.activeQuest || null,
       trainingDummyQuests: profile.trainingDummyQuests || {},
       trainingDummyWins: profile.trainingDummyWins || {},
+      trainingDummyQuestRefs: profile.trainingDummyQuestRefs || {},
       skills: normalizeSkillNumbers(profile.skills),
       friends: Array.isArray(profile.friends) ? profile.friends : [],
       clanId: String(profile.clanId || ''),
@@ -636,6 +637,7 @@ function updateOnlinePlayerCount() {
     if (loadedAccountProfile.clanId == null) loadedAccountProfile.clanId = '';
     if (!loadedAccountProfile.trainingDummyQuests || typeof loadedAccountProfile.trainingDummyQuests !== 'object') loadedAccountProfile.trainingDummyQuests = {};
     if (!loadedAccountProfile.trainingDummyWins || typeof loadedAccountProfile.trainingDummyWins !== 'object') loadedAccountProfile.trainingDummyWins = {};
+    if (!loadedAccountProfile.trainingDummyQuestRefs || typeof loadedAccountProfile.trainingDummyQuestRefs !== 'object') loadedAccountProfile.trainingDummyQuestRefs = {};
     if (!loadedAccountProfile.mobKills || typeof loadedAccountProfile.mobKills !== 'object') {
       loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0, golem: 0 };
     }
@@ -3370,7 +3372,13 @@ function updateOnlinePlayerCount() {
     const profile = ensurePlayerProfile();
     if (defeatedMob.kind === 'trainingDummy') {
       if (!profile.trainingDummyWins || typeof profile.trainingDummyWins !== 'object') profile.trainingDummyWins = {};
-      profile.trainingDummyWins[String(Math.max(1, Number(defeatedMob.trainingNumber) || 1))] = true;
+      const trainingNumber = String(Math.max(1, Number(defeatedMob.trainingNumber) || 1));
+      profile.trainingDummyWins[trainingNumber] = true;
+      const questRefs = Array.isArray(profile.trainingDummyQuestRefs?.[trainingNumber]) ? profile.trainingDummyQuestRefs[trainingNumber] : [];
+      for (const ref of questRefs) {
+        if (!ref?.questKey || isQuestCompleted(profile, ref.questKey)) continue;
+        profile.completedQuests.push({ questKey:ref.questKey, name:ref.name || ref.questKey, npcName:ref.npcName || 'Волшебник', description:'Разбор задания ОГЭ завершён.', requirement:{type:'training',skillNumber:Number(trainingNumber)}, completedAt:new Date().toISOString() });
+      }
       savePlayerProfile(true);
     }
     const mobKind = ['slime', 'wolf', 'boar', 'golem'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
@@ -5109,6 +5117,9 @@ function updateOnlinePlayerCount() {
       const number = String(Math.max(1, Number(quest.requirement.skillNumber ?? quest.requirement.number) || 1));
       if (!profile.trainingDummyQuests || typeof profile.trainingDummyQuests !== 'object') profile.trainingDummyQuests = {};
       profile.trainingDummyQuests[number] = true;
+      if (!profile.trainingDummyQuestRefs || typeof profile.trainingDummyQuestRefs !== 'object') profile.trainingDummyQuestRefs = {};
+      if (!Array.isArray(profile.trainingDummyQuestRefs[number])) profile.trainingDummyQuestRefs[number] = [];
+      if (!profile.trainingDummyQuestRefs[number].some(ref => ref.questKey === questKey)) profile.trainingDummyQuestRefs[number].push({questKey,name,npcName:String(npc.name || 'Волшебник')});
       savePlayerProfile(true); refreshQuestJournalIfOpen();
       if (message) message.textContent = `Открыт учебный манекен для задания №${number}.`;
       renderNpcQuestDialog(npc, questKey);
