@@ -6704,8 +6704,8 @@ function updateOnlinePlayerCount() {
       heading.textContent = 'Другие острова';
       mapPortalList.appendChild(heading);
       [
-        { title: 'Остров II', subtitle: 'Скоро откроется' },
-        { title: 'Остров III', subtitle: 'Скоро откроется' }
+        { title: '7 класс', subtitle: 'Учебный мир пока не подключён' },
+        { title: '8 класс', subtitle: 'Учебный мир пока не подключён' }
       ].forEach(item => {
         const row = document.createElement('div');
         row.className = 'map-future-island';
