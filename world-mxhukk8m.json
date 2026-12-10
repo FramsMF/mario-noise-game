@@ -4,7 +4,9 @@
   "world": {
     "width": 2000,
     "height": 1280,
-    "boundaries": []
+    "boundaries": [
+      1
+    ]
   },
   "worldId": "world-mxhukk8m",
   "name": "magic_school",
