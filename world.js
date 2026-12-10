@@ -454,12 +454,14 @@
 // =========================================================
 
 const onlineCountLabel = document.getElementById('onlinePlayerCount');
+const playerCountLabel = document.getElementById('playerCount');
 
 function updateOnlinePlayerCount() {
-  if (!onlineCountLabel) return;
+  if (!onlineCountLabel && !playerCountLabel) return;
 
   if (!globalChannel || !globalOnlineReady) {
-    onlineCountLabel.textContent = 'Онлайн сервера: 0';
+    if (onlineCountLabel) onlineCountLabel.textContent = 'Онлайн сервера: 0';
+    if (playerCountLabel) playerCountLabel.textContent = 'Игроков: 0';
     return;
   }
 
@@ -476,8 +478,8 @@ function updateOnlinePlayerCount() {
     }
   }
 
-  onlineCountLabel.textContent =
-    `Онлайн сервера: ${uniquePlayers.size}`;
+  if (onlineCountLabel) onlineCountLabel.textContent = `Онлайн сервера: ${uniquePlayers.size}`;
+  if (playerCountLabel) playerCountLabel.textContent = `Игроков: ${uniquePlayers.size}`;
 }
   const myPresenceKey =
     (typeof crypto !== 'undefined' && crypto.randomUUID)
@@ -3272,7 +3274,21 @@ function updateOnlinePlayerCount() {
     }
   }
 
+  function updatePlayerHud() {
+    const avatar = document.getElementById('playerHudAvatar');
+    const name = document.getElementById('playerHudName');
+    const hpText = document.getElementById('playerHudHpText');
+    const hpFill = document.getElementById('playerHudHpFill');
+    const maxHp = getPlayerMaxHp();
+    const currentHp = Math.max(0, Number(playerHp) || 0);
+    if (avatar) avatar.textContent = player.emoji || classIcons[playerClass] || '🧙';
+    if (name) name.textContent = playerNickname || 'Игрок';
+    if (hpText) hpText.textContent = `${currentHp} / ${maxHp}`;
+    if (hpFill) hpFill.style.width = `${Math.max(0, Math.min(100, currentHp / Math.max(1, maxHp) * 100))}%`;
+  }
+
   function updateBattleBars() {
+    updatePlayerHud();
     if (battlePlayerHp) {
       battlePlayerHp.style.width =
         `${Math.max(0, playerHp / getPlayerMaxHp()) * 100}%`;
