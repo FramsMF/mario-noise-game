@@ -82,6 +82,23 @@
     '250.9': { answers: ['16'] }
   };
 
+  // =========================================================
+  // ОТВЕТЫ ДЛЯ УЧЕБНЫХ МАНЕКЕНОВ ОГЭ
+  // Картинки: assets/tasks/1/1.1.png, assets/tasks/1/1.2.png и т. д.
+  // Добавляй ключ и правильный ответ для каждого этапа.
+  // Количество заполненных ключей определяет число этапов.
+  // =========================================================
+  const TRAINING_DUMMY_CONTENT = {
+    // '1.1': { answers: ['ответ'] },
+    // '1.2': { answers: ['ответ'] },
+    // '2.1': { answers: ['ответ'] },
+  };
+  function getTrainingDummyTaskIds(number) {
+    const prefix = String(Math.max(1, Math.floor(Number(number) || 1))) + '.';
+    return Object.keys(TRAINING_DUMMY_CONTENT)
+      .filter(id => id.startsWith(prefix) && Array.isArray(TRAINING_DUMMY_CONTENT[id]?.answers) && TRAINING_DUMMY_CONTENT[id].answers.length)
+      .sort((a,b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
+  }
   const TASK_IDS = Object.keys(BALLOMANIA_CONTENT);
   let previousTaskId = '';
 
@@ -615,6 +632,8 @@ function updateOnlinePlayerCount() {
     if (!Array.isArray(loadedAccountProfile.completedQuests)) loadedAccountProfile.completedQuests = [];
     if (!Array.isArray(loadedAccountProfile.friends)) loadedAccountProfile.friends = [];
     if (loadedAccountProfile.clanId == null) loadedAccountProfile.clanId = '';
+    if (!loadedAccountProfile.trainingDummyQuests || typeof loadedAccountProfile.trainingDummyQuests !== 'object') loadedAccountProfile.trainingDummyQuests = {};
+    if (!loadedAccountProfile.trainingDummyWins || typeof loadedAccountProfile.trainingDummyWins !== 'object') loadedAccountProfile.trainingDummyWins = {};
     if (!loadedAccountProfile.mobKills || typeof loadedAccountProfile.mobKills !== 'object') {
       loadedAccountProfile.mobKills = { slime: 0, wolf: 0, boar: 0, golem: 0 };
     }
@@ -2816,11 +2835,9 @@ function updateOnlinePlayerCount() {
       hp: 100
     },
     {
-      id: 'golem',
-      name: 'Каменный голем',
-      emoji: '🗿',
-      hp: 180
-    }
+      id: 'golem', name: 'Каменный голем', emoji: '🗿', hp: 180
+    },
+    { id: 'trainingDummy', name: 'Учебный манекен', emoji: '🧍', hp: 100 }
   ];
 
   let mobs = [];
@@ -2935,7 +2952,8 @@ function updateOnlinePlayerCount() {
       spawnArea: spawnArea ? { x:Number(spawnArea.x), y:Number(spawnArea.y), width:Number(spawnArea.width), height:Number(spawnArea.height) } : null,
       wanderTarget: null,
       wanderTimer: rand() * 2,
-      moveSpeed: type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : (type.id === 'golem' ? 22 : 28)),
+      trainingNumber: Math.max(1, Number(spawnArea?.trainingNumber) || 1),
+      moveSpeed: type.id === 'trainingDummy' ? 0 : (type.id === 'wolf' ? 48 : (type.id === 'boar' ? 38 : (type.id === 'golem' ? 22 : 28))),
       facing: 'down',
       moving: false
     };
@@ -2961,7 +2979,7 @@ function updateOnlinePlayerCount() {
   function updateMobs(dt) {
     if (battleOverlay?.classList.contains('open') || nicknameOverlay?.classList.contains('open')) return;
     for (const mob of mobs) {
-      if (!mob.alive) continue;
+      if (!mob.alive || mob.kind === 'trainingDummy') { if (mob.kind === 'trainingDummy') mob.moving = false; continue; }
       mob.wanderTimer -= dt;
       if (!mob.wanderTarget || mob.wanderTimer <= 0) {
         mob.wanderTarget = chooseMobWanderTarget(mob);
@@ -2995,7 +3013,8 @@ function updateOnlinePlayerCount() {
       // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
       for (const area of spawnAreas) {
         const kind = mobTypes.some(type => type.id === area.mobType) ? area.mobType : 'slime';
-        for (let i = 0; i < 6; i++) {
+        const spawnCount = kind === 'trainingDummy' ? 1 : 6;
+        for (let i = 0; i < spawnCount; i++) {
           const mob = createMob(kind, area);
           if (mob) mobs.push(mob);
         }
@@ -3076,6 +3095,8 @@ function updateOnlinePlayerCount() {
   let playerHp = getPlayerMaxHp();
   let currentBattleMob = null;
   let currentTaskId = '';
+  let currentTrainingTaskIds = [];
+  let currentTrainingTaskIndex = 0;
   let battleLocked = false;
   let coins = 0;
 
@@ -3154,6 +3175,22 @@ function updateOnlinePlayerCount() {
   }
 
   function setNextTask() {
+    if (currentBattleMob?.kind === 'trainingDummy') {
+      currentTaskId = currentTrainingTaskIds[currentTrainingTaskIndex] || '';
+      if (!currentTaskId) return;
+      if (battleTaskImageFallback) { battleTaskImageFallback.style.display = 'none'; battleTaskImageFallback.textContent = ''; }
+      if (battleTaskImage) {
+        battleTaskImage.style.display = 'block';
+        battleTaskImage.alt = `Разбор задания №${currentBattleMob.trainingNumber}, этап ${currentTrainingTaskIndex + 1}`;
+        battleTaskImage.onload = () => { battleTaskImage.style.display = 'block'; if (battleTaskImageFallback) battleTaskImageFallback.style.display = 'none'; };
+        battleTaskImage.onerror = () => { battleTaskImage.style.display = 'none'; if (battleTaskImageFallback) { battleTaskImageFallback.style.display = 'block'; battleTaskImageFallback.textContent = `Не найден файл assets/tasks/${currentBattleMob.trainingNumber}/${currentTaskId}.png`; } };
+        battleTaskImage.src = `assets/tasks/${currentBattleMob.trainingNumber}/${currentTaskId}.png`;
+      }
+      if (battleAnswer) { battleAnswer.value = ''; battleAnswer.disabled = false; battleAnswer.focus(); }
+      if (battleSubmit) battleSubmit.disabled = false;
+      if (battleFeedback) battleFeedback.textContent = `Разбор задания №${currentBattleMob.trainingNumber}: этап ${currentTrainingTaskIndex + 1} из ${currentTrainingTaskIds.length}. Изучи картинку и введи ответ.`;
+      return;
+    }
     currentTaskId = chooseRandomTask();
 
     if (!currentTaskId) return;
@@ -3238,7 +3275,15 @@ function updateOnlinePlayerCount() {
 
   function startBattle(mob) {
     if (!mob?.alive || !battleOverlay) return;
-    if (!getAvailableTaskIds().length) {
+    if (mob.kind === 'trainingDummy') {
+      const number = String(Math.max(1, Number(mob.trainingNumber) || 1));
+      const stages = getTrainingDummyTaskIds(number);
+      if (!ensurePlayerProfile().trainingDummyQuests?.[number]) { if (message) message.textContent = `Сначала возьми у волшебника квест на разбор задания №${number}.`; return; }
+      if (!stages.length) { if (message) message.textContent = `Для манекена №${number} не добавлены ответы в TRAINING_DUMMY_CONTENT.`; return; }
+      currentTrainingTaskIds = stages; currentTrainingTaskIndex = 0;
+      mob.maxHp = stages.length * 100; mob.hp = mob.maxHp;
+    } else { currentTrainingTaskIds = []; currentTrainingTaskIndex = 0; }
+    if (mob.kind !== 'trainingDummy' && !getAvailableTaskIds().length) {
       const skills = normalizeSkillNumbers(ensurePlayerProfile().skills);
       if (message) message.textContent = skills.length
         ? `Для навыков №${skills.join(', №')} пока нет заданий. Проверь номера файлов в assets/tasks.`
@@ -3287,6 +3332,8 @@ function updateOnlinePlayerCount() {
     battleLocked = false;
     currentBattleMob = null;
     currentTaskId = '';
+    currentTrainingTaskIds = [];
+    currentTrainingTaskIndex = 0;
 
     if (playerHp <= 0) {
       playerHp = PLAYER_MAX_HP;
@@ -3313,13 +3360,19 @@ function updateOnlinePlayerCount() {
 
     // Учитываем победу для квестов. Счётчик хранится в профиле игрока.
     const profile = ensurePlayerProfile();
+    if (defeatedMob.kind === 'trainingDummy') {
+      if (!profile.trainingDummyWins || typeof profile.trainingDummyWins !== 'object') profile.trainingDummyWins = {};
+      profile.trainingDummyWins[String(Math.max(1, Number(defeatedMob.trainingNumber) || 1))] = true;
+      savePlayerProfile(true);
+    }
     const mobKind = ['slime', 'wolf', 'boar', 'golem'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
-    profile.mobKills[mobKind] = (Number(profile.mobKills[mobKind]) || 0) + 1;
+    if (defeatedMob.kind !== 'trainingDummy') profile.mobKills[mobKind] = (Number(profile.mobKills[mobKind]) || 0) + 1;
 
     // Если в редакторе настроена таблица добычи, используем её вероятности.
     // Старые гарантированные трофеи остаются резервным режимом для старых карт.
     let droppedNames = [];
-    if (editorItemCatalog.length) {
+    if (defeatedMob.kind === 'trainingDummy') { droppedNames = []; }
+    else if (editorItemCatalog.length) {
       for (const item of editorItemCatalog) {
         const chance = Math.max(0, Math.min(100, Number(item.drops?.[mobKind]) || 0));
         if (chance > 0 && Math.random() * 100 < chance) {
@@ -3333,7 +3386,7 @@ function updateOnlinePlayerCount() {
       droppedNames.push(getQuestItem(legacyDrop).name);
     }
 
-    coins += 10;
+    if (defeatedMob.kind !== 'trainingDummy') coins += 10;
     updateCoins();
     savePlayerProfile(true);
     updateBattleBars();
@@ -3350,11 +3403,11 @@ function updateOnlinePlayerCount() {
 
     const lootText = droppedNames.length ? ` Предметы: ${droppedNames.join(', ')}.` : ' Предметы не выпали.';
     if (battleFeedback) {
-      battleFeedback.textContent = `Победа! ${defeatedMob.name} повержен. Ты получил 10 ОГЭшек.${lootText}`;
+      battleFeedback.textContent = defeatedMob.kind === 'trainingDummy' ? `Разбор задания №${defeatedMob.trainingNumber} завершён! Теперь у волшебника доступен квест на соответствующий навык.` : `Победа! ${defeatedMob.name} повержен. Ты получил 10 ОГЭшек.${lootText}`;
     }
 
     if (message) {
-      message.textContent = `Победа над противником! +10 ОГЭшек.${lootText}`;
+      message.textContent = defeatedMob.kind === 'trainingDummy' ? `Манекен задания №${defeatedMob.trainingNumber} побеждён! Навык можно получить у волшебника.` : `Победа над противником! +10 ОГЭшек.${lootText}`;
     }
 
     window.setTimeout(() => {
@@ -3398,13 +3451,21 @@ function updateOnlinePlayerCount() {
 
     battleLocked = true;
 
-    const variants =
-      BALLOMANIA_CONTENT[currentTaskId]?.answers || [];
+    const variants = currentBattleMob.kind === 'trainingDummy' ? (TRAINING_DUMMY_CONTENT[currentTaskId]?.answers || []) : (BALLOMANIA_CONTENT[currentTaskId]?.answers || []);
 
     const correct = variants.some(
       answer => normalizeAnswer(answer) === typed
     );
 
+    if (correct && currentBattleMob.kind === 'trainingDummy') {
+      currentTrainingTaskIndex++;
+      currentBattleMob.hp = Math.max(0, currentBattleMob.maxHp * (1 - currentTrainingTaskIndex / currentTrainingTaskIds.length));
+      updateBattleBars();
+      if (currentTrainingTaskIndex >= currentTrainingTaskIds.length) { finishVictory(); return; }
+      if (battleFeedback) battleFeedback.textContent = 'Верно! Переходим к следующему этапу разбора.';
+      window.setTimeout(() => { if (!battleOverlay?.classList.contains('open') || !currentBattleMob || currentBattleMob.kind !== 'trainingDummy') return; battleLocked = false; setNextTask(); updateBattleBars(); }, 180);
+      return;
+    }
     if (correct) {
       currentBattleMob.hp = Math.max(
         0,
