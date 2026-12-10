@@ -1446,6 +1446,19 @@
             "type": "skill",
             "skillNumber": 9
           }
+        },
+        {
+          "name": "Навык №5",
+          "description": "Отправляйся в подземелье за големами",
+          "requirement": {
+            "type": "kill",
+            "mobType": "golem",
+            "count": 1
+          },
+          "reward": {
+            "type": "skill",
+            "skillNumber": 5
+          }
         }
       ]
     },
@@ -1635,6 +1648,22 @@
       "visible": true,
       "solid": false,
       "opacity": 1
+    },
+    {
+      "id": "ridge_cloud_1",
+      "type": "cloud",
+      "name": "Облако хребта 1",
+      "src": "assets/interface/cloud.png",
+      "x": 7800,
+      "y": 1110,
+      "width": 1250,
+      "height": 667,
+      "visible": true,
+      "solid": false,
+      "opacity": 0.9,
+      "speedX": -18,
+      "speedY": 1,
+      "masks": []
     }
   ],
   "colliders": [
