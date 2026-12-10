@@ -4736,6 +4736,19 @@ function updateOnlinePlayerCount() {
     return `Награда: ${Math.max(1, Number(reward.coins) || 1)} ОГЭшек 🪙`;
   }
 
+  // Торин может выдавать навыки без предварительного разбора у манекена.
+  // Имя/идентификатор NPC в данных редактора может храниться в разных полях.
+  function isTorinNpc(npc) {
+    if (!npc || typeof npc !== 'object') return false;
+    const identity = [
+      npc.id, npc.name, npc.displayName, npc.title, npc.npcName,
+      npc.type, npc.role, npc.key
+    ].map(value => String(value ?? '').trim().toLocaleLowerCase('ru-RU'));
+    return identity.some(value =>
+      value === 'npc_66' || value.includes('торин') || value.includes('torin')
+    );
+  }
+
   function renderNpcQuestDialog(npc, requestedQuestKey = '') {
     const dialog = ensureNpcQuestDialog();
     const quests = getNpcQuests(npc);
@@ -4811,7 +4824,7 @@ function updateOnlinePlayerCount() {
       dialog.status.textContent = 'Открой редактор мира и добавь этому НПС хотя бы один квест.';
     } else if (completed) {
       dialog.status.textContent = 'Ты уже выполнил это задание. Этот квест повторно получить нельзя.';
-    } else if (quest.reward?.type === 'skill' && !(String(npc.id || '').trim() === 'npc_66' || String(npc.name || '').trim().toLocaleLowerCase('ru-RU') === 'торин') && !profile.trainingDummyWins?.[String(Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1))]) {
+    } else if (quest.reward?.type === 'skill' && !isTorinNpc(npc) && !profile.trainingDummyWins?.[String(Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1))]) {
       const number = Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1);
       dialog.status.textContent = `Это задание пока закрыто. Сначала пройди разбор задания №${number} у учебного манекена.`;
     } else if (quest.requirement?.type === 'training') {
@@ -5190,7 +5203,7 @@ function updateOnlinePlayerCount() {
     const reward = active.reward || {};
     if (reward.type === 'skill') {
       const requiredTrainingNumber = String(Math.max(1, Number(reward.skillNumber ?? reward.skillId ?? reward.number) || 1));
-      if (!(String(npc.id || '').trim() === 'npc_66' || String(npc.name || '').trim().toLocaleLowerCase('ru-RU') === 'торин') && !profile.trainingDummyWins?.[requiredTrainingNumber]) {
+      if (!isTorinNpc(npc) && !profile.trainingDummyWins?.[requiredTrainingNumber]) {
         if (npcQuestDialog) npcQuestDialog.status.textContent = `Сначала пройди разбор задания №${requiredTrainingNumber} у учебного манекена.`;
         return;
       }
