@@ -120,37 +120,34 @@
       "opacity": 1,
       "quests": [
         {
-          "name": "Новое задание",
-          "description": "Принеси необходимые предметы или выполни поручение.",
+          "name": "Задание №1",
+          "description": "Потренируйся на манекене",
           "requirement": {
-            "type": "kill",
-            "mobType": "any",
-            "count": 3,
-            "itemId": "slime_gel"
+            "type": "training",
+            "skillNumber": 1
           },
           "reward": {
             "type": "coins",
-            "coins": 25,
-            "itemId": "health_potion",
-            "count": 1
+            "coins": 25
           }
         }
       ],
       "quest": {
-        "name": "Новое задание",
-        "description": "Принеси необходимые предметы или выполни поручение.",
+        "name": "Задание №1",
+        "description": "Потренируйся на манекене",
         "requirement": {
-          "type": "kill",
-          "mobType": "any",
-          "count": 3,
-          "itemId": "slime_gel"
+          "type": "training",
+          "skillNumber": 1
         },
         "reward": {
           "type": "coins",
-          "coins": 25,
-          "itemId": "health_potion",
-          "count": 1
+          "coins": 25
         }
+      },
+      "shop": {
+        "enabled": false,
+        "items": [],
+        "categories": []
       }
     },
     {
