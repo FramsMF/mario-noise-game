@@ -2938,7 +2938,7 @@ function updateOnlinePlayerCount() {
   }
 
   function createMob(kind = null, forcedArea = null) {
-    const availableMobTypes = currentWorldId === 'main' ? mobTypes.filter(item => item.id !== 'golem') : mobTypes;
+    const availableMobTypes = mobTypes.filter(item => item.id !== 'trainingDummy' && (currentWorldId !== 'main' || item.id !== 'golem'));
     const type = kind
       ? (mobTypes.find(item => item.id === kind) || mobTypes[0])
       : availableMobTypes[Math.floor(rand() * availableMobTypes.length)];
