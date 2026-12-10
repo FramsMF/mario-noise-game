@@ -6882,8 +6882,9 @@ function updateOnlinePlayerCount() {
     if (currentWorldId !== 'main') {
       const target = new URL(window.location.href);
       target.searchParams.set('world', 'main');
-      target.searchParams.delete('x');
-      target.searchParams.delete('y');
+      // Точка входа в основной мир при выборе острова «9 класс».
+      target.searchParams.set('x', '1600');
+      target.searchParams.set('y', '1570');
       window.location.assign(target.toString());
       return;
     }
