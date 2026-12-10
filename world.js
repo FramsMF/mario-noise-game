@@ -2154,7 +2154,7 @@ function updateOnlinePlayerCount() {
     editorCloudObjects = editorObjects.filter(obj => obj.type === 'cloud');
     // Облака находятся между картой и обычными объектами.
     editorRenderObjects = editorObjects
-      .filter(obj => obj.type !== 'map' && obj.type !== 'cloud')
+      .filter(obj => obj.type !== 'map' && obj.type !== 'cloud' && obj.type !== 'trainingDummy')
       .slice()
       .sort((a, b) =>
         (Number(a.y) + Number(a.height)) -
