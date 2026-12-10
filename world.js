@@ -746,6 +746,11 @@ function updateOnlinePlayerCount() {
   function getQuestRequirementProgress(quest) {
     const req = quest?.requirement || {};
     const required = Math.max(1, Number(req.count) || 1);
+    if (req.type === 'training') {
+      const number = String(Math.max(1, Number(req.skillNumber ?? req.number) || 1));
+      const done = !!ensurePlayerProfile().trainingDummyWins?.[number];
+      return { current: done ? 1 : 0, required: 1, complete: done, label: `манекен задания №${number}` };
+    }
     if (req.type === 'item') {
       const current = getInventoryItemCount(req.itemId);
       return { current, required, complete: current >= required, label: getQuestItem(req.itemId).name };
@@ -4685,6 +4690,7 @@ function updateOnlinePlayerCount() {
   function questRequirementText(quest) {
     const req = quest?.requirement || {};
     const count = Math.max(1, Number(req.count) || 1);
+    if (req.type === 'training') return `Условие: пройти разбор задания №${Math.max(1, Number(req.skillNumber ?? req.number) || 1)} у учебного манекена`;
     if (req.type === 'item') {
       const item = getQuestItem(req.itemId);
       return `Условие: принести ${count} шт. предмета «${item.name}» ${item.icon}`;
@@ -4701,6 +4707,7 @@ function updateOnlinePlayerCount() {
     }
     if (reward.type === 'skill') {
       const skillNumber = Math.max(1, Math.floor(Number(reward.skillNumber ?? reward.skillId ?? reward.number) || 1));
+      if (!profile.trainingDummyWins?.[String(skillNumber)]) { if (npcQuestDialog) npcQuestDialog.status.textContent = `Сначала пройди разбор задания №${skillNumber} у учебного манекена.`; return; }
       return `Награда: навык №${skillNumber} ✦`;
     }
     return `Награда: ${Math.max(1, Number(reward.coins) || 1)} ОГЭшек 🪙`;
@@ -4738,7 +4745,9 @@ function updateOnlinePlayerCount() {
       quests.forEach((quest, index) => {
         const questKey = normalizeQuestKey(quest.name);
         const completed = isQuestCompleted(profile, questKey);
-        const isActive = active?.questKey === questKey;
+        const isTrainingQuest = quest.requirement?.type === 'training';
+        const trainingNumber = String(Math.max(1, Number(quest.requirement?.skillNumber ?? quest.requirement?.number) || 1));
+        const isActive = isTrainingQuest ? !!profile.trainingDummyQuests?.[trainingNumber] : active?.questKey === questKey;
         const entry = document.createElement('button');
         entry.type = 'button';
         entry.className = 'npc-quest-entry';
@@ -4750,7 +4759,7 @@ function updateOnlinePlayerCount() {
           ? 'Выполнено'
           : isActive
             ? 'В процессе'
-            : active
+            : (!isTrainingQuest && active)
               ? 'Сначала заверши активный квест'
               : 'Доступно';
         entry.append(entryName, entryState);
@@ -4779,6 +4788,13 @@ function updateOnlinePlayerCount() {
       dialog.status.textContent = 'Открой редактор мира и добавь этому НПС хотя бы один квест.';
     } else if (completed) {
       dialog.status.textContent = 'Ты уже выполнил это задание. Этот квест повторно получить нельзя.';
+    } else if (quest.requirement?.type === 'training') {
+      const number = String(Math.max(1, Number(quest.requirement.skillNumber ?? quest.requirement.number) || 1));
+      const accepted = !!profile.trainingDummyQuests?.[number];
+      const progress = getQuestRequirementProgress(quest);
+      if (progress.complete) dialog.status.textContent = `Разбор задания №${number} завершён. Теперь можно получить навык у волшебника.`;
+      else if (accepted) dialog.status.textContent = `Квест принят. Найди учебный манекен для задания №${number} и пройди все этапы разбора.`;
+      else { dialog.status.textContent = 'Прими задание, чтобы открыть соответствующий учебный манекен.'; dialog.action.hidden = false; dialog.action.textContent = 'Взять квест'; npcQuestActionMode = 'accept'; }
     } else if (active) {
       if (active.questKey === questKey) {
         const progress = getQuestRequirementProgress(active);
@@ -5082,6 +5098,15 @@ function updateOnlinePlayerCount() {
     }
     if (isQuestCompleted(profile, questKey)) {
       renderNpcQuestDialog(npc);
+      return;
+    }
+    if (quest.requirement?.type === 'training') {
+      const number = String(Math.max(1, Number(quest.requirement.skillNumber ?? quest.requirement.number) || 1));
+      if (!profile.trainingDummyQuests || typeof profile.trainingDummyQuests !== 'object') profile.trainingDummyQuests = {};
+      profile.trainingDummyQuests[number] = true;
+      savePlayerProfile(true); refreshQuestJournalIfOpen();
+      if (message) message.textContent = `Открыт учебный манекен для задания №${number}.`;
+      renderNpcQuestDialog(npc, questKey);
       return;
     }
     if (profile.activeQuest) {
