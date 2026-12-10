@@ -2,8 +2,8 @@
   "format": "BallomaniaWorldLevel",
   "version": 3,
   "world": {
-    "width": 600,
-    "height": 600,
+    "width": 1672,
+    "height": 941,
     "boundaries": []
   },
   "worldId": "magic_school",
@@ -98,8 +98,8 @@
       "src": "magic_school.png",
       "x": 0,
       "y": 0,
-      "width": 600,
-      "height": 600,
+      "width": 1672,
+      "height": 941,
       "visible": true,
       "solid": false,
       "opacity": 1
