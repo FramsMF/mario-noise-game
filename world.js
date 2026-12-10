@@ -3283,6 +3283,7 @@ function updateOnlinePlayerCount() {
     if (mob.kind === 'trainingDummy') {
       const number = String(Math.max(1, Number(mob.trainingNumber) || 1));
       const stages = getTrainingDummyTaskIds(number);
+      if (ensurePlayerProfile().trainingDummyWins?.[number]) { if (message) message.textContent = `Разбор задания №${number} уже завершён. Иди к волшебнику за навыком.`; return; }
       if (!ensurePlayerProfile().trainingDummyQuests?.[number]) { if (message) message.textContent = `Сначала возьми у волшебника квест на разбор задания №${number}.`; return; }
       if (!stages.length) { if (message) message.textContent = `Для манекена №${number} не добавлены ответы в TRAINING_DUMMY_CONTENT.`; return; }
       currentTrainingTaskIds = stages; currentTrainingTaskIndex = 0;
