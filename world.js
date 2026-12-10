@@ -3016,13 +3016,19 @@ function updateOnlinePlayerCount() {
 
   function spawnMobs() {
     mobs = [];
-    const spawnAreas = editorColliders.filter(area => area && area.type === 'mobSpawn');
+    const spawnAreas = editorColliders.filter(area => area && area.type === 'mobSpawn' && area.mobType !== 'trainingDummy');
+    // Манекены создаются только из размещённых в редакторе объектов, а не спавнером.
+    for (const obj of editorObjects.filter(item => item && item.type === 'trainingDummy' && item.visible !== false)) {
+      const type = mobTypes.find(item => item.id === 'trainingDummy');
+      if (!type) continue;
+      mobs.push({id:nextMobId++,kind:'trainingDummy',name:obj.name||type.name,emoji:type.emoji,x:Number(obj.x)+Math.max(1,Number(obj.width)||1)/2,y:Number(obj.y)+Math.max(1,Number(obj.height)||1)/2,hp:type.hp,maxHp:type.hp,radius:24,alive:true,spawnArea:null,trainingNumber:Math.max(1,Number(obj.trainingNumber)||1),moveSpeed:0,facing:'down',moving:false,src:obj.src,width:Number(obj.width)||64,height:Number(obj.height)||96});
+    }
 
     if (spawnAreas.length) {
       // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
       for (const area of spawnAreas) {
         const kind = mobTypes.some(type => type.id === area.mobType) ? area.mobType : 'slime';
-        const spawnCount = kind === 'trainingDummy' ? 1 : 6;
+        const spawnCount = 6;
         for (let i = 0; i < spawnCount; i++) {
           const mob = createMob(kind, area);
           if (mob) mobs.push(mob);
@@ -3043,7 +3049,8 @@ function updateOnlinePlayerCount() {
       const x = mob.x - camera.x;
       const y = mob.y - camera.y;
       const isGolem = mob.kind === 'golem';
-      const labelY = isGolem ? y - 52 : y - 28;
+      const isDummy = mob.kind === 'trainingDummy';
+      const labelY = isGolem ? y - 52 : (isDummy ? y - (mob.height||96)/2 - 12 : y - 28);
 
       ctx.save();
       ctx.globalAlpha = 1;
@@ -3053,7 +3060,13 @@ function updateOnlinePlayerCount() {
       ctx.shadowBlur = 4;
       ctx.shadowOffsetY = 2;
 
-      if (isGolem && golemSprite.complete && golemSprite.naturalWidth > 0) {
+      if (isDummy && mob.src) {
+        const dummyImage = getEditorImage(mob.src);
+        if (dummyImage?.complete && dummyImage.naturalWidth > 0) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(dummyImage, x-(mob.width||64)/2, y-(mob.height||96)/2, mob.width||64, mob.height||96);
+        } else { ctx.font='34px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(mob.emoji,x,y); }
+      } else if (isGolem && golemSprite.complete && golemSprite.naturalWidth > 0) {
         const frameWidth = golemSprite.naturalWidth / 3;
         const frameHeight = golemSprite.naturalHeight / 8;
         const direction = mob.facing || 'down';
