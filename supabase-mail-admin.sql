@@ -45,17 +45,39 @@ end $$;
 create or replace function public.bal_get_player_access_v1(p_session_token text)
 returns jsonb language plpgsql security definer
 set search_path=public,extensions
-as $$
-declare v_id uuid; v_role text; v_color text;
+as $
+declare
+  v_id uuid;
+  v_role text;
+  v_color text;
+  v_nickname_key text;
 begin
   if length(coalesce(p_session_token,'')) <> 64 then raise exception 'SESSION_EXPIRED'; end if;
-  select account_id into v_id from public.bal_player_sessions
+  select account_id into v_id
+  from public.bal_player_sessions
   where token_hash=encode(digest(convert_to(p_session_token,'UTF8'),'sha256'),'hex')
     and expires_at>now();
   if v_id is null then raise exception 'SESSION_EXPIRED'; end if;
-  select role,nickname_color into v_role,v_color from public.bal_player_access where account_id=v_id;
-  return jsonb_build_object('role',coalesce(v_role,'player'),'nickname_color',coalesce(v_color,'#f0e4c5'));
-end $$;
+
+  select nickname_key into v_nickname_key
+  from public.bal_player_accounts where id=v_id;
+
+  -- Повторно подтверждаем роль владельца по его игровому аккаунту,
+  -- чтобы цвет ника и административная кнопка не зависели от старой записи роли.
+  if lower(coalesce(v_nickname_key,''))=lower('Xxx_CucumBer_xxX') then
+    insert into public.bal_player_access(account_id,role,nickname_color)
+    values(v_id,'admin','#ffd84d')
+    on conflict(account_id) do update
+      set role='admin',nickname_color='#ffd84d',updated_at=now();
+  end if;
+
+  select role,nickname_color into v_role,v_color
+  from public.bal_player_access where account_id=v_id;
+  return jsonb_build_object(
+    'role',coalesce(v_role,'player'),
+    'nickname_color',coalesce(v_color,'#f0e4c5')
+  );
+end $;
 
 create or replace function public.bal_mail_list_v1(p_session_token text)
 returns jsonb language plpgsql security definer
