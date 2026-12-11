@@ -1851,3 +1851,20 @@ body {
   .world-hud-rpg .hud-status-group .hud-pill { padding: 5px 6px; font-size: 10px; }
   .world-hud-rpg .minimap-wrap { width: 132px; height: 132px; flex-basis: 132px; }
 }
+
+/* Новая двухэтапная авторизация */
+.auth-screen,.auth-form{display:grid;gap:8px;text-align:left}
+.auth-screen p,.auth-form p{text-align:center;margin:4px 0 12px}
+.auth-screen[hidden],.auth-form[hidden]{display:none}
+.auth-screen button,.auth-form button{margin-top:5px}
+.auth-form input,.auth-form select{box-sizing:border-box}
+.auth-rules-check{display:flex;align-items:flex-start;gap:9px;text-align:left;font-size:13px;line-height:1.4;margin:8px 0;color:#29432e}
+.auth-rules-check input{width:auto;margin:2px 0 0;flex:0 0 auto}
+.auth-rules-check a{color:#245e9b;text-decoration:underline;font-weight:bold}
+.nickname-card button.account-back{background:#526b48;margin-top:2px}
+.game-rules-overlay{position:fixed;inset:0;z-index:1600;background:#101a15cc;display:flex;align-items:center;justify-content:center;padding:18px}
+.game-rules-overlay[hidden]{display:none}
+.game-rules-card{position:relative;width:min(620px,100%);max-height:88vh;overflow:auto;padding:26px;border:2px solid #b69a5e;border-radius:14px;background:linear-gradient(#f1f6e7,#dce9c8);color:#29432e;box-shadow:0 16px 50px #000a;text-align:left}
+.game-rules-card h2{margin:0 35px 14px 0;color:#375c35}
+.game-rules-card li{margin:0 0 10px;line-height:1.45}
+.game-rules-close{position:absolute;right:12px;top:12px;width:32px;height:32px;border-radius:50%;border:1px solid #9c824d;background:#6f934a;color:white;font-size:22px;cursor:pointer}
