@@ -30,11 +30,10 @@ begin
   if exists(select 1 from public.bal_player_accounts where lower(email)=v_email) then
     raise exception 'Аккаунт с такой электронной почтой уже существует.';
   end if;
+  v_profile:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(v_profile,'{nickname}',to_jsonb(v_nickname),true),'{schoolGrade}',to_jsonb(p_school_grade),true),'{gameRulesAccepted}','true'::jsonb,true),'{gameRulesAcceptedAt}',to_jsonb(now()),true);
   insert into public.bal_player_accounts(nickname,nickname_key,password_hash,email,profile)
-  values(v_nickname,lower(v_nickname),crypt(p_password,gen_salt('bf',12)),v_email,
-    jsonb_set(jsonb_set(v_profile,'{nickname}',to_jsonb(v_nickname),true),'{schoolGrade}',to_jsonb(p_school_grade),true))
+  values(v_nickname,lower(v_nickname),crypt(p_password,gen_salt('bf',12)),v_email,v_profile)
   returning id into v_id;
-  v_profile:=jsonb_set(jsonb_set(v_profile,'{nickname}',to_jsonb(v_nickname),true),'{schoolGrade}',to_jsonb(p_school_grade),true);
   v_token:=encode(gen_random_bytes(32),'hex');
   delete from public.bal_player_sessions where expires_at<=now();
   insert into public.bal_player_sessions(account_id,token_hash,expires_at)
