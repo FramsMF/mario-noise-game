@@ -1724,9 +1724,19 @@ body {
 
 /* Компактный игровой HUD: здоровье, онлайн и круглая мини-карта */
 .world-hud-rpg {
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: flex-start;
   pointer-events: none;
+}
+.world-hud-rpg .player-health-widget {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(340px, 42vw);
+  background: linear-gradient(90deg, #17100be8, #17100be8 78%, transparent);
+}
+.world-hud-rpg .hud-right-stack {
+  margin-left: auto;
 }
 .world-hud-rpg .hud-right-stack {
   min-width: 0;
