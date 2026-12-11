@@ -6611,6 +6611,71 @@ function updateOnlinePlayerCount() {
     }
   }
 
+  function getConsumableHealAmount(item) {
+    const id = typeof item === 'string' ? item : String(item?.itemId || item?.id || item?.item_id || '');
+    const definition = editorItemCatalog.find(entry => entry.id === id) || (typeof item === 'object' ? item : {});
+    const explicit = Number(definition.heal ?? definition.restoreHp ?? definition.healthRestore ?? item?.heal ?? item?.restoreHp);
+    if (Number.isFinite(explicit) && explicit > 0) return Math.floor(explicit);
+    const name = String(definition.name || item?.name || id).toLocaleLowerCase('ru-RU');
+    const key = (id + ' ' + name).toLocaleLowerCase('ru-RU');
+    if (/health_potion|health-potion|healing_potion|зелье здоровья|зелье восстановления/.test(key)) return 50;
+    if (/bread|хлеб/.test(key)) return 25;
+    if (/healing_herb|лечебная трава/.test(key)) return 20;
+    return 0;
+  }
+
+  let inventoryItemContextMenu = null;
+  function closeInventoryItemContextMenu() { inventoryItemContextMenu?.remove(); inventoryItemContextMenu = null; }
+  function showInventoryItemContextMenu(index, x, y) {
+    closeInventoryItemContextMenu();
+    const item = ensurePlayerProfile().inventory[index];
+    if (!item) return;
+    const healAmount = getConsumableHealAmount(item);
+    const canEquip = !!getEquipmentSlotForItem(item);
+    const menu = document.createElement('div');
+    menu.className = 'inventory-item-context-menu';
+    menu.setAttribute('role', 'menu');
+    const apply = document.createElement('button');
+    apply.type = 'button'; apply.textContent = 'Применить'; apply.disabled = !canEquip && !healAmount;
+    apply.addEventListener('click', event => {
+      event.stopPropagation(); closeInventoryItemContextMenu();
+      if (canEquip) { equipInventoryItem(index); return; }
+      if (healAmount > 0) {
+        const maxHp = getPlayerMaxHp();
+        if (playerHp >= maxHp) { if (message) message.textContent = 'Здоровье уже полностью восстановлено.'; return; }
+        const bag = ensurePlayerProfile().inventory; const current = bag[index]; if (!current) return;
+        const before = playerHp; playerHp = Math.min(maxHp, playerHp + healAmount);
+        const quantity = typeof current === 'string' ? 1 : Math.max(1, Number(current.quantity ?? current.count ?? 1) || 1);
+        if (quantity > 1 && typeof current === 'object') current.quantity = quantity - 1; else bag.splice(index, 1);
+        selectedInventoryIndex = -1; savePlayerProfile(true); updateBattleBars(); renderInventory();
+        if (message) message.textContent = 'Восстановлено здоровья: +' + (playerHp - before) + ' HP.';
+      }
+    });
+    const discard = document.createElement('button');
+    discard.type = 'button'; discard.textContent = 'Выбросить';
+    discard.addEventListener('click', event => {
+      event.stopPropagation(); const bag = ensurePlayerProfile().inventory; const current = bag[index];
+      if (!current) { closeInventoryItemContextMenu(); return; }
+      const quantity = typeof current === 'string' ? 1 : Math.max(1, Number(current.quantity ?? current.count ?? 1) || 1);
+      if (quantity > 1 && typeof current === 'object') current.quantity = quantity - 1; else bag.splice(index, 1);
+      selectedInventoryIndex = -1; closeInventoryItemContextMenu(); savePlayerProfile(true); renderInventory();
+      if (message) message.textContent = 'Предмет выброшен из инвентаря.';
+    });
+    menu.append(apply, discard); document.body.appendChild(menu); inventoryItemContextMenu = menu;
+    const margin = 8; const rect = menu.getBoundingClientRect();
+    menu.style.left = Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)) + 'px';
+    menu.style.top = Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin)) + 'px';
+  }
+  function ensureInventoryItemContextMenuStyles() {
+    if (document.getElementById('inventoryItemContextMenuStyles')) return;
+    const style = document.createElement('style'); style.id = 'inventoryItemContextMenuStyles';
+    style.textContent = '.inventory-item-context-menu{position:fixed;z-index:22000;min-width:150px;padding:6px;display:grid;gap:4px;background:linear-gradient(145deg,#684326,#382316);border:1px solid #c59a55;border-radius:7px;box-shadow:0 8px 22px #000b,inset 0 0 0 1px #f2d49a22}.inventory-item-context-menu button{border:1px solid #9b7546;border-radius:4px;padding:8px 12px;background:linear-gradient(#795333,#54351f);color:#f4e4c4;font:600 13px Georgia,serif;text-align:left;cursor:pointer}.inventory-item-context-menu button:hover:not(:disabled){background:linear-gradient(#987044,#6b4829);border-color:#e2bd76}.inventory-item-context-menu button:disabled{opacity:.45;cursor:not-allowed}';
+    document.head.appendChild(style);
+  }
+  ensureInventoryItemContextMenuStyles();
+  document.addEventListener('click', event => { if (inventoryItemContextMenu && !inventoryItemContextMenu.contains(event.target)) closeInventoryItemContextMenu(); });
+  document.addEventListener('contextmenu', event => { if (inventoryItemContextMenu && !inventoryItemContextMenu.contains(event.target)) closeInventoryItemContextMenu(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeInventoryItemContextMenu(); });
   function renderInventoryDetails() {
     const host = document.getElementById('inventoryItemDetails');
     const button = document.getElementById('equipSelectedButton');
@@ -6783,6 +6848,10 @@ function updateOnlinePlayerCount() {
           slot.addEventListener('click', () => {
             selectedInventoryIndex = index;
             renderInventory();
+          });
+          slot.addEventListener('contextmenu', event => {
+            event.preventDefault(); event.stopPropagation(); selectedInventoryIndex = index;
+            renderInventory(); showInventoryItemContextMenu(index, event.clientX, event.clientY);
           });
         }
         inventoryGrid.appendChild(slot);
