@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытый мир — Балломания</title>
-  <link rel="stylesheet" href="world.css?v=19">
+  <link rel="stylesheet" href="world.css?v=20">
 </head>
 <body>
   <main class="world-shell">
@@ -155,80 +155,58 @@
   </main>
 
   <!-- ОКНО АВТОРИЗАЦИИ -->
-  <section
-    class="nickname-overlay open"
-    id="nicknameOverlay"
-    aria-modal="true"
-    role="dialog"
-    aria-labelledby="nicknameTitle"
-  >
+  <section class="nickname-overlay open" id="nicknameOverlay" aria-modal="true" role="dialog" aria-labelledby="nicknameTitle">
     <div class="nickname-card">
-      <h2 id="nicknameTitle">Вход в Ballomania</h2>
-
-      <p>
-        Войди по игровому никнейму и паролю. Почта нужна только для контактной информации профиля.
-      </p>
-
-      <label class="character-choice-label" for="accountEmail">
-        Электронная почта (только в профиле)
-      </label>
-      <input
-        id="accountEmail"
-        type="email"
-        autocomplete="email"
-        placeholder="name@example.com"
-      >
-
-      <label class="character-choice-label" for="accountPassword">
-        Пароль
-      </label>
-      <input
-        id="accountPassword"
-        type="password"
-        autocomplete="new-password"
-        placeholder="Не менее 8 символов"
-      >
-
-      <div class="account-character-fields">
-        <label class="character-choice-label" for="characterNickname">
-          Игровой никнейм
-        </label>
-        <input
-          id="characterNickname"
-          maxlength="30"
-          autocomplete="username"
-          placeholder="Никнейм для входа и регистрации"
-        >
-
-        <label class="character-choice-label" for="characterRace">
-          Раса
-        </label>
-        <select id="characterRace">
-          <option value="human">🧑 Человек</option>
-          <option value="elf">🧝 Эльф</option>
-          <option value="dwarf">🧔 Дворф</option>
-          <option value="orc">👹 Орк</option>
-          <option value="halfling">🧒 Полурослик</option>
-        </select>
-
-        <label class="character-choice-label" for="characterClass">
-          Класс
-        </label>
-        <select id="characterClass">
-          <option value="warrior">🛡️ Воин</option>
-          <option value="mage" selected>🧙 Волшебник</option>
-          <option value="ranger">🏹 Лучник</option>
-          <option value="cleric">✨ Жрец</option>
-          <option value="rogue">🗡️ Разбойник</option>
-        </select>
+      <h2 id="nicknameTitle">Добро пожаловать в Балломанию</h2>
+      <div id="authHome" class="auth-screen">
+        <p>Войди в свой аккаунт или создай нового персонажа.</p>
+        <button id="authShowSignIn" type="button">Войти</button>
+        <button id="authShowSignUp" class="account-secondary" type="button">Зарегистрироваться</button>
       </div>
-
-      <button id="accountSignIn" type="button">Войти в аккаунт</button>
-      <button id="accountSignUp" class="account-secondary" type="button">
-        Создать аккаунт и персонажа
-      </button>
-
+      <form id="authSignInForm" class="auth-form" hidden>
+        <p>Введи почту и пароль от своего аккаунта.</p>
+        <label class="character-choice-label" for="accountLoginEmail">Электронная почта</label>
+        <input id="accountLoginEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+        <label class="character-choice-label" for="accountLoginPassword">Пароль</label>
+        <input id="accountLoginPassword" type="password" autocomplete="current-password" placeholder="Пароль" required>
+        <button id="accountSignIn" type="submit">Войти</button>
+        <button class="account-back" type="button" data-auth-back>Назад</button>
+      </form>
+      <form id="authSignUpForm" class="auth-form" hidden>
+        <p>Создай аккаунт и настрой своего персонажа.</p>
+        <label class="character-choice-label" for="accountEmail">Электронная почта</label>
+        <input id="accountEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+        <label class="character-choice-label" for="accountPassword">Пароль</label>
+        <input id="accountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Не менее 8 символов" required>
+        <label class="character-choice-label" for="characterNickname">Игровой никнейм</label>
+        <input id="characterNickname" maxlength="30" minlength="3" autocomplete="username" placeholder="Твой никнейм" required>
+        <label class="character-choice-label" for="characterRace">Раса</label>
+        <select id="characterRace"><option value="human">🧑 Человек</option><option value="elf">🧝 Эльф</option><option value="dwarf">🧔 Дворф</option><option value="orc">👹 Орк</option><option value="halfling">🧒 Полурослик</option></select>
+        <label class="character-choice-label" for="characterGrade">Школьный класс</label>
+        <select id="characterGrade"><option value="7">7 класс</option><option value="8">8 класс</option><option value="9" selected>9 класс</option></select>
+        <label class="character-choice-label" for="characterClass">Игровой класс</label>
+        <select id="characterClass"><option value="warrior">🛡️ Воин</option><option value="mage" selected>🧙 Маг</option><option value="ranger">🏹 Лучник</option><option value="cleric">✨ Жрец</option><option value="rogue">🗡️ Разбойник</option></select>
+        <label class="auth-rules-check"><input id="acceptGameRules" type="checkbox" required><span>Я прочитал(а) и принимаю <a href="#gameRules" id="gameRulesLink">правила игры</a>.</span></label>
+        <button id="accountSignUp" type="submit">Зарегистрироваться</button>
+        <button class="account-back" type="button" data-auth-back>Назад</button>
+      </form>
       <p id="nicknameError" class="nickname-error" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="game-rules-overlay" id="gameRules" aria-modal="true" role="dialog" aria-labelledby="gameRulesTitle" hidden>
+    <div class="game-rules-card">
+      <button type="button" class="game-rules-close" id="gameRulesClose" aria-label="Закрыть правила">×</button>
+      <h2 id="gameRulesTitle">Правила Балломании</h2>
+      <ol>
+        <li>Относись к другим игрокам уважительно. Запрещены оскорбления, травля, угрозы и дискриминация.</li>
+        <li>Не используй нецензурную лексику, непристойные выражения и унизительные прозвища.</li>
+        <li>Не публикуй чужие персональные данные и не выдавай себя за другого игрока или администратора.</li>
+        <li>Не используй читы, эксплойты, ботов и способы получения нечестного преимущества.</li>
+        <li>Не мешай другим игрокам проходить задания и пользоваться игровыми возможностями.</li>
+        <li>Следуй разумным указаниям администрации и сообщай о нарушениях без публичных оскорблений.</li>
+        <li>Администрация может выдать предупреждение, временно ограничить доступ к функциям или заблокировать аккаунт при нарушениях.</li>
+      </ol>
+      <p>Продолжая регистрацию, ты подтверждаешь согласие соблюдать эти правила.</p>
     </div>
   </section>
 
@@ -346,6 +324,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- ОСНОВНОЙ ИГРОВОЙ СКРИПТ -->
-  <script src="world.js?v=71"></script>
+  <script src="world.js?v=72"></script>
 </body>
 </html>
