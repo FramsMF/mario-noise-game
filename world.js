@@ -7311,7 +7311,8 @@ function updateOnlinePlayerCount() {
 
   async function startGame() {
     ensureQuestJournalButton();
-    // Чат временно отключён; исходная функция ensureWorldChat() и весь код чата сохранены.\n    // ensureWorldChat();
+    // Чат временно отключён; исходная функция ensureWorldChat() и весь код чата сохранены.
+    // ensureWorldChat();
     ensureSocialButtons();
 
     // Картинки заданий загружаются только при открытии конкретного задания.
@@ -7325,7 +7326,8 @@ function updateOnlinePlayerCount() {
         console.warn('[World] Проверка аккаунта заняла слишком много времени. Продолжаем запуск локального мира.');
         resolve(null);
       }, 10000))
-    ]);\n    if (currentAccountId) { ensureMailbox(); await loadMailbox(); }
+    ]);
+    if (currentAccountId) { ensureMailbox(); await loadMailbox(); }
     if (currentAccountId) {
       const cryptoReady = await initializeChatEncryption();
       if (cryptoReady) console.info('[Chat] Ключ шифрования личных сообщений готов.');
