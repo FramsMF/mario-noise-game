@@ -572,6 +572,7 @@ function updateOnlinePlayerCount() {
     return {
       version: 1,
       nickname: playerNickname || 'Игрок',
+      nicknameColor: mailboxNicknameColor,
       race: playerRace || 'human',
       class: playerClass || 'mage',
       coins: Math.max(0, Number(coins) || 0),
@@ -1002,6 +1003,7 @@ function updateOnlinePlayerCount() {
     remote.accountId = String(payload.accountId || remote.accountId || '');
     remote.dmPublicKey = payload.dmPublicKey || remote.dmPublicKey || null;
     remote.nickname = payload.nickname || remote.nickname || 'Игрок';
+    remote.nicknameColor = payload.nicknameColor || remote.nicknameColor || '#f0e4c5';
     remote.race = payload.race || remote.race || 'human';
     remote.class = payload.class || remote.class || 'mage';
     remote.emoji = payload.emoji || remote.emoji || '🧙';
@@ -4034,7 +4036,7 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
-  function drawNameLabel(name, x, y, subline = '') {
+  function drawNameLabel(name, x, y, subline = '', nameColor = '#fff2cf') {
     ctx.save();
 
     ctx.font = 'bold 14px Arial';
@@ -4079,7 +4081,7 @@ function updateOnlinePlayerCount() {
       );
     }
 
-    ctx.fillStyle = '#fff2cf';
+    ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(String(nameColor)) ? nameColor : '#fff2cf';
     ctx.fillText(name, x, y);
 
     if (subline) {
@@ -4183,7 +4185,8 @@ function updateOnlinePlayerCount() {
       playerNickname || 'Игрок',
       x,
       y - 31,
-      `${race} · ${cls}`
+      `${race} · ${cls}`,
+      mailboxNicknameColor
     );
     drawSpeechBubble(localChatBubble, x, y - 38);
     if(localChatBubble && Date.now()>localChatBubble.expiresAt)localChatBubble=null;
@@ -4225,7 +4228,8 @@ function updateOnlinePlayerCount() {
         remote.nickname || 'Игрок',
         x,
         y - 31,
-        `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`
+        `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`,
+        remote.nicknameColor || '#fff2cf'
       );
       const remoteBubble=remoteChatBubbles.get(String(remote.accountId||''));
       if(remoteBubble){
@@ -7262,6 +7266,7 @@ function updateOnlinePlayerCount() {
 
   // Почта: исходный чат сохранён, но его интерфейс временно не создаётся.
   let mailboxAdmin = false;
+  let mailboxNicknameColor = '#f0e4c5';
   let mailboxUI = null;
   async function mailboxCall(fn,args={}) {
     if(!globalSupabase||!currentAccountId||!accountSessionToken) throw new Error('Войди в аккаунт.');
@@ -7293,7 +7298,7 @@ function updateOnlinePlayerCount() {
   async function loadMailbox(){
     if(!currentAccountId||!accountSessionToken)return;const ui=ensureMailbox();ui.list.textContent='Загрузка…';
     try{
-      const access=await mailboxCall('bal_get_player_access_v1');mailboxAdmin=access?.role==='admin';
+      const access=await mailboxCall('bal_get_player_access_v1');mailboxAdmin=access?.role==='admin';mailboxNicknameColor=access?.nickname_color||'#f0e4c5';
       const [letters,people]=await Promise.all([mailboxCall('bal_mail_list_v1'),mailboxAdmin?mailboxCall('bal_mail_recipients_v1'):Promise.resolve([])]);
       ui.form.classList.toggle('show',mailboxAdmin);
       if(mailboxAdmin){const sel=ui.form.elements.to;sel.innerHTML='<option value="">Всем игрокам</option>';for(const p of people||[]){const o=document.createElement('option');o.value=p.nickname;o.textContent=p.nickname;sel.appendChild(o);}}
