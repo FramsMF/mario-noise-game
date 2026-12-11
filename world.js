@@ -581,7 +581,7 @@ function updateOnlinePlayerCount() {
     return {
       hp: Math.max(0, Number(playerHp) || 0),
       maxHp: getPlayerMaxHp(),
-      attack: PLAYER_DAMAGE + bonuses.attack,
+      attack: MOB_DAMAGE + bonuses.attack,
       defense: bonuses.defense,
       equipment,
       skills: normalizeSkillNumbers(ensurePlayerProfile().skills)
