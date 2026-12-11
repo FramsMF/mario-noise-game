@@ -7259,9 +7259,54 @@ function updateOnlinePlayerCount() {
   // ИСХОДНАЯ ФУНКЦИЯ ЗАПУСКА ИГРЫ
   // =========================================================
 
+
+  // Почта: исходный чат сохранён, но его интерфейс временно не создаётся.
+  let mailboxAdmin = false;
+  let mailboxUI = null;
+  async function mailboxCall(fn,args={}) {
+    if(!globalSupabase||!currentAccountId||!accountSessionToken) throw new Error('Войди в аккаунт.');
+    const {data,error}=await globalSupabase.schema('public').rpc(fn,{p_session_token:accountSessionToken,...args});
+    if(error) throw error; return data;
+  }
+  function ensureMailbox() {
+    if(mailboxUI) return mailboxUI;
+    const style=document.createElement('style');style.textContent=`
+      .bal-mail-btn{position:absolute;z-index:43;right:18px;top:16px;width:46px;height:46px;border-radius:50%;border:2px solid #d6bd7d;background:linear-gradient(145deg,#655238,#211b13);color:#fff0c6;cursor:pointer;box-shadow:0 3px 12px #000b;font-size:22px}
+      .bal-mail-count{position:absolute;right:-3px;top:-3px;background:#a83228;color:white;border-radius:12px;padding:2px 5px;font:10px Arial}
+      .bal-mail-panel{display:none;position:absolute;z-index:44;right:16px;top:70px;width:min(390px,calc(100% - 28px));max-height:75%;overflow:auto;border:2px ridge #9b8155;background:#211f19;color:#eee3c9;box-shadow:0 14px 40px #000d;font-family:Georgia,serif}
+      .bal-mail-panel.open{display:block}.bal-mail-head{display:flex;justify-content:space-between;padding:10px;background:#403727;border-bottom:1px solid #8b754e}.bal-mail-head button{background:#211f19;color:#f0dfbd;border:1px solid #8a7650}
+      .bal-mail-list{padding:8px}.bal-mail-item{padding:9px;margin-bottom:7px;border:1px solid #6f5b3d;background:#ffffff09}.bal-mail-item.unread{border-left:3px solid #d7b65f}
+      .bal-mail-item strong{display:block;color:#f3dfb4}.bal-mail-item small{display:block;color:#b9aa8d;font:10px Arial;margin-top:3px}.bal-mail-item p{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 Arial}
+      .bal-mail-compose{display:none;padding:9px;border-top:1px solid #786947}.bal-mail-compose.show{display:grid;gap:6px}.bal-mail-compose input,.bal-mail-compose textarea,.bal-mail-compose select{width:100%;padding:8px;background:#242018;color:#f2e8d5;border:1px solid #756344}.bal-mail-compose textarea{min-height:70px}.bal-mail-compose button{padding:8px;background:#604c2f;color:#fff0c6;border:1px solid #b49a65}.bal-mail-status{padding:0 10px;color:#d9c38f;font:11px Arial}
+      @media(max-width:560px){.bal-mail-btn{right:10px;top:10px;width:40px;height:40px}.bal-mail-panel{right:8px;top:58px}}
+    `;document.head.appendChild(style);
+    const btn=document.createElement('button');btn.className='bal-mail-btn';btn.type='button';btn.title='Почта';btn.setAttribute('aria-label','Почта');btn.textContent='✉';
+    const badge=document.createElement('span');badge.className='bal-mail-count';badge.hidden=true;badge.textContent='0';btn.appendChild(badge);
+    const panel=document.createElement('section');panel.className='bal-mail-panel';panel.innerHTML='<div class="bal-mail-head"><strong>Почта</strong><button type="button">×</button></div><div class="bal-mail-list">Загрузка…</div><form class="bal-mail-compose"><select name="to"><option value="">Всем игрокам</option></select><input name="subject" maxlength="120" placeholder="Тема" required><textarea name="body" maxlength="5000" placeholder="Сообщение" required></textarea><button>Отправить</button></form><p class="bal-mail-status"></p>';
+    const frame=document.querySelector('.world-frame')||document.body;frame.append(btn,panel);
+    mailboxUI={btn,badge,panel,list:panel.querySelector('.bal-mail-list'),form:panel.querySelector('form'),status:panel.querySelector('.bal-mail-status')};
+    btn.addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))loadMailbox();});
+    panel.querySelector('.bal-mail-head button').addEventListener('click',()=>panel.classList.remove('open'));
+    mailboxUI.form.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);const send=f.querySelector('button');send.disabled=true;mailboxUI.status.textContent='Отправка…';try{await mailboxCall('bal_mail_send_v1',{p_recipient_nickname:String(d.get('to')||''),p_subject:String(d.get('subject')||''),p_body:String(d.get('body')||'')});f.reset();mailboxUI.status.textContent='Письмо отправлено.';await loadMailbox();}catch(err){mailboxUI.status.textContent=err.message;}finally{send.disabled=false;}});
+    return mailboxUI;
+  }
+  async function loadMailbox(){
+    if(!currentAccountId||!accountSessionToken)return;const ui=ensureMailbox();ui.list.textContent='Загрузка…';
+    try{
+      const access=await mailboxCall('bal_get_player_access_v1');mailboxAdmin=access?.role==='admin';
+      const [letters,people]=await Promise.all([mailboxCall('bal_mail_list_v1'),mailboxAdmin?mailboxCall('bal_mail_recipients_v1'):Promise.resolve([])]);
+      ui.form.classList.toggle('show',mailboxAdmin);
+      if(mailboxAdmin){const sel=ui.form.elements.to;sel.innerHTML='<option value="">Всем игрокам</option>';for(const p of people||[]){const o=document.createElement('option');o.value=p.nickname;o.textContent=p.nickname;sel.appendChild(o);}}
+      ui.list.replaceChildren();const rows=Array.isArray(letters)?letters:[];const unread=rows.filter(x=>!x.read_at).length;ui.badge.hidden=!unread;ui.badge.textContent=unread>99?'99+':String(unread);
+      if(!rows.length){ui.list.textContent='Писем пока нет.';return;}
+      for(const x of rows){const item=document.createElement('article');item.className='bal-mail-item'+(x.read_at?'':' unread');const title=document.createElement('strong');title.textContent=x.subject||'Без темы';const meta=document.createElement('small');meta.textContent=(x.sender_nickname||'Система')+' · '+new Date(x.created_at).toLocaleString('ru-RU');const body=document.createElement('p');body.textContent=x.body||'';item.append(title,meta,body);ui.list.appendChild(item);if(!x.read_at)try{await mailboxCall('bal_mail_mark_read_v1',{p_mail_id:x.id});}catch(err){console.warn(err);}}
+      ui.badge.hidden=true;
+    }catch(err){ui.list.textContent=err.message||'Не удалось загрузить почту. Проверь SQL-настройку.';ui.form.classList.remove('show');}
+  }
+
   async function startGame() {
     ensureQuestJournalButton();
-    ensureWorldChat();
+    // Чат временно отключён; исходная функция ensureWorldChat() и весь код чата сохранены.\n    // ensureWorldChat();
     ensureSocialButtons();
 
     // Картинки заданий загружаются только при открытии конкретного задания.
@@ -7275,7 +7320,7 @@ function updateOnlinePlayerCount() {
         console.warn('[World] Проверка аккаунта заняла слишком много времени. Продолжаем запуск локального мира.');
         resolve(null);
       }, 10000))
-    ]);
+    ]);\n    if (currentAccountId) { ensureMailbox(); loadMailbox(); }
     if (currentAccountId) {
       const cryptoReady = await initializeChatEncryption();
       if (cryptoReady) console.info('[Chat] Ключ шифрования личных сообщений готов.');
