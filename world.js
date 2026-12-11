@@ -1415,8 +1415,8 @@ function updateOnlinePlayerCount() {
       .world-chat.collapsed{height:auto}
       .world-chat.collapsed .world-chat-body{display:none}
       .world-chat.collapsed .world-chat-header{border-bottom:0}
-      .world-player-context{position:fixed;z-index:16000;min-width:190px;padding:5px;border:2px ridge #8d7951;background:linear-gradient(145deg,#302c23,#171813);box-shadow:0 8px 25px #000c;font-family:Georgia,serif}
-      .world-player-context button{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #5b4d36;background:transparent;color:#e7dfc9;font:13px Georgia,serif;cursor:pointer}
+      .world-player-context{position:fixed;z-index:16000;min-width:190px;padding:5px;border:2px ridge #a58a59;background:linear-gradient(145deg,#393226,#191812 60%,#29251c);box-shadow:0 8px 25px #000c;font-family:Georgia,serif}
+      .world-player-context button{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #806b47;background:transparent;color:#eee2c6;font:13px Georgia,serif;cursor:pointer}
       .world-player-context button:hover{background:#665236;color:#fff0c6}
       .world-player-context button:disabled{opacity:.45;cursor:default}
       @media(max-width:560px){.world-chat{left:8px;bottom:8px;width:min(280px,calc(100% - 16px));height:210px}.world-chat-tab{font-size:10px;padding:6px 1px}}
@@ -1616,74 +1616,130 @@ function updateOnlinePlayerCount() {
     if (!remote) return;
     closeWorldPlayerContextMenu();
     closeWorldPlayerProfile();
-    const profile = remote.publicProfile || {};
+
+    const publicProfile = remote.publicProfile || {};
+    const sourcePanel = document.querySelector('#inventoryPanelContent > .equipment-panel');
+    if (!sourcePanel) return;
+
     const overlay = document.createElement('div');
-    overlay.className = 'world-player-profile-overlay';
+    overlay.className = 'world-panel-overlay open world-player-profile-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    const panel = document.createElement('section');
-    panel.className = 'world-player-profile';
-    const header = document.createElement('header');
-    header.className = 'world-player-profile-head';
-    const title = document.createElement('strong');
-    title.textContent = 'Профиль персонажа';
-    const close = document.createElement('button');
-    close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Закрыть');
-    close.addEventListener('click', closeWorldPlayerProfile);
-    header.append(title, close);
-    const identity = document.createElement('div');
-    identity.className = 'world-player-profile-identity';
-    const avatar = document.createElement('span');
-    avatar.textContent = remote.emoji || '🧙';
-    const name = document.createElement('strong');
-    name.textContent = remote.nickname || 'Игрок';
-    const raceClass = document.createElement('small');
-    raceClass.textContent = (raceNames[remote.race] || 'Путник') + ' · ' + (classNames[remote.class] || 'Странник');
-    identity.append(avatar, name, raceClass);
-    const stats = document.createElement('div');
-    stats.className = 'world-player-profile-stats';
-    const statItems = [
-      ['❤️ Здоровье', (Number(profile.hp) || 0) + ' / ' + (Number(profile.maxHp) || PLAYER_MAX_HP)],
-      ['⚔️ Урон', String(Number(profile.attack) || PLAYER_DAMAGE)],
-      ['🛡️ Защита', String(Number(profile.defense) || 0)]
-    ];
-    for (const [label, value] of statItems) {
-      const item = document.createElement('div');
-      const caption = document.createElement('small'); caption.textContent = label;
-      const amount = document.createElement('strong'); amount.textContent = value;
-      item.append(caption, amount); stats.appendChild(item);
+    const windowPanel = document.createElement('div');
+    windowPanel.className = 'world-panel world-player-profile-window';
+    const panel = sourcePanel.cloneNode(true);
+    panel.classList.add('world-player-profile-clone');
+
+    // Удаляем ID клонированных элементов, чтобы не конфликтовать с окном своего персонажа.
+    panel.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+    panel.removeAttribute('id');
+
+    const header = panel.querySelector('.equipment-pane-header');
+    const close = header?.querySelector('.pane-close');
+    if (close) {
+      close.addEventListener('click', closeWorldPlayerProfile);
+      close.setAttribute('aria-label', 'Закрыть профиль');
     }
-    const equipmentTitle = document.createElement('h3'); equipmentTitle.textContent = 'Экипировка';
-    const equipment = document.createElement('div'); equipment.className = 'world-player-profile-equipment';
-    const slotNames = { head:'Голова', helmet:'Голова', chest:'Тело', amulet:'Амулет', neck:'Шея', ring:'Кольцо', waist:'Пояс', legs:'Ноги', feet:'Обувь', boots:'Обувь', mainHand:'Оружие', offHand:'Вторая рука' };
-    const entries = Object.entries(profile.equipment || {});
-    if (!entries.length) {
-      const empty = document.createElement('p'); empty.className = 'world-player-profile-empty'; empty.textContent = 'Экипировка не надета.'; equipment.appendChild(empty);
-    } else {
-      for (const [slot, item] of entries) {
-        if (!item) continue;
-        const row = document.createElement('div'); row.className = 'world-player-profile-gear';
-        const icon = document.createElement('span');
-        if (item.image) { const img = document.createElement('img'); img.src = item.image; img.alt = ''; icon.appendChild(img); }
-        else icon.textContent = item.icon || '◇';
-        const label = document.createElement('small'); label.textContent = slotNames[slot] || slot;
-        const itemName = document.createElement('strong'); itemName.textContent = item.name || 'Предмет';
-        row.append(icon, label, itemName); equipment.appendChild(row);
+
+    const avatar = panel.querySelector('.inventory-avatar');
+    if (avatar) avatar.textContent = remote.emoji || '🧙';
+    const name = panel.querySelector('.equipment-character h3');
+    if (name) name.textContent = remote.nickname || 'Игрок';
+    const raceClass = panel.querySelector('.inventory-player-class');
+    if (raceClass) raceClass.textContent =
+      (raceNames[remote.race] || 'Человек') + ' · ' + (classNames[remote.class] || 'Волшебник');
+
+    const hpText = panel.querySelector('.equipment-stat-list > div:first-child b');
+    if (hpText) hpText.textContent =
+      (Number(publicProfile.hp) || 0) + ' / ' + (Number(publicProfile.maxHp) || PLAYER_MAX_HP);
+    const hpFill = panel.querySelector('.equipment-stat-track i');
+    if (hpFill) {
+      const maxHp = Math.max(1, Number(publicProfile.maxHp) || PLAYER_MAX_HP);
+      hpFill.style.width = Math.max(0, Math.min(100, (Number(publicProfile.hp) || 0) / maxHp * 100)) + '%';
+    }
+    const statValues = panel.querySelectorAll('.equipment-stat-list > div b');
+    if (statValues[1]) statValues[1].textContent = String(Number(publicProfile.attack) || PLAYER_DAMAGE);
+    if (statValues[2]) statValues[2].textContent = String(Number(publicProfile.defense) || 0);
+    if (statValues[3]) statValues[3].textContent = String(Number(publicProfile.maxHp) > PLAYER_MAX_HP
+      ? Number(publicProfile.maxHp) - PLAYER_MAX_HP : 0);
+
+    const equipment = publicProfile.equipment || {};
+    const slotNames = {head:'Голова',helmet:'Голова',chest:'Тело',amulet:'Амулет',neck:'Шея',ring:'Кольцо',waist:'Пояс',legs:'Ноги',feet:'Обувь',boots:'Обувь',mainHand:'Правая рука',offHand:'Левая рука'};
+    panel.querySelectorAll('[data-equipment-slot]').forEach(slot => {
+      const slotId = slot.dataset.equipmentSlot;
+      const item = equipment[slotId];
+      slot.replaceChildren();
+      slot.disabled = true;
+      slot.setAttribute('aria-label', slotNames[slotId] || slotId);
+      if (item) {
+        if (item.image) {
+          const img = document.createElement('img');
+          img.src = item.image; img.alt = item.name || ''; img.draggable = false;
+          slot.appendChild(img);
+        } else {
+          const icon = document.createElement('span');
+          icon.className = 'inventory-fallback-icon';
+          icon.textContent = item.icon || '◇';
+          slot.appendChild(icon);
+        }
+        slot.classList.add('has-item');
+        slot.title = item.name || 'Экипированный предмет';
+      } else {
+        const mark = document.createElement('span');
+        mark.className = 'empty-slot-mark'; mark.textContent = '✧';
+        slot.appendChild(mark); slot.classList.remove('has-item');
+        slot.title = 'Пустой слот';
       }
-    }
-    const glyphTitle = document.createElement('h3'); glyphTitle.textContent = 'Изученные глифы';
-    const glyphs = document.createElement('div'); glyphs.className = 'world-player-profile-glyphs';
-    const skills = Array.isArray(profile.skills) ? profile.skills : [];
-    if (!skills.length) {
-      const empty = document.createElement('p'); empty.className = 'world-player-profile-empty'; empty.textContent = 'Пока нет изученных глифов.'; glyphs.appendChild(empty);
-    } else {
-      for (const number of skills) {
-        const glyph = document.createElement('span'); glyph.textContent = '✦ Глиф №' + number; glyphs.appendChild(glyph);
+    });
+
+    const equipmentView = panel.querySelector('.equipment-content');
+    const glyphsView = panel.querySelector('.glyphs-view');
+    const glyphsTree = panel.querySelector('.glyph-tree');
+    const glyphsSummary = panel.querySelector('.glyphs-heading p');
+    const tabs = [...panel.querySelectorAll('[data-equipment-tab]')];
+    const skills = Array.isArray(publicProfile.skills) ? publicProfile.skills : [];
+    if (glyphsSummary) glyphsSummary.textContent = skills.length
+      ? 'Изучено глифов: ' + skills.length + ' · Номера: ' + skills.map(number => '№' + number).join(', ')
+      : 'Пока нет изученных глифов.';
+    if (glyphsTree) {
+      glyphsTree.replaceChildren();
+      const root = document.createElement('div');
+      root.className = 'glyph-tree-root'; root.textContent = '✧ Древо навыков ✧';
+      glyphsTree.appendChild(root);
+      const levels = document.createElement('div'); levels.className = 'glyph-tree-levels';
+      const maxSkill = Math.max(9, ...skills.map(Number));
+      for (let first = 1; first <= maxSkill; first += 3) {
+        const level = document.createElement('div'); level.className = 'glyph-tree-level';
+        for (let n = first; n < first + 3 && n <= maxSkill; n++) {
+          const unlocked = skills.includes(n);
+          const node = document.createElement('div');
+          node.className = 'glyph-tree-node ' + (unlocked ? 'unlocked' : 'locked');
+          const icon = document.createElement('div'); icon.className = 'glyph-node-icon'; icon.textContent = unlocked ? '✦' : '◇';
+          const title = document.createElement('strong'); title.textContent = 'Навык №' + n;
+          const state = document.createElement('small'); state.textContent = unlocked ? 'Изучен' : 'Не изучен';
+          node.append(icon, title, state); level.appendChild(node);
+        }
+        levels.appendChild(level);
       }
+      glyphsTree.appendChild(levels);
     }
-    panel.append(header, identity, stats, equipmentTitle, equipment, glyphTitle, glyphs);
-    overlay.appendChild(panel);
-    overlay.addEventListener('pointerdown', event => { if (event.target === overlay) closeWorldPlayerProfile(); });
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      const showGlyphs = tab.dataset.equipmentTab === 'glyphs';
+      if (equipmentView) equipmentView.hidden = showGlyphs;
+      if (glyphsView) glyphsView.hidden = !showGlyphs;
+      tabs.forEach(button => {
+        const active = button === tab;
+        button.classList.toggle('equipment-tab-active', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }));
+
+    // Профиль показывает только экипировку и глифы: секция инвентаря в окно не копируется.
+    windowPanel.appendChild(panel);
+    overlay.appendChild(windowPanel);
+    overlay.addEventListener('pointerdown', event => {
+      if (event.target === overlay) closeWorldPlayerProfile();
+    });
     document.body.appendChild(overlay);
     worldPlayerProfileOverlay = overlay;
   }
@@ -1703,8 +1759,10 @@ function updateOnlinePlayerCount() {
     dm.disabled=!remote.accountId||!remote.dmPublicKey;
     dm.addEventListener('click',()=>openDirectMessageToRemote(remote));
     menu.append(profileButton,add,dm);document.body.appendChild(menu);
-    menu.style.left=Math.max(8,Math.min(clientX,window.innerWidth-menu.offsetWidth-8))+'px';
-    menu.style.top=Math.max(8,Math.min(clientY,window.innerHeight-menu.offsetHeight-8))+'px';
+    const left = Math.max(8, Math.min(clientX, window.innerWidth - menu.offsetWidth - 8));
+    const top = Math.max(8, Math.min(clientY, window.innerHeight - menu.offsetHeight - 8));
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
     worldContextMenu=menu;
     worldContextDismissHandler=event=>{
       if(!menu.contains(event.target))closeWorldPlayerContextMenu();
@@ -5881,7 +5939,12 @@ function updateOnlinePlayerCount() {
        isPortalMenuOpen()||isNpcQuestDialogOpen())return;
     const point=canvasPoint(event);
     const remote=findRemotePlayerAt(point.x,point.y);
-    if(remote)openWorldPlayerContextMenu(remote,event.clientX,event.clientY);
+    if (remote) {
+      const rect = canvas.getBoundingClientRect();
+      const playerScreenX = rect.left + (remote.x - camera.x);
+      const playerScreenY = rect.top + (remote.y - camera.y);
+      openWorldPlayerContextMenu(remote, playerScreenX + 28, playerScreenY + 8);
+    }
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeWorldPlayerContextMenu();closeWorldPlayerProfile();}});
   window.addEventListener('resize',closeWorldPlayerContextMenu);
