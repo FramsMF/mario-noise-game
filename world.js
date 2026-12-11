@@ -7236,7 +7236,7 @@ function updateOnlinePlayerCount() {
 
   // Внутриигровая почта. Чтение доступно всем игрокам, отправка — только администратору.
   let mailboxAdmin = false;
-  let mailboxNicknameColor = '#f0e4c5';
+  let mailboxNicknameColor = String(playerNickname || '').trim().toLocaleLowerCase('en-US') === 'xxx_cucumber_xxx' ? '#ffd84d' : '#f0e4c5';
   let mailboxUI = null;
   let mailboxRows = [];
 
