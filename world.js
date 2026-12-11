@@ -561,6 +561,33 @@ function updateOnlinePlayerCount() {
     };
   }
 
+  function buildPublicCharacterProfile() {
+    const equipped = loadedAccountProfile?.equipment && typeof loadedAccountProfile.equipment === 'object'
+      ? loadedAccountProfile.equipment : {};
+    const equipment = {};
+    for (const [slot, item] of Object.entries(equipped)) {
+      if (!item) continue;
+      const display = getItemDisplay(item);
+      equipment[slot] = {
+        name: String(display.name || 'Предмет').slice(0, 60),
+        icon: String(display.icon || '').slice(0, 12),
+        image: /^((assets|images)\/|\.\/)/i.test(String(display.image || '')) ? String(display.image).slice(0, 240) : '',
+        attack: Number(display.attack) || 0,
+        defense: Number(display.defense) || 0,
+        hp: Number(display.hp) || 0
+      };
+    }
+    const bonuses = getEquipmentBonuses();
+    return {
+      hp: Math.max(0, Number(playerHp) || 0),
+      maxHp: getPlayerMaxHp(),
+      attack: PLAYER_DAMAGE + bonuses.attack,
+      defense: bonuses.defense,
+      equipment,
+      skills: normalizeSkillNumbers(ensurePlayerProfile().skills)
+    };
+  }
+
   function applySavedProfile(profile) {
     if (!profile || typeof profile !== 'object') return;
     playerNickname = String(profile.nickname || 'Игрок').trim().slice(0, 30);
@@ -788,6 +815,7 @@ function updateOnlinePlayerCount() {
       // что и профиль, переданный серверу.
       writeLocalProfileBackup(profile, currentAccountId);
       refreshQuestJournalIfOpen();
+      sendPlayerSnapshot();
       return true;
     } catch (error) {
       console.error('[Profile] Не удалось сохранить игровой профиль в Supabase:', error);
@@ -904,6 +932,7 @@ function updateOnlinePlayerCount() {
       sessionId: myPresenceKey,
       nickname: playerNickname || 'Игрок',
       nicknameColor: mailboxNicknameColor || '#f0e4c5',
+      publicProfile: buildPublicCharacterProfile(),
       race: playerRace || 'human',
       class: playerClass || 'mage',
       emoji: player.emoji || '🧙',
@@ -943,6 +972,7 @@ function updateOnlinePlayerCount() {
         dmPublicKey: payload.dmPublicKey || null,
         nickname: payload.nickname || 'Игрок',
         nicknameColor: payload.nicknameColor || '#f0e4c5',
+        publicProfile: payload.publicProfile || null,
         race: payload.race || 'human',
         class: payload.class || 'mage',
         emoji: payload.emoji || '🧙',
@@ -971,6 +1001,7 @@ function updateOnlinePlayerCount() {
     remote.dmPublicKey = payload.dmPublicKey || remote.dmPublicKey || null;
     remote.nickname = payload.nickname || remote.nickname || 'Игрок';
     remote.nicknameColor = payload.nicknameColor || remote.nicknameColor || '#f0e4c5';
+    if (payload.publicProfile) remote.publicProfile = payload.publicProfile;
     remote.race = payload.race || remote.race || 'human';
     remote.class = payload.class || remote.class || 'mage';
     remote.emoji = payload.emoji || remote.emoji || '🧙';
@@ -1574,6 +1605,89 @@ function updateOnlinePlayerCount() {
     }
   }
 
+  let worldPlayerProfileOverlay = null;
+
+  function closeWorldPlayerProfile() {
+    worldPlayerProfileOverlay?.remove();
+    worldPlayerProfileOverlay = null;
+  }
+
+  function openWorldPlayerProfile(remote) {
+    if (!remote) return;
+    closeWorldPlayerContextMenu();
+    closeWorldPlayerProfile();
+    const profile = remote.publicProfile || {};
+    const overlay = document.createElement('div');
+    overlay.className = 'world-player-profile-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    const panel = document.createElement('section');
+    panel.className = 'world-player-profile';
+    const header = document.createElement('header');
+    header.className = 'world-player-profile-head';
+    const title = document.createElement('strong');
+    title.textContent = 'Профиль персонажа';
+    const close = document.createElement('button');
+    close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Закрыть');
+    close.addEventListener('click', closeWorldPlayerProfile);
+    header.append(title, close);
+    const identity = document.createElement('div');
+    identity.className = 'world-player-profile-identity';
+    const avatar = document.createElement('span');
+    avatar.textContent = remote.emoji || '🧙';
+    const name = document.createElement('strong');
+    name.textContent = remote.nickname || 'Игрок';
+    const raceClass = document.createElement('small');
+    raceClass.textContent = (raceNames[remote.race] || 'Путник') + ' · ' + (classNames[remote.class] || 'Странник');
+    identity.append(avatar, name, raceClass);
+    const stats = document.createElement('div');
+    stats.className = 'world-player-profile-stats';
+    const statItems = [
+      ['❤️ Здоровье', (Number(profile.hp) || 0) + ' / ' + (Number(profile.maxHp) || PLAYER_MAX_HP)],
+      ['⚔️ Урон', String(Number(profile.attack) || PLAYER_DAMAGE)],
+      ['🛡️ Защита', String(Number(profile.defense) || 0)]
+    ];
+    for (const [label, value] of statItems) {
+      const item = document.createElement('div');
+      const caption = document.createElement('small'); caption.textContent = label;
+      const amount = document.createElement('strong'); amount.textContent = value;
+      item.append(caption, amount); stats.appendChild(item);
+    }
+    const equipmentTitle = document.createElement('h3'); equipmentTitle.textContent = 'Экипировка';
+    const equipment = document.createElement('div'); equipment.className = 'world-player-profile-equipment';
+    const slotNames = { head:'Голова', helmet:'Голова', chest:'Тело', amulet:'Амулет', neck:'Шея', ring:'Кольцо', waist:'Пояс', legs:'Ноги', feet:'Обувь', boots:'Обувь', mainHand:'Оружие', offHand:'Вторая рука' };
+    const entries = Object.entries(profile.equipment || {});
+    if (!entries.length) {
+      const empty = document.createElement('p'); empty.className = 'world-player-profile-empty'; empty.textContent = 'Экипировка не надета.'; equipment.appendChild(empty);
+    } else {
+      for (const [slot, item] of entries) {
+        if (!item) continue;
+        const row = document.createElement('div'); row.className = 'world-player-profile-gear';
+        const icon = document.createElement('span');
+        if (item.image) { const img = document.createElement('img'); img.src = item.image; img.alt = ''; icon.appendChild(img); }
+        else icon.textContent = item.icon || '◇';
+        const label = document.createElement('small'); label.textContent = slotNames[slot] || slot;
+        const itemName = document.createElement('strong'); itemName.textContent = item.name || 'Предмет';
+        row.append(icon, label, itemName); equipment.appendChild(row);
+      }
+    }
+    const glyphTitle = document.createElement('h3'); glyphTitle.textContent = 'Изученные глифы';
+    const glyphs = document.createElement('div'); glyphs.className = 'world-player-profile-glyphs';
+    const skills = Array.isArray(profile.skills) ? profile.skills : [];
+    if (!skills.length) {
+      const empty = document.createElement('p'); empty.className = 'world-player-profile-empty'; empty.textContent = 'Пока нет изученных глифов.'; glyphs.appendChild(empty);
+    } else {
+      for (const number of skills) {
+        const glyph = document.createElement('span'); glyph.textContent = '✦ Глиф №' + number; glyphs.appendChild(glyph);
+      }
+    }
+    panel.append(header, identity, stats, equipmentTitle, equipment, glyphTitle, glyphs);
+    overlay.appendChild(panel);
+    overlay.addEventListener('pointerdown', event => { if (event.target === overlay) closeWorldPlayerProfile(); });
+    document.body.appendChild(overlay);
+    worldPlayerProfileOverlay = overlay;
+  }
+
   function openWorldPlayerContextMenu(remote,clientX,clientY) {
     if(!remote)return;closeWorldPlayerContextMenu();
     const menu=document.createElement('div');menu.className='world-player-context';menu.setAttribute('role','menu');
@@ -1581,11 +1695,14 @@ function updateOnlinePlayerCount() {
     const already=ensurePlayerProfile().friends.some(friend=>friend?.accountId===remote.accountId);
     add.textContent=already?'✓ Уже в друзьях':'Добавить в друзья';add.disabled=already||!remote.accountId;
     add.addEventListener('click',()=>addPlayerToFriends(remote));
+    const profileButton=document.createElement('button');profileButton.type='button';
+    profileButton.textContent='Профиль';
+    profileButton.addEventListener('click',()=>openWorldPlayerProfile(remote));
     const dm=document.createElement('button');dm.type='button';
     dm.textContent=remote.dmPublicKey?'Написать в ЛС':'ЛС недоступны: нет ключа';
     dm.disabled=!remote.accountId||!remote.dmPublicKey;
     dm.addEventListener('click',()=>openDirectMessageToRemote(remote));
-    menu.append(add,dm);document.body.appendChild(menu);
+    menu.append(profileButton,add,dm);document.body.appendChild(menu);
     menu.style.left=Math.max(8,Math.min(clientX,window.innerWidth-menu.offsetWidth-8))+'px';
     menu.style.top=Math.max(8,Math.min(clientY,window.innerHeight-menu.offsetHeight-8))+'px';
     worldContextMenu=menu;
@@ -1736,6 +1853,37 @@ function updateOnlinePlayerCount() {
       `;
       document.head.appendChild(style);
     }
+  }
+
+  if (!document.getElementById('worldPlayerProfileStyles')) {
+    const style = document.createElement('style');
+    style.id = 'worldPlayerProfileStyles';
+    style.textContent = `
+      .world-player-profile-overlay{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;padding:16px;background:#000b}
+      .world-player-profile{box-sizing:border-box;width:min(430px,100%);max-height:min(650px,90vh);overflow:auto;border:3px ridge #a58a59;background:linear-gradient(145deg,#393226,#191812 60%,#29251c);color:#eee2c6;box-shadow:0 16px 50px #000;font-family:Georgia,serif;padding:14px}
+      .world-player-profile-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #806b47;color:#f5dca7;font-size:18px}
+      .world-player-profile-head button{width:30px;height:30px;border:1px solid #a88c5a;border-radius:50%;background:#211c14;color:#ffe5b3;font-size:22px;line-height:20px;cursor:pointer}
+      .world-player-profile-identity{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:3px 10px;padding:14px 2px}
+      .world-player-profile-identity span{grid-row:span 2;font-size:36px;text-align:center}
+      .world-player-profile-identity strong{font-size:17px;color:#f6e4bd}
+      .world-player-profile-identity small{color:#bcae8e;font:11px Arial}
+      .world-player-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:4px 0 14px}
+      .world-player-profile-stats>div{padding:9px 6px;text-align:center;border:1px solid #665337;background:#17150f}
+      .world-player-profile-stats small{display:block;color:#bcae8e;font:10px Arial}
+      .world-player-profile-stats strong{display:block;margin-top:5px;color:#f4dfb5;font: bold 16px Arial}
+      .world-player-profile h3{margin:12px 0 8px;color:#e8c987;font-size:14px}
+      .world-player-profile-equipment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+      .world-player-profile-gear{display:grid;grid-template-columns:32px 1fr;grid-template-rows:auto auto;align-items:center;gap:2px 7px;min-width:0;padding:7px;border:1px solid #5e4d32;background:#17150f}
+      .world-player-profile-gear>span{grid-row:span 2;width:30px;height:30px;display:grid;place-items:center;font-size:20px}
+      .world-player-profile-gear img{width:28px;height:28px;object-fit:contain}
+      .world-player-profile-gear small{color:#bcae8e;font:10px Arial}
+      .world-player-profile-gear strong{overflow-wrap:anywhere;color:#f0dfbd;font:12px Arial}
+      .world-player-profile-glyphs{display:flex;flex-wrap:wrap;gap:6px}
+      .world-player-profile-glyphs span{padding:7px 9px;border:1px solid #8d7548;background:#292216;color:#f4d78e;font:12px Arial}
+      .world-player-profile-empty{margin:4px 0;color:#b9aa8d;font:12px Arial}
+      @media(max-width:420px){.world-player-profile-equipment{grid-template-columns:1fr}.world-player-profile-stats strong{font-size:13px}}
+    `;
+    document.head.appendChild(style);
   }
 
   function findRemotePlayerAt(screenX,screenY) {
@@ -5735,7 +5883,7 @@ function updateOnlinePlayerCount() {
     const remote=findRemotePlayerAt(point.x,point.y);
     if(remote)openWorldPlayerContextMenu(remote,event.clientX,event.clientY);
   });
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeWorldPlayerContextMenu();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeWorldPlayerContextMenu();closeWorldPlayerProfile();}});
   window.addEventListener('resize',closeWorldPlayerContextMenu);
 
   function updatePlayer(dt) {
