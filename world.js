@@ -7325,7 +7325,7 @@ function updateOnlinePlayerCount() {
         console.warn('[World] Проверка аккаунта заняла слишком много времени. Продолжаем запуск локального мира.');
         resolve(null);
       }, 10000))
-    ]);\n    if (currentAccountId) { ensureMailbox(); loadMailbox(); }
+    ]);\n    if (currentAccountId) { ensureMailbox(); await loadMailbox(); }
     if (currentAccountId) {
       const cryptoReady = await initializeChatEncryption();
       if (cryptoReady) console.info('[Chat] Ключ шифрования личных сообщений готов.');
