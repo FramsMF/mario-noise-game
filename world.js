@@ -4001,6 +4001,12 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  function getPlayerTitle(nickname) {
+    const normalized = String(nickname || '').trim().toLocaleLowerCase('ru-RU');
+    if (normalized === 'розовыйпони'.toLocaleLowerCase('ru-RU')) return 'Хулиган';
+    return '';
+  }
+
   function drawNameLabel(name, x, y, subline = '', nameColor = '#fff2cf') {
     ctx.save();
 
@@ -4143,14 +4149,11 @@ function updateOnlinePlayerCount() {
 
     ctx.restore();
 
-    const race = raceNames[playerRace] || 'Человек';
-    const cls = classNames[playerClass] || 'Волшебник';
-
     drawNameLabel(
       playerNickname || 'Игрок',
       x,
       y - 31,
-      `${race} · ${cls}`,
+      getPlayerTitle(playerNickname),
       mailboxNicknameColor
     );
     drawSpeechBubble(localChatBubble, x, y - 38);
@@ -4193,7 +4196,7 @@ function updateOnlinePlayerCount() {
         remote.nickname || 'Игрок',
         x,
         y - 31,
-        `${raceNames[remote.race] || 'Человек'} · ${classNames[remote.class] || 'Волшебник'}`,
+        getPlayerTitle(remote.nickname),
         remote.nicknameColor || '#fff2cf'
       );
       const remoteBubble=remoteChatBubbles.get(String(remote.accountId||''));
