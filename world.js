@@ -306,117 +306,82 @@
   };
 
 
-  async function acceptCharacterCreation(mode = 'signup') {
-    const email = String(document.getElementById('accountEmail')?.value || '').trim();
-    const password = String(document.getElementById('accountPassword')?.value || '');
-    const value = String(nicknameInput?.value || '').trim().slice(0, 30);
-    const nickname = mode === 'signup' ? value : String(nicknameInput?.value || '').trim().slice(0, 30);
 
-    if (!nickname) {
-      if (nicknameError) nicknameError.textContent = 'Введи игровой никнейм.';
-      nicknameInput?.focus();
-      return;
-    }
-    if (password.length < 8) {
-      if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 8 символов.';
-      document.getElementById('accountPassword')?.focus();
-      return;
-    }
-    if (mode === 'signup' && !email) {
-      if (nicknameError) nicknameError.textContent = 'Введи почту для контактной информации профиля.';
-      document.getElementById('accountEmail')?.focus();
-      return;
-    }
-    if (!globalSupabase) {
-      if (nicknameError) nicknameError.textContent = 'Нет подключения к Supabase.';
-      return;
-    }
+  const authHome = document.getElementById('authHome');
+  const authSignInForm = document.getElementById('authSignInForm');
+  const authSignUpForm = document.getElementById('authSignUpForm');
+  function showAuthScreen(screen) {
+    if (authHome) authHome.hidden = screen !== 'home';
+    if (authSignInForm) authSignInForm.hidden = screen !== 'signin';
+    if (authSignUpForm) authSignUpForm.hidden = screen !== 'signup';
+    if (nicknameError) nicknameError.textContent = '';
+    const title = document.getElementById('nicknameTitle');
+    if (title) title.textContent = screen === 'signin' ? 'Вход в Балломанию' : screen === 'signup' ? 'Регистрация персонажа' : 'Добро пожаловать в Балломанию';
+  }
+  document.getElementById('authShowSignIn')?.addEventListener('click', () => showAuthScreen('signin'));
+  document.getElementById('authShowSignUp')?.addEventListener('click', () => showAuthScreen('signup'));
+  document.querySelectorAll('[data-auth-back]').forEach(button => button.addEventListener('click', () => showAuthScreen('home')));
+  document.getElementById('gameRulesLink')?.addEventListener('click', event => { event.preventDefault(); const modal = document.getElementById('gameRules'); if (modal) modal.hidden = false; });
+  document.getElementById('gameRulesClose')?.addEventListener('click', () => { const modal = document.getElementById('gameRules'); if (modal) modal.hidden = true; });
+  document.getElementById('gameRules')?.addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.hidden = true; });
 
+  async function acceptCharacterCreation(mode = 'signup', event = null) {
+    event?.preventDefault();
+    const isSignup = mode === 'signup';
+    const email = String(document.getElementById(isSignup ? 'accountEmail' : 'accountLoginEmail')?.value || '').trim().toLowerCase();
+    const password = String(document.getElementById(isSignup ? 'accountPassword' : 'accountLoginPassword')?.value || '');
+    const nickname = String(nicknameInput?.value || '').trim().slice(0, 30);
+    const grade = String(document.getElementById('characterGrade')?.value || '9');
+    const rulesAccepted = !!document.getElementById('acceptGameRules')?.checked;
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) { if (nicknameError) nicknameError.textContent = 'Введи корректный адрес электронной почты.'; return; }
+    if (password.length < 8) { if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 8 символов.'; return; }
+    if (isSignup && nickname.length < 3) { if (nicknameError) nicknameError.textContent = 'Никнейм должен содержать минимум 3 символа.'; nicknameInput?.focus(); return; }
+    if (isSignup && !rulesAccepted) { if (nicknameError) nicknameError.textContent = 'Для регистрации необходимо принять правила игры.'; return; }
+    if (!globalSupabase) { if (nicknameError) nicknameError.textContent = 'Нет подключения к Supabase.'; return; }
     const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
     buttons.forEach(button => { if (button) button.disabled = true; });
-    if (nicknameError) nicknameError.textContent = mode === 'signup' ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
-
+    if (nicknameError) nicknameError.textContent = isSignup ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
     try {
       const initialProfile = {
-        version: 1,
-        nickname,
-        email: email || '',
-        race: raceSelect?.value || savedCharacter?.race || 'human',
-        class: classSelect?.value || savedCharacter?.class || 'mage',
+        version: 1, nickname, email, race: raceSelect?.value || 'human',
+        class: classSelect?.value || 'mage', schoolGrade: grade,
         coins: Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0),
-        hp: PLAYER_MAX_HP,
-        x: Number(player.x) || WORLD_W / 2,
-        y: Number(player.y) || WORLD_H / 2,
-        inventory: [],
-        equipment: {},
-        skills: [],
-        mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
-        completedQuests: [],
-        activeQuest: null,
-        updated_at: new Date().toISOString()
+        hp: PLAYER_MAX_HP, x: Number(player.x) || WORLD_W / 2, y: Number(player.y) || WORLD_H / 2,
+        inventory: [], equipment: {}, skills: [], mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
+        completedQuests: [], activeQuest: null, gameRulesAccepted: true,
+        gameRulesAcceptedAt: new Date().toISOString(), updated_at: new Date().toISOString()
       };
-
-      const { data, error } = await globalSupabase.schema('public').rpc(
-        mode === 'signup' ? 'bal_register_player_v2' : 'bal_login_player_v2',
-        mode === 'signup'
-          ? { p_nickname: nickname, p_password: password, p_email: email, p_profile: initialProfile }
-          : { p_nickname: nickname, p_password: password }
-      );
+      const rpcName = isSignup ? 'bal_register_player_v3' : 'bal_login_player_v3';
+      const rpcArgs = isSignup
+        ? { p_email: email, p_nickname: nickname, p_password: password, p_school_grade: Number(grade), p_rules_accepted: rulesAccepted, p_profile: initialProfile }
+        : { p_email: email, p_password: password };
+      const { data, error } = await globalSupabase.schema('public').rpc(rpcName, rpcArgs);
       if (error) throw error;
-
-      // PostgREST JSONB normally comes as an object; tolerate a one-row array
-      // response as well, so an RPC return-shape change does not hide the token.
       const authData = Array.isArray(data) ? data[0] : data;
-      if (!authData?.account_id) throw new Error('Сервер не вернул идентификатор аккаунта.');
-      if (!authData?.session_token || typeof authData.session_token !== 'string') {
-        console.error('RPC auth response is missing session_token. Returned fields:', authData && typeof authData === 'object' ? Object.keys(authData) : typeof authData);
-        throw new Error('Сервер вернул ответ без токена сессии. В Supabase ещё не установлены функции авторизации v2 — выполни обновлённый SQL-файл.');
-      }
-
+      if (!authData?.account_id || !authData?.session_token) throw new Error('Сервер вернул неполный ответ. Выполни SQL-файл supabase-email-auth-v3.sql.');
       currentAccountId = String(authData.account_id);
-      accountNickname = String(authData.profile?.nickname || nickname);
+      accountNickname = String(authData.profile?.nickname || nickname || '');
       accountSessionToken = authData.session_token;
-      try {
-        localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken);
-      } catch (storageError) {
-        console.warn('Не удалось сохранить токен сессии в браузере:', storageError);
-      }
+      try { localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken); } catch (storageError) { console.warn('Не удалось сохранить токен сессии:', storageError); }
       currentUserMetadata = {};
-      const loginProfile = chooseNewestProfile(
-        authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile,
-        currentAccountId
-      );
+      const loginProfile = chooseNewestProfile(authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile, currentAccountId);
       applySavedProfile(loginProfile);
       writeLocalProfileBackup(buildPlayerProfileSnapshot(), currentAccountId);
-
-      try {
-        localStorage.setItem('bal-rpg-character', JSON.stringify({
-          nickname: playerNickname, race: playerRace, class: playerClass
-        }));
-      } catch (_) {}
-
+      try { localStorage.setItem('bal-rpg-character', JSON.stringify({ nickname: playerNickname, race: playerRace, class: playerClass, schoolGrade: loginProfile.schoolGrade || grade })); } catch (_) {}
       nicknameOverlay?.classList.remove('open');
       if (nicknameError) nicknameError.textContent = '';
-      lastProfileSave = Date.now();
-      updateCoins();
-      updateBattleBars();
-      initializeChatEncryption().then(() => announceCurrentPlayer());
-      announceCurrentPlayer();
-      draw();
+      lastProfileSave = Date.now(); updateCoins(); updateBattleBars();
+      initializeChatEncryption().then(() => announceCurrentPlayer()); announceCurrentPlayer(); draw();
     } catch (error) {
       console.error('Account sign-in error:', error);
-      if (nicknameError) nicknameError.textContent =
-        error.message || 'Не удалось выполнить вход. Проверь никнейм и пароль.';
+      if (nicknameError) nicknameError.textContent = error.message || 'Не удалось выполнить авторизацию.';
     } finally {
       buttons.forEach(button => { if (button) button.disabled = false; });
     }
   }
+  authSignInForm?.addEventListener('submit', event => acceptCharacterCreation('signin', event));
+  authSignUpForm?.addEventListener('submit', event => acceptCharacterCreation('signup', event));
 
-  document.getElementById('accountSignIn')?.addEventListener('click', () => acceptCharacterCreation('signin'));
-  document.getElementById('accountSignUp')?.addEventListener('click', () => acceptCharacterCreation('signup'));
-  nicknameInput?.addEventListener('keydown', e => {
-    if (e.key === 'Enter') acceptCharacterCreation('signup');
-  });
 
   const SUPABASE_URL =
     'https://juchryyubxkuapnaqelj.supabase.co';
@@ -904,7 +869,7 @@ function updateOnlinePlayerCount() {
       applySavedProfile(restoredProfile);
       writeLocalProfileBackup(buildPlayerProfileSnapshot(), currentAccountId);
 
-      const emailInput = document.getElementById('accountEmail');
+      const emailInput = document.getElementById('accountLoginEmail');
       if (emailInput && data.profile.email) emailInput.value = String(data.profile.email);
 
       try {
