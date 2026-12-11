@@ -7232,50 +7232,162 @@ function updateOnlinePlayerCount() {
   // =========================================================
 
 
-  // Почта: исходный чат сохранён, но его интерфейс временно не создаётся.
+  // Внутриигровая почта. Чтение доступно всем игрокам, отправка — только администратору.
   let mailboxAdmin = false;
   let mailboxNicknameColor = '#f0e4c5';
   let mailboxUI = null;
+  let mailboxRows = [];
+
   async function mailboxCall(fn,args={}) {
     if(!globalSupabase||!currentAccountId||!accountSessionToken) throw new Error('Войди в аккаунт.');
     const {data,error}=await globalSupabase.schema('public').rpc(fn,{p_session_token:accountSessionToken,...args});
-    if(error) throw error; return data;
+    if(error) throw error;
+    return data;
   }
+
   function ensureMailbox() {
     if(mailboxUI) return mailboxUI;
-    const style=document.createElement('style');style.textContent=`
+    const style=document.createElement('style');
+    style.textContent=`
       .bal-mail-btn{position:absolute;z-index:43;right:18px;top:16px;width:46px;height:46px;border-radius:50%;border:2px solid #d6bd7d;background:linear-gradient(145deg,#655238,#211b13);color:#fff0c6;cursor:pointer;box-shadow:0 3px 12px #000b;font-size:22px}
       .bal-mail-count{position:absolute;right:-3px;top:-3px;background:#a83228;color:white;border-radius:12px;padding:2px 5px;font:10px Arial}
-      .bal-mail-panel{display:none;position:absolute;z-index:44;right:16px;top:70px;width:min(390px,calc(100% - 28px));max-height:75%;overflow:auto;border:2px ridge #9b8155;background:#211f19;color:#eee3c9;box-shadow:0 14px 40px #000d;font-family:Georgia,serif}
-      .bal-mail-panel.open{display:block}.bal-mail-head{display:flex;justify-content:space-between;padding:10px;background:#403727;border-bottom:1px solid #8b754e}.bal-mail-head button{background:#211f19;color:#f0dfbd;border:1px solid #8a7650}
-      .bal-mail-list{padding:8px}.bal-mail-item{padding:9px;margin-bottom:7px;border:1px solid #6f5b3d;background:#ffffff09}.bal-mail-item.unread{border-left:3px solid #d7b65f}
-      .bal-mail-item strong{display:block;color:#f3dfb4}.bal-mail-item small{display:block;color:#b9aa8d;font:10px Arial;margin-top:3px}.bal-mail-item p{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 Arial}
-      .bal-mail-compose{display:none;padding:9px;border-top:1px solid #786947}.bal-mail-compose.show{display:grid;gap:6px}.bal-mail-compose input,.bal-mail-compose textarea,.bal-mail-compose select{width:100%;padding:8px;background:#242018;color:#f2e8d5;border:1px solid #756344}.bal-mail-compose textarea{min-height:70px}.bal-mail-compose button{padding:8px;background:#604c2f;color:#fff0c6;border:1px solid #b49a65}.bal-mail-status{padding:0 10px;color:#d9c38f;font:11px Arial}
-      @media(max-width:560px){.bal-mail-btn{right:10px;top:10px;width:40px;height:40px}.bal-mail-panel{right:8px;top:58px}}
-    `;document.head.appendChild(style);
-    const btn=document.createElement('button');btn.className='bal-mail-btn';btn.type='button';btn.title='Почта';btn.setAttribute('aria-label','Почта');btn.textContent='✉';
+      .bal-mail-panel{display:none;position:absolute;z-index:44;right:14px;top:70px;bottom:12px;width:min(390px,calc(100% - 28px));max-height:none;overflow:hidden;border:2px ridge #9b8155;background:#211f19;color:#eee3c9;box-shadow:0 14px 40px #000d;font-family:Georgia,serif;grid-template-rows:auto 1fr auto}
+      .bal-mail-panel.open{display:grid}
+      .bal-mail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#403727;border-bottom:1px solid #8b754e}
+      .bal-mail-head strong{font-size:16px;color:#f3dfb4}
+      .bal-mail-head-actions{display:flex;gap:6px}
+      .bal-mail-head button,.bal-mail-compose-toggle{background:#211f19;color:#f0dfbd;border:1px solid #8a7650;border-radius:5px;padding:6px 9px;cursor:pointer}
+      .bal-mail-list{overflow:auto;min-height:0}
+      .bal-mail-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;width:100%;padding:12px;border:0;border-bottom:1px solid #6f5b3d;background:#ffffff08;color:#eee3c9;text-align:left;cursor:pointer}
+      .bal-mail-row:hover{background:#ffffff15}
+      .bal-mail-row.unread{background:#d7b65f12;border-left:3px solid #d7b65f;padding-left:9px}
+      .bal-mail-row strong{font: bold 13px Arial,sans-serif;color:#f3dfb4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .bal-mail-row small{font:10px Arial,sans-serif;color:#b9aa8d;white-space:nowrap}
+      .bal-mail-row span{grid-column:1/-1;font:11px Arial,sans-serif;color:#b9aa8d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .bal-mail-empty{padding:18px;text-align:center;color:#b9aa8d;font:12px Arial}
+      .bal-mail-detail,.bal-mail-compose-view{display:none;min-height:0;overflow:auto;padding:14px}
+      .bal-mail-detail.open,.bal-mail-compose-view.open{display:block}
+      .bal-mail-detail h3{margin:12px 0 6px;color:#f3dfb4;font: bold 17px Arial}
+      .bal-mail-detail small{color:#b9aa8d;font:11px Arial}
+      .bal-mail-detail p{margin-top:18px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 Arial;color:#eee3c9}
+      .bal-mail-compose-toggle{display:none}
+      .bal-mail-compose-toggle.show{display:inline-block}
+      .bal-mail-compose-view input,.bal-mail-compose-view textarea,.bal-mail-compose-view select{box-sizing:border-box;width:100%;margin:7px 0;padding:9px;background:#242018;color:#f2e8d5;border:1px solid #756344;border-radius:4px}
+      .bal-mail-compose-view textarea{min-height:150px;resize:vertical}
+      .bal-mail-compose-view button{padding:8px 12px;background:#604c2f;color:#fff0c6;border:1px solid #b49a65;border-radius:5px;cursor:pointer}
+      .bal-mail-status{margin:0;padding:7px 10px;color:#d9c38f;font:11px Arial;background:#191710;border-top:1px solid #55472f}
+      @media(max-width:560px){.bal-mail-btn{right:10px;top:10px;width:40px;height:40px}.bal-mail-panel{right:8px;top:58px;bottom:8px;width:calc(100% - 16px)}}
+    `;
+    document.head.appendChild(style);
+
+    const btn=document.createElement('button');
+    btn.className='bal-mail-btn';btn.type='button';btn.title='Почта';btn.setAttribute('aria-label','Почта');btn.textContent='✉';
     const badge=document.createElement('span');badge.className='bal-mail-count';badge.hidden=true;badge.textContent='0';btn.appendChild(badge);
-    const panel=document.createElement('section');panel.className='bal-mail-panel';panel.innerHTML='<div class="bal-mail-head"><strong>Почта</strong><button type="button">×</button></div><div class="bal-mail-list">Загрузка…</div><form class="bal-mail-compose"><select name="to"><option value="">Всем игрокам</option></select><input name="subject" maxlength="120" placeholder="Тема" required><textarea name="body" maxlength="5000" placeholder="Сообщение" required></textarea><button>Отправить</button></form><p class="bal-mail-status"></p>';
+    const panel=document.createElement('section');panel.className='bal-mail-panel';
+    panel.innerHTML=`
+      <div class="bal-mail-head"><strong>Почта</strong><div class="bal-mail-head-actions"><button type="button" class="bal-mail-compose-toggle">Написать</button><button type="button" class="bal-mail-close" aria-label="Закрыть">×</button></div></div>
+      <div class="bal-mail-list"><div class="bal-mail-empty">Загрузка…</div></div>
+      <div class="bal-mail-detail"><button type="button" class="bal-mail-back">← Все письма</button><h3></h3><small></small><p></p></div>
+      <form class="bal-mail-compose-view"><select name="to"><option value="">Всем игрокам</option></select><input name="subject" maxlength="120" placeholder="Тема письма" required><textarea name="body" maxlength="5000" placeholder="Текст письма" required></textarea><button type="submit">Отправить</button><button type="button" class="bal-mail-cancel">Отмена</button></form>
+      <p class="bal-mail-status" aria-live="polite"></p>`;
     const frame=document.querySelector('.world-frame')||document.body;frame.append(btn,panel);
-    mailboxUI={btn,badge,panel,list:panel.querySelector('.bal-mail-list'),form:panel.querySelector('form'),status:panel.querySelector('.bal-mail-status')};
+    mailboxUI={
+      btn,badge,panel,list:panel.querySelector('.bal-mail-list'),
+      detail:panel.querySelector('.bal-mail-detail'),
+      compose:panel.querySelector('.bal-mail-compose-view'),
+      composeToggle:panel.querySelector('.bal-mail-compose-toggle'),
+      status:panel.querySelector('.bal-mail-status')
+    };
+    const showView=view=>{
+      mailboxUI.list.style.display=view==='list'?'block':'none';
+      mailboxUI.detail.classList.toggle('open',view==='detail');
+      mailboxUI.compose.classList.toggle('open',view==='compose');
+      mailboxUI.status.textContent='';
+    };
     btn.addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))loadMailbox();});
-    panel.querySelector('.bal-mail-head button').addEventListener('click',()=>panel.classList.remove('open'));
-    mailboxUI.form.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);const send=f.querySelector('button');send.disabled=true;mailboxUI.status.textContent='Отправка…';try{await mailboxCall('bal_mail_send_v1',{p_recipient_nickname:String(d.get('to')||''),p_subject:String(d.get('subject')||''),p_body:String(d.get('body')||'')});f.reset();mailboxUI.status.textContent='Письмо отправлено.';await loadMailbox();}catch(err){mailboxUI.status.textContent=err.message;}finally{send.disabled=false;}});
+    panel.querySelector('.bal-mail-close').addEventListener('click',()=>panel.classList.remove('open'));
+    panel.querySelector('.bal-mail-back').addEventListener('click',()=>showView('list'));
+    panel.querySelector('.bal-mail-cancel').addEventListener('click',()=>showView('list'));
+    mailboxUI.composeToggle.addEventListener('click',()=>showView('compose'));
+    mailboxUI.form=mailboxUI.compose;
+    mailboxUI.form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!mailboxAdmin){mailboxUI.status.textContent='Отправлять письма может только администрация.';return;}
+      const f=e.currentTarget;const d=new FormData(f);const send=f.querySelector('[type="submit"]');
+      send.disabled=true;mailboxUI.status.textContent='Отправка…';
+      try{
+        await mailboxCall('bal_mail_send_v1',{p_recipient_nickname:String(d.get('to')||''),p_subject:String(d.get('subject')||''),p_body:String(d.get('body')||'')});
+        f.reset();showView('list');mailboxUI.status.textContent='Письмо отправлено.';await loadMailbox();
+      }catch(err){mailboxUI.status.textContent=err.message||'Не удалось отправить письмо.';}
+      finally{send.disabled=false;}
+    });
     return mailboxUI;
   }
-  async function loadMailbox(){
-    if(!currentAccountId||!accountSessionToken)return;const ui=ensureMailbox();ui.list.textContent='Загрузка…';
-    try{
-      const access=await mailboxCall('bal_get_player_access_v1');mailboxAdmin=access?.role==='admin';mailboxNicknameColor=access?.nickname_color||'#f0e4c5';
-      const [letters,people]=await Promise.all([mailboxCall('bal_mail_list_v1'),mailboxAdmin?mailboxCall('bal_mail_recipients_v1'):Promise.resolve([])]);
-      ui.form.classList.toggle('show',mailboxAdmin);
-      if(mailboxAdmin){const sel=ui.form.elements.to;sel.innerHTML='<option value="">Всем игрокам</option>';for(const p of people||[]){const o=document.createElement('option');o.value=p.nickname;o.textContent=p.nickname;sel.appendChild(o);}}
-      ui.list.replaceChildren();const rows=Array.isArray(letters)?letters:[];const unread=rows.filter(x=>!x.read_at).length;ui.badge.hidden=!unread;ui.badge.textContent=unread>99?'99+':String(unread);
-      if(!rows.length){ui.list.textContent='Писем пока нет.';return;}
-      for(const x of rows){const item=document.createElement('article');item.className='bal-mail-item'+(x.read_at?'':' unread');const title=document.createElement('strong');title.textContent=x.subject||'Без темы';const meta=document.createElement('small');meta.textContent=(x.sender_nickname||'Система')+' · '+new Date(x.created_at).toLocaleString('ru-RU');const body=document.createElement('p');body.textContent=x.body||'';item.append(title,meta,body);ui.list.appendChild(item);if(!x.read_at)try{await mailboxCall('bal_mail_mark_read_v1',{p_mail_id:x.id});}catch(err){console.warn(err);}}
-      ui.badge.hidden=true;
-    }catch(err){ui.list.textContent=err.message||'Не удалось загрузить почту. Проверь SQL-настройку.';ui.form.classList.remove('show');}
+
+  function openMailboxMessage(mail) {
+    const ui=ensureMailbox();
+    ui.list.style.display='none';ui.detail.classList.add('open');ui.compose.classList.remove('open');
+    ui.detail.querySelector('h3').textContent=mail.subject||'Без темы';
+    ui.detail.querySelector('small').textContent=(mail.sender_nickname||'Система')+' · '+new Date(mail.created_at).toLocaleString('ru-RU');
+    ui.detail.querySelector('p').textContent=mail.body||'';
+    ui.status.textContent='';
   }
+
+  async function loadMailbox(){
+    if(!currentAccountId||!accountSessionToken)return;
+    const ui=ensureMailbox();ui.list.style.display='block';ui.detail.classList.remove('open');ui.compose.classList.remove('open');
+    ui.list.replaceChildren();
+    const loading=document.createElement('div');loading.className='bal-mail-empty';loading.textContent='Загрузка писем…';ui.list.appendChild(loading);
+    try{
+      const access=await mailboxCall('bal_get_player_access_v1');
+      mailboxAdmin=access?.role==='admin';
+      const profileColor=String(loadedAccountProfile?.nicknameColor||'');
+      mailboxNicknameColor=/^#[0-9a-f]{6}$/i.test(String(access?.nickname_color||''))?access.nickname_color:(/^#[0-9a-f]{6}$/i.test(profileColor)?profileColor:'#f0e4c5');
+      ui.composeToggle.classList.toggle('show',mailboxAdmin);
+      const [letters,people]=await Promise.all([
+        mailboxCall('bal_mail_list_v1'),
+        mailboxAdmin?mailboxCall('bal_mail_recipients_v1'):Promise.resolve([])
+      ]);
+      if(mailboxAdmin){
+        const sel=ui.compose.elements.to;sel.replaceChildren();
+        const all=document.createElement('option');all.value='';all.textContent='Всем игрокам';sel.appendChild(all);
+        for(const person of people||[]){const option=document.createElement('option');option.value=person.nickname;option.textContent=person.nickname;sel.appendChild(option);}
+      }
+      mailboxRows=Array.isArray(letters)?letters:[];
+      const unread=mailboxRows.filter(mail=>!mail.read_at).length;
+      ui.badge.hidden=!unread;ui.badge.textContent=unread>99?'99+':String(unread);
+      ui.list.replaceChildren();
+      if(!mailboxRows.length){const empty=document.createElement('div');empty.className='bal-mail-empty';empty.textContent='Писем пока нет.';ui.list.appendChild(empty);}
+      for(const mail of mailboxRows){
+        const row=document.createElement('button');row.type='button';row.className='bal-mail-row'+(mail.read_at?'':' unread');
+        const subject=document.createElement('strong');subject.textContent=mail.subject||'Без темы';
+        const date=document.createElement('small');date.textContent=new Date(mail.created_at).toLocaleDateString('ru-RU');
+        const sender=document.createElement('span');sender.textContent=mail.sender_nickname||'Система';
+        row.append(subject,date,sender);
+        row.addEventListener('click',async()=>{
+          openMailboxMessage(mail);
+          if(!mail.read_at){
+            mail.read_at=new Date().toISOString();row.classList.remove('unread');
+            const left=mailboxRows.filter(item=>!item.read_at).length;
+            ui.badge.hidden=!left;ui.badge.textContent=left>99?'99+':String(left);
+            try{await mailboxCall('bal_mail_mark_read_v1',{p_mail_id:mail.id});}catch(err){console.warn('Не удалось отметить письмо прочитанным:',err);}
+          }
+        });
+        ui.list.appendChild(row);
+      }
+      // Обновляем цвет локального ника и рассылаем его остальным игрокам после получения роли.
+      updatePlayerHud();
+      if(globalChannel&&globalOnlineReady)announceCurrentPlayer();
+      draw();
+    }catch(err){
+      mailboxAdmin=false;
+      ui.composeToggle.classList.remove('show');
+      ui.list.replaceChildren();
+      const error=document.createElement('div');error.className='bal-mail-empty';error.textContent=err.message||'Не удалось загрузить почту. Проверь SQL-настройку.';
+      ui.list.appendChild(error);
+    }
+  }
+
 
   async function startGame() {
     ensureQuestJournalButton();
