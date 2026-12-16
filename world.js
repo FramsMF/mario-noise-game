@@ -314,6 +314,20 @@
   const worldRouteParams = new URLSearchParams(window.location.search);
   const hasWorldRouteOverride = worldRouteParams.has('world');
   const requestedWorldId = String(worldRouteParams.get('world') || 'main').trim();
+
+  // =========================================================
+  // ФАЙЛЫ МИРОВ — МЕНЯТЬ НАЗВАНИЯ ЗДЕСЬ.
+  // Для 7 класса укажи worldId из JSON и имя самого JSON-файла.
+  // Сейчас подключён новый мир 7 класса: world-mxqgiw79.json.
+  // =========================================================
+  const WORLD_FILES = {
+    main: 'level.json',
+    grade7: {
+      worldId: 'world-mxqgiw79',
+      file: 'world-mxqgiw79.json'
+    }
+  };
+
   let currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(requestedWorldId) ? requestedWorldId : 'main';
   const requestedWorldX = Number(worldRouteParams.get('x'));
   const requestedWorldY = Number(worldRouteParams.get('y'));
@@ -2242,7 +2256,12 @@ function updateOnlinePlayerCount() {
   }
 
   async function fetchPublishedWorld(worldId) {
-    const fileName = worldId === 'main' ? 'level.json' : `${worldId}.json`;
+    const configuredWorld = Object.values(WORLD_FILES).find(item =>
+      item && typeof item === 'object' && String(item.worldId) === String(worldId)
+    );
+    const fileName = worldId === 'main'
+      ? WORLD_FILES.main
+      : (configuredWorld?.file || `${worldId}.json`);
     const publishedUrl = new URL(fileName, window.location.href);
     publishedUrl.searchParams.set('v', String(Date.now()));
     const response = await fetch(publishedUrl.toString(), {
@@ -7308,7 +7327,7 @@ function updateOnlinePlayerCount() {
   }
 
   document.getElementById('mapGradeSevenHotspot')?.addEventListener('click', () => {
-    openGradeWorldFromMap('world-mxq55zga', '7 класс');
+    openGradeWorldFromMap(WORLD_FILES.grade7.worldId, '7 класс');
   });
 
   document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
