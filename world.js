@@ -4392,8 +4392,8 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
-  // Направленные спрайты персонажей. Маг-человек использует собственный набор,
-  // а дворф — один общий набор независимо от выбранного класса.
+  // Направленные спрайты персонажей: воин, маг-человек и дворф.
+  // Дворф сохраняет собственный внешний вид независимо от выбранного класса.
   function loadDirectionalSheets(folder, prefix) {
     const sheets = { up: new Image(), down: new Image(), left: new Image(), right: new Image() };
     Object.entries(sheets).forEach(([direction, image]) => {
@@ -4404,10 +4404,22 @@ function updateOnlinePlayerCount() {
 
   const wizardSheets = loadDirectionalSheets('wizard_sheet', 'wizard_sheet');
   const dwarfSheets = loadDirectionalSheets('dwarf_sheet', 'dwarf_sheet');
+  const knightSheets = {
+    up: new Image(),
+    down: new Image(),
+    left: new Image(),
+    right: new Image()
+  };
+  knightSheets.up.src = 'assets/Knight_sheet/knight_sheet_up.png';
+  knightSheets.down.src = 'assets/Knight_sheet/Knight_sheet_down.png';
+  knightSheets.left.src = 'assets/Knight_sheet/knight_sheet_left.png';
+  knightSheets.right.src = 'assets/Knight_sheet/knight_sheet_right.png';
+
   const SPRITE_FRAME_SIZE = 128;
   const SPRITE_COLUMNS = 7;
   const WIZARD_FRAME_COUNT = 43; // 7x7, последние 6 ячеек не используются.
   const DWARF_FRAME_COUNT = 42;  // 7x6.
+  const KNIGHT_FRAME_COUNT = 43;
   const SPRITE_FRAME_MS = 95;
   const SPRITE_DRAW_SIZE = 64;
 
@@ -4442,6 +4454,10 @@ function updateOnlinePlayerCount() {
     return drawDirectionalSprite(dwarfSheets, DWARF_FRAME_COUNT, x, y, direction, moving, animationOffset);
   }
 
+  function drawKnightSprite(x, y, direction, moving, animationOffset = 0) {
+    return drawDirectionalSprite(knightSheets, KNIGHT_FRAME_COUNT, x, y, direction, moving, animationOffset);
+  }
+
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
@@ -4453,6 +4469,7 @@ function updateOnlinePlayerCount() {
     }
     const isDwarf = playerRace === 'dwarf';
     const isWizard = playerRace === 'human' && playerClass === 'mage';
+    const isWarrior = playerClass === 'warrior' && !isDwarf;
 
     ctx.save();
     ctx.globalAlpha = 1;
@@ -4465,7 +4482,9 @@ function updateOnlinePlayerCount() {
     const moving = !!player.path?.length;
     const drawn = isDwarf
       ? drawDwarfSprite(x, y, player.spriteFacing || 'down', moving)
-      : isWizard && drawWizardSprite(x, y, player.spriteFacing || 'down', moving);
+      : isWarrior
+        ? drawKnightSprite(x, y, player.spriteFacing || 'down', moving)
+        : isWizard && drawWizardSprite(x, y, player.spriteFacing || 'down', moving);
     if (!drawn) {
       ctx.font = '32px serif';
       ctx.textAlign = 'center';
@@ -4517,13 +4536,16 @@ function updateOnlinePlayerCount() {
       }
       const remoteIsDwarf = remote.race === 'dwarf';
       const remoteIsWizard = remote.race === 'human' && remote.class === 'mage';
+      const remoteIsWarrior = remote.class === 'warrior' && !remoteIsDwarf;
       const remoteMoving = Math.hypot(rdx, rdy) > 2;
       const remoteAnimationOffset = String(remote.key || '').length * 37;
       const remoteDrawn = remoteIsDwarf
         ? drawDwarfSprite(x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset)
-        : remoteIsWizard && drawWizardSprite(
-            x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset
-          );
+        : remoteIsWarrior
+          ? drawKnightSprite(x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset)
+          : remoteIsWizard && drawWizardSprite(
+              x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset
+            );
       if (!remoteDrawn) {
         ctx.font = '32px serif';
         ctx.textAlign = 'center';
