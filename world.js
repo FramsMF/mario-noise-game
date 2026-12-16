@@ -11,6 +11,31 @@
   }
 
   const ctx = canvas.getContext('2d');
+
+  // Короткие игровые звуковые эффекты.
+  const gameSounds = {
+    questComplete: new Audio('music/quest-complete.mp3'),
+    teleport: new Audio('music/teleport.mp3')
+  };
+  Object.values(gameSounds).forEach(sound => {
+    sound.preload = 'auto';
+    sound.volume = 0.75;
+  });
+
+  function playGameSound(name) {
+    const sound = gameSounds[name];
+    if (!sound) return;
+    try {
+      sound.pause();
+      sound.currentTime = 0;
+      const playback = sound.play();
+      if (playback && typeof playback.catch === 'function') {
+        playback.catch(error => console.warn('[Audio] Не удалось воспроизвести звук:', name, error));
+      }
+    } catch (error) {
+      console.warn('[Audio] Не удалось воспроизвести звук:', name, error);
+    }
+  }
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
   const miniCanvas = document.getElementById('miniMapCanvas');
@@ -687,6 +712,7 @@ function updateOnlinePlayerCount() {
         quantity: amount
       });
     }
+    checkActiveQuestCompletionSound();
     if (save) savePlayerProfile(true);
   }
 
@@ -761,6 +787,18 @@ function updateOnlinePlayerCount() {
     const labels = { slime: 'слаймов', wolf: 'волков', boar: 'кабанов', golem: 'големов', any: 'любых мобов' };
     const label = labels[req.mobType] || labels.any;
     return { current, required, complete: current >= required, label };
+  }
+
+  // Звук проигрывается один раз при переходе активного задания в состояние
+  // «цель выполнена, можно возвращаться к НПС». Сдача и награда — отдельно.
+  const questCompletionSoundPlayed = new Set();
+
+  function checkActiveQuestCompletionSound() {
+    const active = ensurePlayerProfile().activeQuest;
+    if (!active?.questKey || questCompletionSoundPlayed.has(active.questKey)) return;
+    if (!getQuestRequirementProgress(active).complete) return;
+    questCompletionSoundPlayed.add(active.questKey);
+    playGameSound('questComplete');
   }
 
   function scheduleProfileSave(delay = PROFILE_SAVE_MIN_INTERVAL) {
@@ -3600,6 +3638,7 @@ function updateOnlinePlayerCount() {
     }
     const mobKind = ['slime', 'wolf', 'boar', 'golem'].includes(defeatedMob.kind) ? defeatedMob.kind : 'slime';
     if (defeatedMob.kind !== 'trainingDummy') profile.mobKills[mobKind] = (Number(profile.mobKills[mobKind]) || 0) + 1;
+    checkActiveQuestCompletionSound();
 
     // Если в редакторе настроена таблица добычи, используем её вероятности.
     // Старые гарантированные трофеи остаются резервным режимом для старых карт.
@@ -4787,12 +4826,15 @@ function updateOnlinePlayerCount() {
       return;
     }
     if (targetWorldId !== currentWorldId) {
+      playGameSound('teleport');
       const targetUrl = new URL('world.html', window.location.href);
       targetUrl.searchParams.set('world', targetWorldId);
       targetUrl.searchParams.set('x', String(x));
       targetUrl.searchParams.set('y', String(y));
       closePortalMenu();
-      window.location.assign(targetUrl.toString());
+      // Небольшая задержка даёт звуковому эффекту начать воспроизведение
+      // до перехода на другую страницу.
+      window.setTimeout(() => window.location.assign(targetUrl.toString()), 300);
       return;
     }
 
@@ -4828,6 +4870,7 @@ function updateOnlinePlayerCount() {
       y = (row + 0.5) * TILE;
     }
 
+    playGameSound('teleport');
     player.x = x;
     player.y = y;
     player.path = [];
@@ -5451,6 +5494,7 @@ function updateOnlinePlayerCount() {
       acceptedAt: new Date().toISOString()
     };
     savePlayerProfile(true);
+    checkActiveQuestCompletionSound();
     refreshQuestJournalIfOpen();
     if (message) message.textContent = `Взят квест: ${name}.`;
     renderNpcQuestDialog(npc, questKey);
