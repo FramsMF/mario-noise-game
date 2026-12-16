@@ -7286,7 +7286,7 @@ function updateOnlinePlayerCount() {
   }
 
   document.getElementById('mapGradeSevenHotspot')?.addEventListener('click', () => {
-    openGradeWorldFromMap('7', '7 класс');
+    openGradeWorldFromMap('main-7', '7 класс');
   });
 
   document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
