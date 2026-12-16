@@ -7188,9 +7188,11 @@ function updateOnlinePlayerCount() {
     if (!largeMapCanvas) return;
     updateMapViewLabels();
     const artwork = document.getElementById('worldMapArtwork');
+    const gradeSevenHotspot = document.getElementById('mapGradeSevenHotspot');
     const gradeNineHotspot = document.getElementById('mapGradeNineHotspot');
     const showArtwork = mapViewMode === 'world' && !portalMapSelectionMode;
     if (artwork) artwork.hidden = !showArtwork;
+    if (gradeSevenHotspot) gradeSevenHotspot.hidden = !showArtwork;
     if (gradeNineHotspot) gradeNineHotspot.hidden = !showArtwork;
     largeMapCanvas.hidden = showArtwork;
     if (!showArtwork) {
