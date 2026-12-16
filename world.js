@@ -13,28 +13,49 @@
   const ctx = canvas.getContext('2d');
 
   // Короткие игровые звуковые эффекты.
-  const gameSounds = {
-    questComplete: new Audio('music/quest-complete.mp3'),
-    teleport: new Audio('music/teleport.mp3')
+  const gameSoundUrls = {
+    questComplete: new URL('music/quest-complete.mp3', document.baseURI).href,
+    teleport: new URL('music/teleport.mp3', document.baseURI).href
   };
-  Object.values(gameSounds).forEach(sound => {
-    sound.preload = 'auto';
-    sound.volume = 0.75;
-  });
 
   function playGameSound(name) {
-    const sound = gameSounds[name];
-    if (!sound) return;
-    try {
-      sound.pause();
-      sound.currentTime = 0;
-      const playback = sound.play();
-      if (playback && typeof playback.catch === 'function') {
-        playback.catch(error => console.warn('[Audio] Не удалось воспроизвести звук:', name, error));
+    const url = gameSoundUrls[name];
+    if (!url) return Promise.resolve(false);
+
+    return new Promise(resolve => {
+      const sound = new Audio(url);
+      sound.preload = 'auto';
+      sound.volume = 0.85;
+      let finished = false;
+      const finish = played => {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(fallbackTimer);
+        sound.onended = null;
+        sound.onerror = null;
+        resolve(played);
+      };
+      // Если браузер не отдаст событие ended/error, не блокируем игру бесконечно.
+      const fallbackTimer = window.setTimeout(() => finish(false), 8000);
+      sound.onended = () => finish(true);
+      sound.onerror = () => {
+        console.warn('[Audio] Не удалось загрузить звуковой файл:', name, url);
+        finish(false);
+      };
+
+      try {
+        const playback = sound.play();
+        if (playback && typeof playback.catch === 'function') {
+          playback.catch(error => {
+            console.warn('[Audio] Не удалось воспроизвести звук:', name, error);
+            finish(false);
+          });
+        }
+      } catch (error) {
+        console.warn('[Audio] Не удалось воспроизвести звук:', name, error);
+        finish(false);
       }
-    } catch (error) {
-      console.warn('[Audio] Не удалось воспроизвести звук:', name, error);
-    }
+    });
   }
   const coordsLabel = document.getElementById('coords');
   const message = document.getElementById('worldMessage');
@@ -4826,15 +4847,15 @@ function updateOnlinePlayerCount() {
       return;
     }
     if (targetWorldId !== currentWorldId) {
-      playGameSound('teleport');
       const targetUrl = new URL('world.html', window.location.href);
       targetUrl.searchParams.set('world', targetWorldId);
       targetUrl.searchParams.set('x', String(x));
       targetUrl.searchParams.set('y', String(y));
       closePortalMenu();
-      // Небольшая задержка даёт звуковому эффекту начать воспроизведение
-      // до перехода на другую страницу.
-      window.setTimeout(() => window.location.assign(targetUrl.toString()), 300);
+      // Не выгружаем страницу, пока звук телепортации не закончится.
+      playGameSound('teleport').finally(() => {
+        window.location.assign(targetUrl.toString());
+      });
       return;
     }
 
