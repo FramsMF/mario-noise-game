@@ -7242,17 +7242,17 @@ function updateOnlinePlayerCount() {
   mapViewWorldButton?.addEventListener('click', () => setMapViewMode('world'));
   mapViewIslandButton?.addEventListener('click', () => setMapViewMode('island'));
 
-  document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
+  function openGradeWorldFromMap(worldId, gradeLabel) {
     portalMapSelectionMode = false;
     portalSourcePortalId = '';
     portalSourceCollider = null;
     selectedMapPortalId = '';
     selectedMapPortalData = null;
 
-    if (currentWorldId !== 'main') {
+    if (String(currentWorldId) !== String(worldId)) {
       const target = new URL(window.location.href);
-      target.searchParams.set('world', 'main');
-      // Точка входа в основной мир при выборе острова «9 класс».
+      target.searchParams.set('world', worldId);
+      // Общая точка входа для выбранного учебного мира.
       target.searchParams.set('x', '1600');
       target.searchParams.set('y', '1570');
       window.location.assign(target.toString());
@@ -7260,6 +7260,14 @@ function updateOnlinePlayerCount() {
     }
 
     setMapViewMode('island');
+  }
+
+  document.getElementById('mapGradeSevenHotspot')?.addEventListener('click', () => {
+    openGradeWorldFromMap('7', '7 класс');
+  });
+
+  document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
+    openGradeWorldFromMap('main', '9 класс');
   });
 
   function findMapPortalAtPointer(event) {
