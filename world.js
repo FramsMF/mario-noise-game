@@ -4332,21 +4332,24 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
-  // Спрайты мага-людей: 7x7 ячеек, 43 кадра в каждом направлении.
-  const wizardSheets = {
-    up: new Image(),
-    down: new Image(),
-    left: new Image(),
-    right: new Image()
-  };
-  Object.entries(wizardSheets).forEach(([direction, image]) => {
-    image.src = `assets/wizard_sheet/wizard_sheet_${direction}.png`;
-  });
-  const WIZARD_FRAME_SIZE = 128;
-  const WIZARD_COLUMNS = 7;
-  const WIZARD_FRAME_COUNT = 43;
-  const WIZARD_FRAME_MS = 95;
-  const WIZARD_DRAW_SIZE = 64;
+  // Направленные спрайты персонажей. Маг-человек использует собственный набор,
+  // а дворф — один общий набор независимо от выбранного класса.
+  function loadDirectionalSheets(folder, prefix) {
+    const sheets = { up: new Image(), down: new Image(), left: new Image(), right: new Image() };
+    Object.entries(sheets).forEach(([direction, image]) => {
+      image.src = `assets/${folder}/${prefix}_${direction}.png`;
+    });
+    return sheets;
+  }
+
+  const wizardSheets = loadDirectionalSheets('wizard_sheet', 'wizard_sheet');
+  const dwarfSheets = loadDirectionalSheets('dwarf_sheet', 'dwarf_sheet');
+  const SPRITE_FRAME_SIZE = 128;
+  const SPRITE_COLUMNS = 7;
+  const WIZARD_FRAME_COUNT = 43; // 7x7, последние 6 ячеек не используются.
+  const DWARF_FRAME_COUNT = 42;  // 7x6.
+  const SPRITE_FRAME_MS = 95;
+  const SPRITE_DRAW_SIZE = 64;
 
   function getWizardDirection(dx, dy, fallback = 'down') {
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)) return fallback;
@@ -4354,21 +4357,29 @@ function updateOnlinePlayerCount() {
     return dy < 0 ? 'up' : 'down';
   }
 
-  function drawWizardSprite(x, y, direction, moving, animationOffset = 0) {
-    const image = wizardSheets[direction] || wizardSheets.down;
-    if (!image.complete || image.naturalWidth < WIZARD_FRAME_SIZE || image.naturalHeight < WIZARD_FRAME_SIZE) return false;
+  function drawDirectionalSprite(sheets, frameCount, x, y, direction, moving, animationOffset = 0) {
+    const image = sheets[direction] || sheets.down;
+    if (!image.complete || image.naturalWidth < SPRITE_FRAME_SIZE || image.naturalHeight < SPRITE_FRAME_SIZE) return false;
     const frame = moving
-      ? Math.floor((performance.now() + animationOffset) / WIZARD_FRAME_MS) % WIZARD_FRAME_COUNT
+      ? Math.floor((performance.now() + animationOffset) / SPRITE_FRAME_MS) % frameCount
       : 0;
-    const sx = (frame % WIZARD_COLUMNS) * WIZARD_FRAME_SIZE;
-    const sy = Math.floor(frame / WIZARD_COLUMNS) * WIZARD_FRAME_SIZE;
+    const sx = (frame % SPRITE_COLUMNS) * SPRITE_FRAME_SIZE;
+    const sy = Math.floor(frame / SPRITE_COLUMNS) * SPRITE_FRAME_SIZE;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
-      image, sx, sy, WIZARD_FRAME_SIZE, WIZARD_FRAME_SIZE,
-      x - WIZARD_DRAW_SIZE / 2, y - WIZARD_DRAW_SIZE / 2,
-      WIZARD_DRAW_SIZE, WIZARD_DRAW_SIZE
+      image, sx, sy, SPRITE_FRAME_SIZE, SPRITE_FRAME_SIZE,
+      x - SPRITE_DRAW_SIZE / 2, y - SPRITE_DRAW_SIZE / 2,
+      SPRITE_DRAW_SIZE, SPRITE_DRAW_SIZE
     );
     return true;
+  }
+
+  function drawWizardSprite(x, y, direction, moving, animationOffset = 0) {
+    return drawDirectionalSprite(wizardSheets, WIZARD_FRAME_COUNT, x, y, direction, moving, animationOffset);
+  }
+
+  function drawDwarfSprite(x, y, direction, moving, animationOffset = 0) {
+    return drawDirectionalSprite(dwarfSheets, DWARF_FRAME_COUNT, x, y, direction, moving, animationOffset);
   }
 
   function drawPlayer() {
@@ -4380,6 +4391,7 @@ function updateOnlinePlayerCount() {
     if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
       player.spriteFacing = getWizardDirection(dx, dy, player.spriteFacing || 'down');
     }
+    const isDwarf = playerRace === 'dwarf';
     const isWizard = playerRace === 'human' && playerClass === 'mage';
 
     ctx.save();
@@ -4390,9 +4402,10 @@ function updateOnlinePlayerCount() {
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
 
-    const drawn = isWizard && drawWizardSprite(
-      x, y, player.spriteFacing || 'down', !!player.path?.length
-    );
+    const moving = !!player.path?.length;
+    const drawn = isDwarf
+      ? drawDwarfSprite(x, y, player.spriteFacing || 'down', moving)
+      : isWizard && drawWizardSprite(x, y, player.spriteFacing || 'down', moving);
     if (!drawn) {
       ctx.font = '32px serif';
       ctx.textAlign = 'center';
@@ -4442,12 +4455,15 @@ function updateOnlinePlayerCount() {
       if (Math.abs(rdx) > 0.01 || Math.abs(rdy) > 0.01) {
         remote.spriteFacing = getWizardDirection(rdx, rdy, remote.spriteFacing || 'down');
       }
+      const remoteIsDwarf = remote.race === 'dwarf';
       const remoteIsWizard = remote.race === 'human' && remote.class === 'mage';
-      const remoteDrawn = remoteIsWizard && drawWizardSprite(
-        x, y, remote.spriteFacing || 'down',
-        Math.hypot(rdx, rdy) > 2,
-        String(remote.key || '').length * 37
-      );
+      const remoteMoving = Math.hypot(rdx, rdy) > 2;
+      const remoteAnimationOffset = String(remote.key || '').length * 37;
+      const remoteDrawn = remoteIsDwarf
+        ? drawDwarfSprite(x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset)
+        : remoteIsWizard && drawWizardSprite(
+            x, y, remote.spriteFacing || 'down', remoteMoving, remoteAnimationOffset
+          );
       if (!remoteDrawn) {
         ctx.font = '32px serif';
         ctx.textAlign = 'center';
