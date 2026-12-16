@@ -4332,41 +4332,84 @@ function updateOnlinePlayerCount() {
     ctx.restore();
   }
 
+  // Спрайты мага-людей: 7x7 ячеек, 43 кадра в каждом направлении.
+  const wizardSheets = {
+    up: new Image(),
+    down: new Image(),
+    left: new Image(),
+    right: new Image()
+  };
+  Object.entries(wizardSheets).forEach(([direction, image]) => {
+    image.src = `assets/wizard_sheet/wizard_sheet_${direction}.png`;
+  });
+  const WIZARD_FRAME_SIZE = 128;
+  const WIZARD_COLUMNS = 7;
+  const WIZARD_FRAME_COUNT = 43;
+  const WIZARD_FRAME_MS = 95;
+  const WIZARD_DRAW_SIZE = 64;
+
+  function getWizardDirection(dx, dy, fallback = 'down') {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)) return fallback;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+  }
+
+  function drawWizardSprite(x, y, direction, moving, animationOffset = 0) {
+    const image = wizardSheets[direction] || wizardSheets.down;
+    if (!image.complete || image.naturalWidth < WIZARD_FRAME_SIZE || image.naturalHeight < WIZARD_FRAME_SIZE) return false;
+    const frame = moving
+      ? Math.floor((performance.now() + animationOffset) / WIZARD_FRAME_MS) % WIZARD_FRAME_COUNT
+      : 0;
+    const sx = (frame % WIZARD_COLUMNS) * WIZARD_FRAME_SIZE;
+    const sy = Math.floor(frame / WIZARD_COLUMNS) * WIZARD_FRAME_SIZE;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      image, sx, sy, WIZARD_FRAME_SIZE, WIZARD_FRAME_SIZE,
+      x - WIZARD_DRAW_SIZE / 2, y - WIZARD_DRAW_SIZE / 2,
+      WIZARD_DRAW_SIZE, WIZARD_DRAW_SIZE
+    );
+    return true;
+  }
+
   function drawPlayer() {
     const x = player.x - camera.x;
     const y = player.y - camera.y;
+    const next = player.path?.[0];
+    const dx = next ? next.x - player.x : 0;
+    const dy = next ? next.y - player.y : 0;
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+      player.spriteFacing = getWizardDirection(dx, dy, player.spriteFacing || 'down');
+    }
+    const isWizard = playerRace === 'human' && playerClass === 'mage';
 
     ctx.save();
-
-    // Явно сбрасываем состояние Canvas перед рисованием персонажа.
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-
-    ctx.shadowColor = 'rgba(0,0,0,.75)';
-    ctx.shadowBlur = 4;
+    ctx.shadowColor = 'rgba(0,0,0,.45)';
+    ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.filter = 'none';
-    ctx.font = '32px serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(player.emoji, x, y);
 
+    const drawn = isWizard && drawWizardSprite(
+      x, y, player.spriteFacing || 'down', !!player.path?.length
+    );
+    if (!drawn) {
+      ctx.font = '32px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(player.emoji || '🧙', x, y);
+    }
     ctx.restore();
 
     drawNameLabel(
       playerNickname || 'Игрок',
       x,
-      y - 31,
+      y - 38,
       getPlayerTitle(playerNickname),
       mailboxNicknameColor
     );
-    drawSpeechBubble(localChatBubble, x, y - 38);
+    drawSpeechBubble(localChatBubble, x, y - 45);
     if(localChatBubble && Date.now()>localChatBubble.expiresAt)localChatBubble=null;
-    ctx.restore();
   }
 
   function drawOtherPlayers() {
@@ -4394,10 +4437,23 @@ function updateOnlinePlayerCount() {
       ctx.fill();
 
       ctx.globalAlpha = 1;
-      ctx.font = '32px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(remote.emoji || '🧙', x, y);
+      const rdx = (Number(remote.targetX) || remote.x) - remote.x;
+      const rdy = (Number(remote.targetY) || remote.y) - remote.y;
+      if (Math.abs(rdx) > 0.01 || Math.abs(rdy) > 0.01) {
+        remote.spriteFacing = getWizardDirection(rdx, rdy, remote.spriteFacing || 'down');
+      }
+      const remoteIsWizard = remote.race === 'human' && remote.class === 'mage';
+      const remoteDrawn = remoteIsWizard && drawWizardSprite(
+        x, y, remote.spriteFacing || 'down',
+        Math.hypot(rdx, rdy) > 2,
+        String(remote.key || '').length * 37
+      );
+      if (!remoteDrawn) {
+        ctx.font = '32px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(remote.emoji || '🧙', x, y);
+      }
       ctx.restore();
 
       drawNameLabel(
