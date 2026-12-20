@@ -330,14 +330,21 @@
   let playerClass = String(savedCharacter?.class || 'mage');
 
   const nicknameOverlay = document.getElementById('nicknameOverlay');
-  const nicknameInput = document.getElementById('characterNickname');
+  const nicknamePartOne = document.getElementById('nicknamePartOne');
+  const nicknamePartTwo = document.getElementById('nicknamePartTwo');
+  const nicknamePreview = document.getElementById('nicknamePreview');
   const nicknameStart = document.getElementById('nicknameStart');
   const nicknameError = document.getElementById('nicknameError');
   const raceSelect = document.getElementById('characterRace');
   const classSelect = document.getElementById('characterClass');
 
-  if (nicknameInput && playerNickname) {
-    nicknameInput.value = playerNickname;
+  if (nicknamePartOne && nicknamePartTwo) {
+    const updateNicknamePreview = () => {
+      if (nicknamePreview) nicknamePreview.textContent = `${nicknamePartOne.value} ${nicknamePartTwo.value}`;
+    };
+    nicknamePartOne.addEventListener('change', updateNicknamePreview);
+    nicknamePartTwo.addEventListener('change', updateNicknamePreview);
+    updateNicknamePreview();
   }
 
   if (raceSelect && savedCharacter?.race) {
@@ -432,12 +439,12 @@
     const isSignup = mode === 'signup';
     const email = String(document.getElementById(isSignup ? 'accountEmail' : 'accountLoginEmail')?.value || '').trim().toLowerCase();
     const password = String(document.getElementById(isSignup ? 'accountPassword' : 'accountLoginPassword')?.value || '');
-    const nickname = String(nicknameInput?.value || '').trim().slice(0, 30);
+    const nickname = isSignup ? [nicknamePartOne?.value, nicknamePartTwo?.value].filter(Boolean).join(' ').slice(0, 30) : '';
     const grade = String(document.getElementById('characterGrade')?.value || '9');
     const rulesAccepted = !!document.getElementById('acceptGameRules')?.checked;
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) { if (nicknameError) nicknameError.textContent = 'Введи корректный адрес электронной почты.'; return; }
     if (password.length < 8) { if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 8 символов.'; return; }
-    if (isSignup && nickname.length < 3) { if (nicknameError) nicknameError.textContent = 'Никнейм должен содержать минимум 3 символа.'; nicknameInput?.focus(); return; }
+    if (isSignup && (!nicknamePartOne?.value || !nicknamePartTwo?.value || nicknamePartOne.value === nicknamePartTwo.value)) { if (nicknameError) nicknameError.textContent = 'Выбери две разные части прозвища.'; nicknamePartOne?.focus(); return; }
     if (isSignup && !rulesAccepted) { if (nicknameError) nicknameError.textContent = 'Для регистрации необходимо принять правила игры.'; return; }
     if (!globalSupabase) { if (nicknameError) nicknameError.textContent = 'Нет подключения к Supabase.'; return; }
     const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
