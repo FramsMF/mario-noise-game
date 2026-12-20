@@ -726,7 +726,6 @@ function updateOnlinePlayerCount() {
     playerHp = Number.isFinite(savedHp)
       ? Math.max(0, Math.min(getPlayerMaxHp(), savedHp))
       : getPlayerMaxHp();
-    if (nicknameInput) nicknameInput.value = playerNickname;
     if (raceSelect) raceSelect.value = playerRace;
     if (classSelect) classSelect.value = playerClass;
   }
