@@ -7251,10 +7251,12 @@ function updateOnlinePlayerCount() {
     updateMapViewLabels();
     const artwork = document.getElementById('worldMapArtwork');
     const gradeSevenHotspot = document.getElementById('mapGradeSevenHotspot');
+    const gradeEightHotspot = document.getElementById('mapGradeEightHotspot');
     const gradeNineHotspot = document.getElementById('mapGradeNineHotspot');
     const showArtwork = mapViewMode === 'world' && !portalMapSelectionMode;
     if (artwork) artwork.hidden = !showArtwork;
     if (gradeSevenHotspot) gradeSevenHotspot.hidden = !showArtwork;
+    if (gradeEightHotspot) gradeEightHotspot.hidden = !showArtwork;
     if (gradeNineHotspot) gradeNineHotspot.hidden = !showArtwork;
     largeMapCanvas.hidden = showArtwork;
     if (!showArtwork) {
@@ -7332,6 +7334,12 @@ function updateOnlinePlayerCount() {
 
   document.getElementById('mapGradeNineHotspot')?.addEventListener('click', () => {
     openGradeWorldFromMap('main', '9 класс');
+  });
+
+  document.getElementById('mapGradeEightHotspot')?.addEventListener('click', () => {
+    if (mapPanelHint) {
+      mapPanelHint.textContent = 'Мир 8 класса пока не подключён. Кнопка уже добавлена; переход заработает после добавления файла мира 8 класса.';
+    }
   });
 
   function findMapPortalAtPointer(event) {
