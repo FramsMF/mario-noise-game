@@ -3468,7 +3468,12 @@ function updateOnlinePlayerCount() {
 
   function getBallomaniaContentForCurrentWorld() {
     if (currentWorldId === 'world-mxqgiw79') return BALLOMANIA_CONTENT_7;
-    if (currentWorldId === 'world-mxq55zga') return BALLOMANIA_CONTENT_8;
+
+    // Для будущего мира 8 класса используем отдельный набор,
+    // когда в ID или названии загруженного мира будет указан 8 класс.
+    const worldLabel = `${currentWorldId || ''} ${editorLevel?.name || ''}`;
+    if (/(?:^|[^0-9])8(?:[^0-9]|$)/.test(worldLabel)) return BALLOMANIA_CONTENT_8;
+
     return BALLOMANIA_CONTENT;
   }
 
@@ -3541,7 +3546,7 @@ function updateOnlinePlayerCount() {
         if (battleTaskImageFallback) {
           battleTaskImageFallback.style.display = 'block';
           battleTaskImageFallback.textContent =
-            `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в корне репозитория рядом с world.html.`;
+            `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в папке assets/tasks/.`;
         }
       };
 
