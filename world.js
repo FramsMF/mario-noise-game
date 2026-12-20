@@ -377,6 +377,16 @@
     }
   };
 
+  function getWorldForSchoolGrade(grade) {
+    return String(grade) === '7' ? WORLD_FILES.grade7.worldId : 'main';
+  }
+
+  function getSpawnForWorld(worldId) {
+    return String(worldId) === WORLD_FILES.grade7.worldId
+      ? { x: 2826, y: 600 }
+      : { x: WORLD_W / 2, y: WORLD_H / 2 };
+  }
+
   let currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(requestedWorldId) ? requestedWorldId : 'main';
   const requestedWorldX = Number(worldRouteParams.get('x'));
   const requestedWorldY = Number(worldRouteParams.get('y'));
@@ -451,11 +461,13 @@
     buttons.forEach(button => { if (button) button.disabled = true; });
     if (nicknameError) nicknameError.textContent = isSignup ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
     try {
+      const registrationWorldId = getWorldForSchoolGrade(grade);
+      const registrationSpawn = getSpawnForWorld(registrationWorldId);
       const initialProfile = {
         version: 1, nickname, email, race: raceSelect?.value || 'human',
-        class: classSelect?.value || 'mage', schoolGrade: grade,
+        class: classSelect?.value || 'mage', schoolGrade: grade, worldId: registrationWorldId,
         coins: Math.max(0, Number(localStorage.getItem('bal-world-oge-coins')) || 0),
-        hp: PLAYER_MAX_HP, x: Number(player.x) || WORLD_W / 2, y: Number(player.y) || WORLD_H / 2,
+        hp: PLAYER_MAX_HP, x: registrationSpawn.x, y: registrationSpawn.y,
         inventory: [], equipment: {}, skills: [], mobKills: { slime: 0, wolf: 0, boar: 0, golem: 0 },
         completedQuests: [], activeQuest: null, gameRulesAccepted: true,
         gameRulesAcceptedAt: new Date().toISOString(), updated_at: new Date().toISOString()
@@ -473,7 +485,10 @@
       accountSessionToken = authData.session_token;
       try { localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken); } catch (storageError) { console.warn('Не удалось сохранить токен сессии:', storageError); }
       currentUserMetadata = {};
-      const loginProfile = chooseNewestProfile(authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile, currentAccountId);
+      const selectedProfile = chooseNewestProfile(authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile, currentAccountId);
+      const loginProfile = isSignup
+        ? { ...initialProfile, ...selectedProfile, schoolGrade: grade, worldId: registrationWorldId, x: registrationSpawn.x, y: registrationSpawn.y }
+        : selectedProfile;
       applySavedProfile(loginProfile);
       writeLocalProfileBackup(buildPlayerProfileSnapshot(), currentAccountId);
       try { localStorage.setItem('bal-rpg-character', JSON.stringify({ nickname: playerNickname, race: playerRace, class: playerClass, schoolGrade: loginProfile.schoolGrade || grade })); } catch (_) {}
@@ -654,6 +669,7 @@ function updateOnlinePlayerCount() {
       x: Number(player.x) || 0,
       y: Number(player.y) || 0,
       worldId: currentWorldId,
+      schoolGrade: String(profile.schoolGrade || loadedAccountProfile?.schoolGrade || '9'),
       inventory: Array.isArray(profile.inventory) ? profile.inventory : [],
       equipment: profile.equipment && typeof profile.equipment === 'object' ? profile.equipment : {},
       mobKills: profile.mobKills || { slime: 0, wolf: 0, boar: 0, golem: 0 },
@@ -7961,8 +7977,9 @@ function updateOnlinePlayerCount() {
 
     // Если портал не передал карту, продолжаем в последнем сохранённом мире.
     if (!hasWorldRouteOverride) {
-      const profileWorldId = String(loadedAccountProfile?.worldId || 'main');
-      currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(profileWorldId) ? profileWorldId : 'main';
+      const savedGrade = String(loadedAccountProfile?.schoolGrade || '9');
+      const profileWorldId = String(loadedAccountProfile?.worldId || getWorldForSchoolGrade(savedGrade));
+      currentWorldId = /^[a-z0-9_-]{1,60}$/i.test(profileWorldId) ? profileWorldId : getWorldForSchoolGrade(savedGrade);
     }
 
     // Загружаем именно выбранную карту, а не основной уровень поверх неё.
