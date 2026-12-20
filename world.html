@@ -178,8 +178,15 @@
         <input id="accountEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
         <label class="character-choice-label" for="accountPassword">Пароль</label>
         <input id="accountPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Не менее 8 символов" required>
-        <label class="character-choice-label" for="characterNickname">Игровой никнейм</label>
-        <input id="characterNickname" maxlength="30" minlength="3" autocomplete="username" placeholder="Твой никнейм" required>
+        <label class="character-choice-label" for="nicknamePartOne">Первая часть прозвища</label>
+        <select id="nicknamePartOne" required>
+          <option value="Феникс">Феникс</option><option value="Дракон">Дракон</option><option value="Сокол">Сокол</option><option value="Волк">Волк</option><option value="Вихрь">Вихрь</option><option value="Шторм">Шторм</option><option value="Молния">Молния</option><option value="Титан">Титан</option><option value="Ниндзя">Ниндзя</option><option value="Герой">Герой</option><option value="Легенда">Легенда</option><option value="Чемпион">Чемпион</option><option value="Маверик">Маверик</option><option value="Турбо">Турбо</option><option value="Скорость">Скорость</option>
+        </select>
+        <label class="character-choice-label" for="nicknamePartTwo">Вторая часть прозвища</label>
+        <select id="nicknamePartTwo" required>
+          <option value="Дракон">Дракон</option><option value="Феникс">Феникс</option><option value="Титан">Титан</option><option value="Сокол">Сокол</option><option value="Волк">Волк</option><option value="Вихрь">Вихрь</option><option value="Шторм">Шторм</option><option value="Молния">Молния</option><option value="Ниндзя">Ниндзя</option><option value="Герой">Герой</option><option value="Легенда">Легенда</option><option value="Чемпион">Чемпион</option><option value="Маверик">Маверик</option><option value="Турбо">Турбо</option><option value="Скорость">Скорость</option>
+        </select>
+        <div class="nickname-preview" aria-live="polite">Твоё прозвище: <strong id="nicknamePreview">Феникс Дракон</strong></div>
         <label class="character-choice-label" for="characterRace">Раса</label>
         <select id="characterRace"><option value="human">🧑 Человек</option><option value="elf">🧝 Эльф</option><option value="dwarf">🧔 Дворф</option><option value="orc">👹 Орк</option><option value="halfling">🧒 Полурослик</option></select>
         <label class="character-choice-label" for="characterGrade">Школьный класс</label>
