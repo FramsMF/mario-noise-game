@@ -129,6 +129,25 @@
   };
 
   // =========================================================
+  // ОТВЕТЫ ДЛЯ 7 КЛАССА
+  // Формат ключа: 7.НомерЗадания.ТипЗадания
+  // Например: assets/tasks/7.50.1.png
+  // Заполняй answers правильными ответами к соответствующему PNG.
+  // =========================================================
+  const BALLOMANIA_CONTENT_7 = {
+    '7.50.1': { answers: [] }
+  };
+
+  // =========================================================
+  // ОТВЕТЫ ДЛЯ 8 КЛАССА
+  // Формат ключа: 8.НомерЗадания.ТипЗадания
+  // Например: assets/tasks/8.50.1.png
+  // =========================================================
+  const BALLOMANIA_CONTENT_8 = {
+    '8.50.1': { answers: [] }
+  };
+
+  // =========================================================
   // ОТВЕТЫ ДЛЯ УЧЕБНЫХ МАНЕКЕНОВ ОГЭ
   // Картинки: assets/tasks/1/1.1.png, assets/tasks/1/1.2.png и т. д.
   // Добавляй ключ и правильный ответ для каждого этапа.
@@ -145,7 +164,7 @@
       .filter(id => id.startsWith(prefix) && Array.isArray(TRAINING_DUMMY_CONTENT[id]?.answers) && TRAINING_DUMMY_CONTENT[id].answers.length)
       .sort((a,b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
   }
-  const TASK_IDS = Object.keys(BALLOMANIA_CONTENT);
+  const TASK_IDS = [\n    ...Object.keys(BALLOMANIA_CONTENT),\n    ...Object.keys(BALLOMANIA_CONTENT_7),\n    ...Object.keys(BALLOMANIA_CONTENT_8)\n  ];
   let previousTaskId = '';
 
   // Картинки заданий заранее загружаются и повторно используются в боях.
@@ -3292,6 +3311,10 @@ function updateOnlinePlayerCount() {
     // В магической школе оставляем только расставленные вручную учебные манекены.
     if (isMagicSchoolWorld()) return;
 
+    // В мире 7 класса отключён автоматический спавн.
+    // Мобы появятся только после того, как в редакторе будут добавлены mobSpawn-зоны.
+    if (currentWorldId === 'world-mxqgiw79' && !spawnAreas.length) return;
+
     if (spawnAreas.length) {
       // Если зоны заданы в редакторе, каждый тип появляется только в назначенных ему областях.
       for (const area of spawnAreas) {
@@ -3443,13 +3466,23 @@ function updateOnlinePlayerCount() {
     return normalizeSkillNumbers(skills);
   }
 
+  function getBallomaniaContentForCurrentWorld() {
+    if (currentWorldId === 'world-mxqgiw79') return BALLOMANIA_CONTENT_7;
+    if (currentWorldId === 'world-mxq55zga') return BALLOMANIA_CONTENT_8;
+    return BALLOMANIA_CONTENT;
+  }
+
   function getAvailableTaskIds() {
+    const content = getBallomaniaContentForCurrentWorld();
     const skills = getPlayerTaskSkillNumbers();
+    const availableIds = Object.keys(content).filter(taskId =>
+      Array.isArray(content[taskId]?.answers) && content[taskId].answers.length > 0
+    );
 
     // Только если у персонажа нет ни одного навыка и нет активного квеста-навыка,
     // действует стартовый набор заданий. Иначе строго ограничиваем выбор.
-    if (!skills.length) return TASK_IDS.slice();
-    return TASK_IDS.filter(taskId => skills.includes(getTaskSkillNumber(taskId)));
+    if (!skills.length) return availableIds;
+    return availableIds.filter(taskId => skills.includes(getTaskSkillNumber(taskId)));
   }
 
   function chooseRandomTask() {
@@ -3763,7 +3796,10 @@ function updateOnlinePlayerCount() {
 
     battleLocked = true;
 
-    const variants = currentBattleMob.kind === 'trainingDummy' ? (TRAINING_DUMMY_CONTENT[currentTaskId]?.answers || []) : (BALLOMANIA_CONTENT[currentTaskId]?.answers || []);
+    const currentWorldTaskContent = getBallomaniaContentForCurrentWorld();
+    const variants = currentBattleMob.kind === 'trainingDummy'
+      ? (TRAINING_DUMMY_CONTENT[currentTaskId]?.answers || [])
+      : (currentWorldTaskContent[currentTaskId]?.answers || []);
 
     const correct = variants.some(
       answer => normalizeAnswer(answer) === typed
