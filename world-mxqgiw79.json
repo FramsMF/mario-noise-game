@@ -18,7 +18,7 @@
     "focusY": 0.72
   },
   "editorSettings": {
-    "mapsLocked": false,
+    "mapsLocked": true,
     "cloudsConfigured": false
   },
   "itemCatalog": [
@@ -1789,6 +1789,102 @@
       "height": 91,
       "destinations": [],
       "mobType": "slime",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_218",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 1319,
+      "y": 614,
+      "width": 496,
+      "height": 315,
+      "destinations": [],
+      "mobType": "slime",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_219",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 1728,
+      "y": 1050,
+      "width": 390,
+      "height": 217,
+      "destinations": [],
+      "mobType": "slime",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_220",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 955,
+      "y": 1540,
+      "width": 313,
+      "height": 196,
+      "destinations": [],
+      "mobType": "slime",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_222",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 1104,
+      "y": 1956,
+      "width": 548,
+      "height": 347,
+      "destinations": [],
+      "mobType": "slime",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_223",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 641,
+      "y": 12,
+      "width": 732,
+      "height": 361,
+      "destinations": [],
+      "mobType": "boar",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_224",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 1734,
+      "y": 1543,
+      "width": 673,
+      "height": 241,
+      "destinations": [],
+      "mobType": "boar",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_225",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 18,
+      "y": 1746,
+      "width": 778,
+      "height": 371,
+      "destinations": [],
+      "mobType": "wolf",
+      "trainingNumber": 1
+    },
+    {
+      "id": "collider_226",
+      "type": "mobSpawn",
+      "name": "Коллайдер",
+      "x": 37,
+      "y": 528,
+      "width": 911,
+      "height": 363,
+      "destinations": [],
+      "mobType": "boar",
       "trainingNumber": 1
     }
   ]
