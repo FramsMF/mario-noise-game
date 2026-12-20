@@ -190,7 +190,7 @@
     if (!taskImageElements.has(taskId)) {
       const image = new Image();
       image.decoding = 'async';
-      image.src = `assets/tasks/${taskId}.png`;
+      image.src = `assets/tasks/7 класс/${taskId}.png`;
       taskImageElements.set(taskId, image);
     }
     return taskImageElements.get(taskId);
@@ -3495,9 +3495,7 @@ function updateOnlinePlayerCount() {
   function getAvailableTaskIds() {
     const content = getBallomaniaContentForCurrentWorld();
     const skills = getPlayerTaskSkillNumbers();
-    const availableIds = Object.keys(content).filter(taskId =>
-      Array.isArray(content[taskId]?.answers) && content[taskId].answers.length > 0
-    );
+    const availableIds = Object.keys(content);
 
     // Только если у персонажа нет ни одного навыка и нет активного квеста-навыка,
     // действует стартовый набор заданий. Иначе строго ограничиваем выбор.
@@ -3561,7 +3559,7 @@ function updateOnlinePlayerCount() {
         if (battleTaskImageFallback) {
           battleTaskImageFallback.style.display = 'block';
           battleTaskImageFallback.textContent =
-            `Не удалось загрузить файл ${currentTaskId}.png. Проверь, что PNG лежит в папке assets/tasks/.`;
+            `Не удалось загрузить файл assets/tasks/7 класс/${currentTaskId}.png.`;
         }
       };
 
