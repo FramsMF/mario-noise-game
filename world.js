@@ -4485,7 +4485,7 @@ function updateOnlinePlayerCount() {
   const DWARF_FRAME_COUNT = 42;  // 7x6.
   const KNIGHT_FRAME_COUNT = 43;
   const SPRITE_FRAME_MS = 95;
-  const SPRITE_DRAW_SIZE = 64;
+  const SPRITE_DRAW_SIZE = 70; // Небольшое увеличение персонажей примерно на 9%.
 
   function getWizardDirection(dx, dy, fallback = 'down') {
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01)) return fallback;
@@ -4560,7 +4560,7 @@ function updateOnlinePlayerCount() {
     drawNameLabel(
       playerNickname || 'Игрок',
       x,
-      y - 38,
+      y - 42,
       getPlayerTitle(playerNickname),
       mailboxNicknameColor
     );
@@ -4621,7 +4621,7 @@ function updateOnlinePlayerCount() {
       drawNameLabel(
         remote.nickname || 'Игрок',
         x,
-        y - 31,
+        y - 35,
         getPlayerTitle(remote.nickname),
         remote.nicknameColor || '#fff2cf'
       );
