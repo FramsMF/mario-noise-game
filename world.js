@@ -164,7 +164,11 @@
       .filter(id => id.startsWith(prefix) && Array.isArray(TRAINING_DUMMY_CONTENT[id]?.answers) && TRAINING_DUMMY_CONTENT[id].answers.length)
       .sort((a,b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
   }
-  const TASK_IDS = [\n    ...Object.keys(BALLOMANIA_CONTENT),\n    ...Object.keys(BALLOMANIA_CONTENT_7),\n    ...Object.keys(BALLOMANIA_CONTENT_8)\n  ];
+  const TASK_IDS = [
+    ...Object.keys(BALLOMANIA_CONTENT),
+    ...Object.keys(BALLOMANIA_CONTENT_7),
+    ...Object.keys(BALLOMANIA_CONTENT_8)
+  ];
   let previousTaskId = '';
 
   // Картинки заданий заранее загружаются и повторно используются в боях.
