@@ -484,6 +484,16 @@
       accountNickname = String(authData.profile?.nickname || nickname || '');
       accountSessionToken = authData.session_token;
       try { localStorage.setItem(ACCOUNT_SESSION_STORAGE_KEY, accountSessionToken); } catch (storageError) { console.warn('Не удалось сохранить токен сессии:', storageError); }
+      // Регистрация происходит поверх уже загруженного стартового мира.
+      // Перезапускаем страницу с нужным миром, чтобы новый персонаж сразу появился на своём острове.
+      if (isSignup && currentWorldId !== registrationWorldId) {
+        const target = new URL(window.location.href);
+        target.searchParams.set('world', registrationWorldId);
+        target.searchParams.set('x', String(registrationSpawn.x));
+        target.searchParams.set('y', String(registrationSpawn.y));
+        window.location.assign(target.toString());
+        return;
+      }
       currentUserMetadata = {};
       const selectedProfile = chooseNewestProfile(authData.profile && typeof authData.profile === 'object' ? authData.profile : initialProfile, currentAccountId);
       const loginProfile = isSignup
