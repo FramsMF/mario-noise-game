@@ -1889,3 +1889,6 @@ body {
 .game-rules-card h2{margin:0 35px 14px 0;color:#375c35}
 .game-rules-card li{margin:0 0 10px;line-height:1.45}
 .game-rules-close{position:absolute;right:12px;top:12px;width:32px;height:32px;border-radius:50%;border:1px solid #9c824d;background:#6f934a;color:white;font-size:22px;cursor:pointer}
+
+.nickname-preview{margin:4px 0 10px;padding:11px;border:1px solid #b69a5e;border-radius:9px;background:#fff9e8;color:#375c35;text-align:center;font-size:14px}
+.nickname-preview strong{display:block;margin-top:4px;font-size:20px;color:#28432d}
