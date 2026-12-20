@@ -1671,9 +1671,15 @@ body {
 }
 
 /* Точка входа в основной мир на верхнем острове карты — 9 класс */
+/* Нижний ряд учебных миров: 7 класс слева, 8 класс справа. */
 .map-grade-hotspot.map-grade-hotspot-7 {
-  top: 12%;
-  left: 75%;
+  top: 88%;
+  left: 40%;
+}
+
+.map-grade-hotspot.map-grade-hotspot-8 {
+  top: 88%;
+  left: 65%;
 }
 
 .map-grade-hotspot {
