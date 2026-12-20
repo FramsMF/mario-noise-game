@@ -186,11 +186,19 @@
   const taskImageElements = new Map();
   let taskImagesPreloadPromise = null;
 
+  function getTaskImagePath(taskId) {
+    // Задания 7 класса хранятся в отдельной папке; задания 9 класса — в assets/tasks.
+    if (String(taskId).startsWith('7.')) {
+      return `assets/tasks/7%20%D0%BA%D0%BB%D0%B0%D1%81%D1%81/${taskId}.png`;
+    }
+    return `assets/tasks/${taskId}.png`;
+  }
+
   function getTaskImageElement(taskId) {
     if (!taskImageElements.has(taskId)) {
       const image = new Image();
       image.decoding = 'async';
-      image.src = `assets/tasks/7 класс/${taskId}.png`;
+      image.src = getTaskImagePath(taskId);
       taskImageElements.set(taskId, image);
     }
     return taskImageElements.get(taskId);
@@ -3563,8 +3571,8 @@ function updateOnlinePlayerCount() {
         }
       };
 
-      const cachedTaskImage = taskImageElements.get(currentTaskId);
-      battleTaskImage.src = cachedTaskImage?.src || `assets/tasks/${currentTaskId}.png`;
+      // Берём изображение через загрузчик: кеш пуст, если предзагрузка отключена.
+      battleTaskImage.src = getTaskImageElement(currentTaskId).src;
     }
 
     if (battleAnswer) {
