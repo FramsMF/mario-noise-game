@@ -989,16 +989,19 @@ function populateNpcPrerequisiteSelectors(prerequisite = null) {
   empty.value='';empty.textContent=selectedNpc?'Без выбранного квеста':'Сначала выбери НПС';
   questSelect.appendChild(empty);
   if(selectedNpc){
-    for(const quest of getEditorNpcQuests(selectedNpc)){
+    const currentNpc=findSelected();
+    getEditorNpcQuests(selectedNpc).forEach((quest,index)=>{
+      if(String(selectedNpc.id)===String(currentNpc?.id) && index===selectedNpcQuestIndex)return;
       const option=document.createElement('option');
       option.value=normalizeQuestTitle(quest.name);
       option.textContent=String(quest.name||'Без названия');
       questSelect.appendChild(option);
-    }
-  }else if(saved.questKey){
+    });
+  }
+  if(saved.questKey && !Array.from(questSelect.options).some(option=>option.value===String(saved.questKey))){
     const missing=document.createElement('option');
     missing.value=String(saved.questKey);
-    missing.textContent=String(saved.questName||saved.questKey)+' (не найден)';
+    missing.textContent=String(saved.questName||saved.questKey)+' (не найден или выбран сам квест)';
     questSelect.appendChild(missing);
   }
   questSelect.value=String(saved.questKey||'');
