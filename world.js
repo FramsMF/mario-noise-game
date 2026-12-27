@@ -884,6 +884,22 @@ function updateOnlinePlayerCount() {
     });
   }
 
+  function isQuestPrerequisiteCompleted(profile, prerequisite) {
+    if (!prerequisite?.questKey) return true;
+    const completed = Array.isArray(profile?.completedQuests) ? profile.completedQuests : [];
+    return completed.some(entry => {
+      const key = typeof entry === 'string' ? entry : entry?.questKey;
+      if (key !== prerequisite.questKey) return false;
+      // Старые записи истории не содержат ID NPC и мира — сохраняем их совместимость.
+      if (typeof entry === 'string') return true;
+      const completedWorldId = String(entry.worldId || entry.npcWorldId || '');
+      const completedNpcId = String(entry.npcId || '');
+      if (completedWorldId && prerequisite.worldId && completedWorldId !== String(prerequisite.worldId)) return false;
+      if (completedNpcId && prerequisite.npcId && completedNpcId !== String(prerequisite.npcId)) return false;
+      return true;
+    });
+  }
+
   function getMobKillSnapshot() {
     const kills = ensurePlayerProfile().mobKills;
     return { slime: kills.slime || 0, wolf: kills.wolf || 0, boar: kills.boar || 0, golem: kills.golem || 0 };
@@ -3775,7 +3791,7 @@ function updateOnlinePlayerCount() {
       const questRefs = Array.isArray(profile.trainingDummyQuestRefs?.[trainingNumber]) ? profile.trainingDummyQuestRefs[trainingNumber] : [];
       for (const ref of questRefs) {
         if (!ref?.questKey || isQuestCompleted(profile, ref.questKey)) continue;
-        profile.completedQuests.push({ questKey:ref.questKey, name:ref.name || ref.questKey, npcName:ref.npcName || 'Волшебник', description:'Разбор задания ОГЭ завершён.', requirement:{type:'training',skillNumber:Number(trainingNumber)}, completedAt:new Date().toISOString() });
+        profile.completedQuests.push({ questKey:ref.questKey, name:ref.name || ref.questKey, npcId:String(ref.npcId || ''), worldId:String(ref.npcWorldId || currentWorldId), npcName:ref.npcName || 'Волшебник', description:'Разбор задания ОГЭ завершён.', requirement:{type:'training',skillNumber:Number(trainingNumber)}, completedAt:new Date().toISOString() });
       }
       savePlayerProfile(true);
     }
@@ -5300,6 +5316,7 @@ function updateOnlinePlayerCount() {
     const questName = String(quest?.name || '').trim();
     const questKey = normalizeQuestKey(questName);
     const completed = !!quest && isQuestCompleted(profile, questKey);
+    const prerequisiteCompleted = !!quest && isQuestPrerequisiteCompleted(profile, quest.prerequisite);
 
     dialog.title.textContent = questName || (quests.length ? 'Выбери задание' : 'Задания отсутствуют');
     dialog.npcName.textContent = `Персонаж: ${String(npc.name || 'НПС')}`;
@@ -5316,6 +5333,8 @@ function updateOnlinePlayerCount() {
       dialog.status.textContent = 'Открой редактор мира и добавь этому НПС хотя бы один квест.';
     } else if (completed) {
       dialog.status.textContent = 'Ты уже выполнил это задание. Этот квест повторно получить нельзя.';
+    } else if (quest.prerequisite?.questKey && !prerequisiteCompleted) {
+      dialog.status.textContent = `Это задание закрыто. Сначала выполни «${quest.prerequisite.questName || quest.prerequisite.questKey}» у персонажа «${quest.prerequisite.npcName || 'НПС'}».`;
     } else if (quest.reward?.type === 'skill' && !isTorinNpc(npc) && !profile.trainingDummyWins?.[String(Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1))]) {
       const number = Math.max(1, Number(quest.reward.skillNumber ?? quest.reward.skillId ?? quest.reward.number) || 1);
       dialog.status.textContent = `Это задание пока закрыто. Сначала пройди разбор задания №${number} у учебного манекена.`;
@@ -5631,13 +5650,18 @@ function updateOnlinePlayerCount() {
       renderNpcQuestDialog(npc);
       return;
     }
+    if (!isQuestPrerequisiteCompleted(profile, quest.prerequisite)) {
+      if (npcQuestDialog) npcQuestDialog.status.textContent = `Сначала выполни квест «${quest.prerequisite?.questName || 'предварительное задание'}» у персонажа «${quest.prerequisite?.npcName || 'НПС'}».`;
+      renderNpcQuestDialog(npc, questKey);
+      return;
+    }
     if (quest.requirement?.type === 'training') {
       const number = String(Math.max(1, Number(quest.requirement.skillNumber ?? quest.requirement.number) || 1));
       if (!profile.trainingDummyQuests || typeof profile.trainingDummyQuests !== 'object') profile.trainingDummyQuests = {};
       profile.trainingDummyQuests[number] = true;
       if (!profile.trainingDummyQuestRefs || typeof profile.trainingDummyQuestRefs !== 'object') profile.trainingDummyQuestRefs = {};
       if (!Array.isArray(profile.trainingDummyQuestRefs[number])) profile.trainingDummyQuestRefs[number] = [];
-      if (!profile.trainingDummyQuestRefs[number].some(ref => ref.questKey === questKey)) profile.trainingDummyQuestRefs[number].push({questKey,name,npcName:String(npc.name || 'Волшебник')});
+      if (!profile.trainingDummyQuestRefs[number].some(ref => ref.questKey === questKey)) profile.trainingDummyQuestRefs[number].push({questKey,name,npcId:String(npc.id || ''),npcWorldId:currentWorldId,npcName:String(npc.name || 'Волшебник')});
       savePlayerProfile(true); refreshQuestJournalIfOpen();
       if (message) message.textContent = `Открыт учебный манекен для задания №${number}.`;
       renderNpcQuestDialog(npc, questKey);
@@ -5723,6 +5747,8 @@ function updateOnlinePlayerCount() {
         questKey,
         name: active.name,
         npcName: active.npcName,
+        npcId: String(active.npcId || ''),
+        worldId: String(active.npcWorldId || currentWorldId),
         description: active.description || '',
         requirement: active.requirement || {},
         reward: active.reward || {},
