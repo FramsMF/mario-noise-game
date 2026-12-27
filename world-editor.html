@@ -1744,7 +1744,7 @@ $('portalDestinations').addEventListener('change',()=>{
 $('npcPrerequisiteNpc').addEventListener('change',()=>{
   const npcId=String($('npcPrerequisiteNpc').value||'');
   populateNpcPrerequisiteSelectors({npcId,questKey:''});
-  applyInspector();
+  if(!npcId) applyInspector();
 });
 $('npcPrerequisiteQuest').addEventListener('change',()=>applyInspector());
 $('npcQuestSelect').addEventListener('change',e=>{
