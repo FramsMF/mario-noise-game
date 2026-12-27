@@ -3124,11 +3124,12 @@ function updateOnlinePlayerCount() {
     queue[tail++] = start;
     visited[start] = 1;
 
+    // Восемь направлений: персонаж может идти и по диагонали.
+    // Диагональный переход разрешаем только тогда, когда обе соседние
+    // прямые клетки свободны — так персонаж не срезает углы стен и объектов.
     const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1]
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [1, -1], [-1, 1], [-1, -1]
     ];
 
     while (head < tail && !visited[goal]) {
@@ -3141,6 +3142,8 @@ function updateOnlinePlayerCount() {
         const nr = row + dr;
 
         if (!isWalkable(nc, nr)) continue;
+        if (dc !== 0 && dr !== 0 &&
+            (!isWalkable(col + dc, row) || !isWalkable(col, row + dr))) continue;
 
         const next = nr * WORLD_COLS + nc;
 
