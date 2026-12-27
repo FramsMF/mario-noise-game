@@ -160,6 +160,17 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
               <label for="npcQuestDescription">Что нужно сделать</label>
               <textarea id="npcQuestDescription" placeholder="Опиши задачу для игрока..."></textarea>
             </div>
+            <div style="margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:7px">
+              <div class="field">
+                <label>Предварительное условие — выполнить другой квест (необязательно)</label>
+                <select id="npcPrerequisiteNpc"><option value="">Без предварительного квеста</option></select>
+              </div>
+              <div class="field">
+                <label for="npcPrerequisiteQuest">Какой квест нужно выполнить</label>
+                <select id="npcPrerequisiteQuest"><option value="">Сначала выбери НПС</option></select>
+              </div>
+              <div class="small muted">Пока выбранный квест не будет выполнен, этот квест нельзя будет взять. Учитываются и задания, выполненные игроком раньше.</div>
+            </div>
             <div class="field">
               <label for="npcRequirementType">Условие сдачи квеста</label>
               <select id="npcRequirementType">
@@ -439,9 +450,22 @@ function uniqueNpcQuestTitle(base = 'Новое задание', excludeId = nul
 }
 
 function readNpcQuestForm() {
+  const prerequisiteNpcId = String($('npcPrerequisiteNpc')?.value || '');
+  const prerequisiteQuestKey = String($('npcPrerequisiteQuest')?.value || '');
+  const prerequisiteNpc = state.objects.find(obj => obj.type === 'npc' && String(obj.id) === prerequisiteNpcId);
+  const prerequisiteQuest = prerequisiteNpc
+    ? getEditorNpcQuests(prerequisiteNpc).find(item => normalizeQuestTitle(item.name) === prerequisiteQuestKey)
+    : null;
   return {
     name: String($('npcQuestName').value || '').trim().slice(0, 80),
     description: String($('npcQuestDescription').value || '').trim().slice(0, 1000),
+    prerequisite: prerequisiteNpc && prerequisiteQuest ? {
+      worldId: activeWorldId,
+      npcId: String(prerequisiteNpc.id),
+      npcName: String(prerequisiteNpc.name || 'НПС'),
+      questKey: normalizeQuestTitle(prerequisiteQuest.name),
+      questName: String(prerequisiteQuest.name || '')
+    } : null,
     requirement: $('npcRequirementType').value === 'item'
       ? {type:'item',itemId:$('npcRequiredItem').value,count:clamp(Math.floor(Number($('npcRequiredItemCount').value)||1),1,999)}
       : $('npcRequirementType').value === 'training'
@@ -937,6 +961,49 @@ function readNpcShopItems() {
   return selected;
 }
 
+function populateNpcPrerequisiteSelectors(prerequisite = null) {
+  const npcSelect=$('npcPrerequisiteNpc');
+  const questSelect=$('npcPrerequisiteQuest');
+  if(!npcSelect || !questSelect)return;
+  const saved=prerequisite&&typeof prerequisite==='object'?prerequisite:{};
+  npcSelect.replaceChildren();
+  const none=document.createElement('option');
+  none.value='';none.textContent='Без предварительного квеста';npcSelect.appendChild(none);
+  const npcs=state.objects.filter(obj=>obj.type==='npc');
+  for(const npc of npcs){
+    const option=document.createElement('option');
+    option.value=String(npc.id);
+    option.textContent=String(npc.name||'НПС');
+    npcSelect.appendChild(option);
+  }
+  if(saved.npcId&&!npcs.some(npc=>String(npc.id)===String(saved.npcId))){
+    const missing=document.createElement('option');
+    missing.value=String(saved.npcId);
+    missing.textContent=String(saved.npcName||'НПС')+' (не найден)';
+    npcSelect.appendChild(missing);
+  }
+  npcSelect.value=String(saved.npcId||'');
+  const selectedNpc=npcs.find(npc=>String(npc.id)===npcSelect.value);
+  questSelect.replaceChildren();
+  const empty=document.createElement('option');
+  empty.value='';empty.textContent=selectedNpc?'Без выбранного квеста':'Сначала выбери НПС';
+  questSelect.appendChild(empty);
+  if(selectedNpc){
+    for(const quest of getEditorNpcQuests(selectedNpc)){
+      const option=document.createElement('option');
+      option.value=normalizeQuestTitle(quest.name);
+      option.textContent=String(quest.name||'Без названия');
+      questSelect.appendChild(option);
+    }
+  }else if(saved.questKey){
+    const missing=document.createElement('option');
+    missing.value=String(saved.questKey);
+    missing.textContent=String(saved.questName||saved.questKey)+' (не найден)';
+    questSelect.appendChild(missing);
+  }
+  questSelect.value=String(saved.questKey||'');
+}
+
 function updateNpcQuestInspectorVisibility() {
   const requirementType=$('npcRequirementType')?.value||'item';
   const rewardType=$('npcRewardType')?.value||'coins';
@@ -1056,6 +1123,7 @@ function syncInspector() {
     const reward=quest.reward||{};
     $('npcQuestName').value=quest.name||'';
     $('npcQuestDescription').value=quest.description||'';
+    populateNpcPrerequisiteSelectors(quest.prerequisite||null);
     $('npcRequirementType').value=requirement.type==='training'?'training':(requirement.type==='item'?'item':'kill');
     $('npcTrainingNumber').value=Math.max(1,Math.min(99,Number(requirement.skillNumber ?? requirement.number)||1));
     $('npcRequiredItem').value=requirement.itemId||'slime_gel';
@@ -1670,6 +1738,12 @@ $('portalDestinations').addEventListener('change',()=>{
   $('colliderDestinations').value=$('portalDestinations').value;
   applyInspector();
 });
+$('npcPrerequisiteNpc').addEventListener('change',()=>{
+  const npcId=String($('npcPrerequisiteNpc').value||'');
+  populateNpcPrerequisiteSelectors({npcId,questKey:''});
+  applyInspector();
+});
+$('npcPrerequisiteQuest').addEventListener('change',()=>applyInspector());
 $('npcQuestSelect').addEventListener('change',e=>{
   const obj=findSelected();if(!obj||obj.type!=='npc'||state.selected?.kind==='collider')return;
   const next=clamp(Math.floor(Number(e.target.value)||0),0,Math.max(0,getEditorNpcQuests(obj).length-1));
