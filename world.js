@@ -468,7 +468,13 @@
     if (password.length < 8) { if (nicknameError) nicknameError.textContent = 'Пароль должен содержать минимум 8 символов.'; return; }
     if (isSignup && (!nicknamePartOne?.value || !nicknamePartTwo?.value || nicknamePartOne.value === nicknamePartTwo.value)) { if (nicknameError) nicknameError.textContent = 'Выбери две разные части прозвища.'; nicknamePartOne?.focus(); return; }
     if (isSignup && !rulesAccepted) { if (nicknameError) nicknameError.textContent = 'Для регистрации необходимо принять правила игры.'; return; }
-    if (!globalSupabase) { if (nicknameError) nicknameError.textContent = 'Нет подключения к Supabase.'; return; }
+    try {
+      ensureSupabaseClient();
+    } catch (connectionError) {
+      console.error('[Auth] Supabase client is unavailable:', connectionError);
+      if (nicknameError) nicknameError.textContent = connectionError.message || 'Не удалось подключить Supabase.';
+      return;
+    }
     const buttons = [document.getElementById('accountSignIn'), document.getElementById('accountSignUp')];
     buttons.forEach(button => { if (button) button.disabled = true; });
     if (nicknameError) nicknameError.textContent = isSignup ? 'Создаём аккаунт…' : 'Входим в аккаунт…';
@@ -557,6 +563,19 @@
   }
 
   let globalSupabase = null;
+
+  function ensureSupabaseClient() {
+    if (globalSupabase) return globalSupabase;
+    if (!window.supabase?.createClient) {
+      throw new Error('Не загрузилась библиотека Supabase с CDN. Обнови страницу; если ошибка повторится, проверь доступ к cdn.jsdelivr.net.');
+    }
+    globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+      db: { schema: 'public' },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    return globalSupabase;
+  }
+
   let globalChannel = null;
   let globalOnlineReady = false;
   const otherPlayers = new Map();
@@ -1022,15 +1041,13 @@ function updateOnlinePlayerCount() {
   });
 
   async function initializeAccount() {
-    if (!window.supabase?.createClient) {
-      if (nicknameError) nicknameError.textContent = 'Не загрузилась библиотека Supabase.';
+    try {
+      ensureSupabaseClient();
+    } catch (error) {
+      console.error('[Auth] Supabase initialization failed:', error);
+      if (nicknameError) nicknameError.textContent = error.message || 'Не удалось подключить Supabase.';
       return;
     }
-
-    globalSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
-      db: { schema: 'public' },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-    });
 
     // Восстанавливаем 24-часовую игровую сессию. Пароль в браузере не сохраняется.
     let savedToken = '';
